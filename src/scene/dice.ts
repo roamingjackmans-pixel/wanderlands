@@ -35,8 +35,8 @@ function drawFang(c: CanvasRenderingContext2D, x: number, y: number, r: number):
   c.moveTo(x - r, y - r * 0.8); c.quadraticCurveTo(x, y - r * 0.3, x + r, y - r * 0.8); c.quadraticCurveTo(x + r * 0.2, y, x, y + r); c.quadraticCurveTo(x - r * 0.2, y, x - r, y - r * 0.8); c.fill();
 }
 
-export function faceTexture(f: DieFace): THREE.CanvasTexture {
-  return canvasTex(128, 128, (c) => {
+function drawFace(c: CanvasRenderingContext2D, f: DieFace): void {
+  {
     const gr = c.createRadialGradient(64, 64, 10, 64, 64, 90); gr.addColorStop(0, '#efe2c4'); gr.addColorStop(1, '#c9b48c');
     c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
     c.strokeStyle = 'rgba(80,50,20,0.55)'; c.lineWidth = 5; c.strokeRect(6, 6, 116, 116);
@@ -44,7 +44,12 @@ export function faceTexture(f: DieFace): THREE.CanvasTexture {
     f.zones.forEach((z, i) => drawZone(c, z, n === 1 ? 64 : 42 + i * 44, n === 1 ? 62 : 58 + (i % 2 ? 6 : -6), n === 1 ? 62 : 40));
     if (f.hit) drawStar(c, 104, 104, 15);
     if (f.wound) drawFang(c, 24, 104, 13);
-  });
+  }
+}
+export function faceTexture(f: DieFace): THREE.CanvasTexture { return canvasTex(128, 128, (c) => drawFace(c, f)); }
+/** All six faces in one 3×2 atlas so a die is one draw call (was six). */
+function atlasTexture(faces: DieFace[]): THREE.CanvasTexture {
+  return canvasTex(384, 256, (c) => faces.forEach((f, i) => { c.save(); c.translate((i % 3) * 128, Math.floor(i / 3) * 128); drawFace(c, f); c.restore(); }));
 }
 
 // BoxGeometry material order: +x, -x, +y, -y, +z, -z. Face i lives on side i. Rotation that brings side i up:
@@ -74,11 +79,18 @@ export class Dice {
   seat = 0;
 
   constructor() {
-    const tex = DIE_FACES.slice(0, 6).map(faceTexture);
+    const tex = atlasTexture(DIE_FACES.slice(0, 6));
     const g = new THREE.BoxGeometry(DIE, DIE, DIE);
+    // side i (+x, -x, +y, -y, +z, -z) shows face i: remap its uvs into atlas cell i
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let side = 0; side < 6; side++) for (let k = 0; k < 4; k++) {
+      const j = side * 4 + k, col = side % 3, row = Math.floor(side / 3);
+      uv.setXY(j, (col + uv.getX(j)) / 3, (uv.getY(j) + 1 - row) / 2); // canvas row 0 is the top half (v 0.5..1)
+    }
+    g.clearGroups();
     for (let i = 0; i < 3; i++) {
-      const ms = tex.map((t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.45, emissive: 0xffb040, emissiveIntensity: 0 }));
-      const m = new THREE.Mesh(g, ms);
+      const ms = [new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, emissive: 0xffb040, emissiveIntensity: 0 })];
+      const m = new THREE.Mesh(g, ms[0]!);
       m.castShadow = true; m.receiveShadow = true;
       m.userData.die = i;
       this.group.add(m); this.meshes.push(m); this.mats.push(ms);
@@ -88,7 +100,8 @@ export class Dice {
 
   /** Where die i rests in front of a seat. */
   restPos(seat: number, i: number, out: THREE.Vector3): THREE.Vector3 {
-    return seatToWorld(seat, -0.085 + i * 0.085 + (i === 1 ? 0.0 : 0), TABLE_Y + DIE / 2, 0.66 + (i === 1 ? 0.025 : 0), out);
+    // in the gap between your hands and the near edge of the board, so they sit above the bottom HUD bar
+    return seatToWorld(seat, -0.09 + i * 0.09, TABLE_Y + DIE / 2, 0.73 + (i === 1 ? 0.02 : 0), out);
   }
   placeRest(seat: number): void {
     this.seat = seat;
@@ -101,9 +114,11 @@ export class Dice {
 
   roll(faces: number[], seat: number, rerolled: number[] | undefined, reduced: boolean): Promise<void> {
     const idx = rerolled && rerolled.length ? rerolled : [0, 1, 2];
-    this.resolve?.();
-    if (seat !== this.seat) { this.placeRest(seat); }
+    // a roll while dice are still tumbling: settle the old throw at once (its promise resolves), then throw again
+    this.finish();
     for (let i = 0; i < 3; i++) if (faces[i] !== undefined) this.faces[i] = faces[i]!;
+    if (seat !== this.seat) this.placeRest(seat);
+    else for (let i = 0; i < 3; i++) if (!idx.includes(i)) this.meshes[i]!.quaternion.setFromAxisAngle(Y, i * 0.7 + seat).multiply(UP_Q[this.faces[i]! % 6]!);
     for (const i of idx) {
       const m = this.meshes[i];
       if (!m) continue;
@@ -116,6 +131,17 @@ export class Dice {
       m.position.copy(from);
     }
     return new Promise((res) => { this.resolve = res; });
+  }
+
+  /** Land every die now on its face (a new roll, or the tab was hidden). */
+  finish(): void {
+    for (let i = 0; i < 3; i++) {
+      const th = this.throws[i];
+      if (!th) continue;
+      this.throws[i] = null;
+      this.meshes[i]!.position.copy(th.to); this.meshes[i]!.quaternion.copy(th.qEnd);
+    }
+    const r = this.resolve; this.resolve = null; r?.();
   }
 
   setSelectable(on: boolean): void {

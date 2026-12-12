@@ -1,11 +1,12 @@
 // The tavern: plank floor, timber walls, ceiling beams, a stone hearth, shelves of bottles, the round table with
 // felt, a hanging lamp (the one shadow-casting light), candles and flickering fills.
 import * as THREE from 'three';
-import { TABLE_Y, canvasTex, geo, hash, mat, mesh } from './util';
+import { TABLE_Y, canvasTex, geo, hash, mat, mergeStatic, mesh } from './util';
 
 export interface Room {
   group: THREE.Group;
   lamp: THREE.SpotLight;
+  fill: THREE.PointLight;
   flickers: { light: THREE.PointLight; base: number; f1: number; f2: number; p: number; flame?: THREE.Object3D }[];
   /** Small table props that hop when someone smacks the table (never board pieces). */
   candleSpots: THREE.Group[];
@@ -83,7 +84,7 @@ export function buildRoom(): Room {
   mesh(geo('r:hearthHole', () => new THREE.BoxGeometry(0.95, 0.75, 0.1)), mat(0x080402, { rough: 1 }), 0, 0.45, 0.26, hearth, false);
   const fireM = new THREE.MeshBasicMaterial({ color: 0xc84a10 });
   const fireM2 = new THREE.MeshBasicMaterial({ color: 0xe08a20 });
-  const fire = new THREE.Group(); fire.position.set(0, 0.12, 0.28); hearth.add(fire);
+  const fire = new THREE.Group(); fire.position.set(0, 0.12, 0.28); fire.userData.dynamic = true; hearth.add(fire);
   for (let i = 0; i < 5; i++) {
     const f = mesh(geo('r:flame', () => new THREE.ConeGeometry(0.08, 0.36, 7)), i % 2 ? fireM2 : fireM, (i - 2) * 0.13, 0.18, (i % 2) * 0.04, fire, false);
     f.scale.setScalar(0.7 + hash(i, 4) * 0.6);
@@ -170,7 +171,9 @@ export function buildRoom(): Room {
   flickers.push({ light: fill, base: 1.6, f1: 0.9, f2: 1.4, p: 1.2 });
 
   g.add(new THREE.HemisphereLight(0xffc89a, 0x1a0d06, 0.55));
-  return { group: g, lamp, flickers, candleSpots };
+  // the whole room is static apart from the fire: one mesh per material (~150 meshes → ~40)
+  mergeStatic(g);
+  return { group: g, lamp, fill, flickers, candleSpots };
 }
 
 /** A cluster of candles on a little brass dish. `light` adds a flickering point light (keep these few). */

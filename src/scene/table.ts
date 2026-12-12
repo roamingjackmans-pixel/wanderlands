@@ -3,19 +3,23 @@
 import * as THREE from 'three';
 import type { AvatarLook, Emote, GameEvent, GameState, Hex } from '../core/types';
 import type { Content } from '../data';
-import { Avatar } from './avatar';
+import { Avatar, disposeAvatarShared } from './avatar';
 import { Board, TILE_TOP } from './board';
 import { Dice } from './dice';
 import { buildRoom, candleCluster, mug, type Room } from './room';
 import {
-  SEAT_R, TABLE_Y, clamp, damp, disposeCaches, lerp, reducedMotion, seatAngle, seatToWorld, smooth, worldToHex,
+  SEAT_R, TABLE_Y, clamp, damp, disposeCaches, disposeMerged, lerp, mergeStatic, reducedMotion, seatAngle, seatToWorld, setViewSeat, smooth, worldToHex,
 } from './util';
 
 const DEG = Math.PI / 180;
 const YAW_MAX = 100 * DEG, PITCH_MIN = -60 * DEG, PITCH_MAX = 25 * DEG;
-const REST_PITCH = -22 * DEG;
-const EYE = { x: 0, y: 1.3, z: 0.14 }; // seat-local eye
-const BOARD_LIMIT = 0.78; // zoom target stays over the board / track
+// Seated view: the board fills the lower middle, the other players' heads and shoulders sit along the top, and your
+// forearms rest on the table edge at the bottom.
+const REST_PITCH = -16 * DEG;
+const EYE = { x: 0, y: 1.32, z: 0.1 }; // seat-local eye
+const BOARD_LIMIT = 0.85; // zoom target stays over the board / track
+const MUG = { x: 0.46, z: 0.5 };
+const HEAD_IDLE = 2.5; // seconds without setHead before a seat looks around by itself
 
 interface Seat { group: THREE.Group; chair: THREE.Group; avatar: Avatar | null; look: AvatarLook | null; mug: THREE.Group | null }
 interface Jumper { o: THREE.Object3D; y0: number; t: number; amp: number }
@@ -69,6 +73,18 @@ export class Table {
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TABLE_Y);
   private hoverHex: Hex | null = null; private hoverKey = '';
   private dropTimer = 0;
+  private dragHex: Hex | null = null;
+  private tilePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TILE_TOP);
+
+  // other seats look around by themselves when nobody drives their head (solo bots, or a quiet remote player)
+  private headAt = [-1e9, -1e9, -1e9, -1e9];
+  private gaze = [0, 1, 2, 3].map(() => ({ next: 0, kind: 0, other: 0 }));
+
+  // frame timing → automatic quality steps (never back up, so it can't oscillate)
+  /** Extra: lower the resolution / shadows by itself when frames run slow. */
+  autoQuality = true;
+  autoLevel = 0;
+  private ftSum = 0; private ftN = 0;
 
   // scratch (no per-frame allocation)
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
@@ -89,15 +105,14 @@ export class Table {
     this.scene.add(this.room.group, this.board.group, this.dice.group);
     this.board.reduced = this.reduced;
 
+    setViewSeat(0);
     for (let s = 0; s < 4; s++) {
       const group = new THREE.Group();
-      const a = seatAngle(s);
-      group.position.set(Math.sin(a) * SEAT_R, 0, Math.cos(a) * SEAT_R);
-      group.rotation.y = a + Math.PI;
       const chair = this.buildChair(); group.add(chair);
       this.scene.add(group);
       this.seats.push({ group, chair, avatar: null, look: null, mug: null });
     }
+    this.placeSeats();
     this.placeCandles();
     this.dice.placeRest(0);
     for (const m of this.dice.meshes) this.jumpers.push({ o: m, y0: m.position.y, t: 1, amp: 0 }); // flagged dice: handled by Dice.jump
@@ -109,6 +124,7 @@ export class Table {
     canvas.addEventListener('pointerdown', this.onDown);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('wheel', this.onWheel, { passive: false });
     canvas.addEventListener('contextmenu', this.onContext);
     canvas.addEventListener('dblclick', this.onDbl);
@@ -125,6 +141,7 @@ export class Table {
   setSeats(seats: (AvatarLook | null)[], mySeat: number): void {
     const seatChanged = mySeat !== this.mySeat;
     this.mySeat = mySeat;
+    if (seatChanged) { setViewSeat(mySeat); this.placeSeats(); }
     for (let s = 0; s < 4; s++) {
       const look = seats[s] ?? null;
       const st = this.seats[s]!;
@@ -139,19 +156,31 @@ export class Table {
         st.avatar.amp = this.reduced ? 0.6 : 1;
         if (!st.mug) {
           st.mug = mug([0x6a4a2a, 0x8a8070, 0x5a3a2a, 0x4a5a6a][s]!);
-          st.mug.position.set(0.36, TABLE_Y, 0.5); st.group.add(st.mug);
+          mergeStatic(st.mug);
+          st.mug.position.set(MUG.x, TABLE_Y, MUG.z); st.group.add(st.mug);
           this.jumpers.push({ o: st.mug, y0: TABLE_Y, t: 1, amp: 0 });
         }
-      } else if (st.avatar) {
-        st.group.remove(st.avatar.root); st.avatar = null;
-        if (st.mug) { st.group.remove(st.mug); this.jumpers = this.jumpers.filter((j) => j.o !== st.mug); st.mug = null; }
-      }
+      } else this.clearSeat(st);
       st.look = look;
     }
     this.board.looks = seats;
     this.board.mySeat = mySeat;
     if (seatChanged) { this.board.buildTrack(); this.placeCandles(); this.dice.placeRest(mySeat); }
     if (this.board.game) this.board.sync(this.board.game, this.board.content);
+  }
+
+  private clearSeat(st: Seat): void {
+    if (st.avatar) { st.group.remove(st.avatar.root); st.avatar.dispose(); st.avatar = null; }
+    if (st.mug) { const m = st.mug; st.group.remove(m); disposeMerged(m); this.jumpers = this.jumpers.filter((j) => j.o !== m); st.mug = null; }
+  }
+
+  /** Chairs go round the table; the side seats lean toward the far side of whoever sits at the camera. */
+  private placeSeats(): void {
+    this.seats.forEach((st, s) => {
+      const a = seatAngle(s);
+      st.group.position.set(Math.sin(a) * SEAT_R, 0, Math.cos(a) * SEAT_R);
+      st.group.rotation.y = a + Math.PI;
+    });
   }
 
   setGame(g: GameState | null, content: Content | null): void {
@@ -203,14 +232,14 @@ export class Table {
 
   setDragEnabled(on: boolean): void {
     this.dragEnabled = on;
-    if (!on && this.dragging) { this.dragging = false; this.board.snapPiece(this.mySeat); }
+    if (!on && this.dragging) { this.dragging = false; this.pressed = null; this.board.snapPiece(this.mySeat); this.mouseDirty = true; }
   }
 
   emote(seat: number, e: Emote): void { this.seats[seat]?.avatar?.emote(e); }
 
   setHead(seat: number, yaw: number, pitch: number): void {
     const a = this.seats[seat]?.avatar;
-    if (a) { a.tYaw = clamp(yaw, -YAW_MAX, YAW_MAX); a.tPitch = clamp(pitch, PITCH_MIN, PITCH_MAX); }
+    if (a) { a.tYaw = clamp(yaw, -YAW_MAX, YAW_MAX); a.tPitch = clamp(pitch, PITCH_MIN, PITCH_MAX); this.headAt[seat] = this.time; }
   }
   myHead(): { yaw: number; pitch: number } { return { yaw: this.yaw, pitch: this.pitch }; }
 
@@ -223,12 +252,13 @@ export class Table {
     this.mode = m;
     this.hoverKey = ''; this.hoverHex = null; this.board.setHover(null, null, null);
     if (this.dragging) { this.dragging = false; this.board.snapPiece(this.mySeat); }
-    if (m !== 'table') { this.zoomT = 0; this.zoomV = 0; }
+    this.pressed = null; this.lookDrag = false;
+    if (m !== 'table') { this.zoomT = 0; this.zoomV = 0; this.zoomTargetT.set(0, TABLE_Y, 0); }
     const st = this.seats[this.mySeat]!;
     if (m === 'mirror' && this.myLook && st.avatar) st.avatar.setLook(this.myLook);
     if (m === 'mirror' && !st.avatar && this.myLook) this.setSeats(this.seats.map((s) => s.look), this.mySeat);
     if (m !== 'mirror' && st.avatar && st.look) st.avatar.setLook(st.look);
-    if (m !== 'mirror' && st.avatar && !st.look) { st.group.remove(st.avatar.root); st.avatar = null; }
+    if (m !== 'mirror' && st.avatar && !st.look) this.clearSeat(st);
     st.avatar?.setFirstPerson(m === 'table');
   }
 
@@ -249,12 +279,31 @@ export class Table {
   zoom(): number { return this.zoomT; }
 
   setQuality(q: 'low' | 'high'): void {
-    this.quality = q;
+    if (q === this.quality && this.qualitySet) return;
+    this.quality = q; this.qualitySet = true;
+    this.applyQuality();
+  }
+  private qualitySet = false;
+  private shadowsOn: boolean | null = null;
+  private candlesOn = true;
+  /** Pixel ratio capped at 1.5 (1 on low); auto levels: 1 → ratio 1, 2 → no shadows, 3 → ratio 0.75. */
+  private applyQuality(): void {
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-    this.renderer.setPixelRatio(q === 'low' ? 1 : Math.min(dpr, 1.5));
-    this.renderer.shadowMap.enabled = q === 'high';
-    this.room.lamp.castShadow = q === 'high';
-    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m && !Array.isArray(m)) (m as THREE.Material).needsUpdate = true; });
+    let pr = this.quality === 'low' ? 1 : Math.min(dpr, 1.5);
+    if (this.autoLevel >= 1) pr = Math.min(pr, 1);
+    if (this.autoLevel >= 3) pr = 0.75;
+    this.renderer.setPixelRatio(pr);
+    const shadows = this.quality === 'high' && this.autoLevel < 2;
+    this.renderer.shadowMap.enabled = shadows;
+    this.room.lamp.castShadow = shadows;
+    // the candle point lights are the costliest per pixel: slow machines and low quality fold them into the fill light
+    const candles = this.quality === 'high' && this.autoLevel < 2;
+    for (const f of this.room.flickers) if (f.light.parent && f.light.parent !== this.room.group) f.light.visible = candles;
+    this.candlesOn = candles;
+    if (shadows !== this.shadowsOn) {
+      this.shadowsOn = shadows;
+      this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
+    }
     this.resize();
   }
 
@@ -272,6 +321,8 @@ export class Table {
     this.canvas.removeEventListener('pointerleave', this.onLeave);
     window.removeEventListener('keydown', this.onKey);
     document.removeEventListener('visibilitychange', this.onVis);
+    window.removeEventListener('pointercancel', this.onCancel);
+    if (this.dropTimer) { clearTimeout(this.dropTimer); this.dropTimer = 0; }
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh || (o as THREE.Sprite).isSprite) {
@@ -280,6 +331,8 @@ export class Table {
         for (const x of mm) { const s = x as THREE.MeshStandardMaterial; s.map?.dispose(); s.dispose(); }
       }
     });
+    this.board.dispose();
+    disposeAvatarShared();
     disposeCaches();
     this.renderer.dispose();
   }
@@ -298,20 +351,29 @@ export class Table {
     rail.rotation.set(Math.PI / 2, 0, Math.PI + Math.PI * 0.125);
     const rail2 = add(new THREE.TorusGeometry(0.19, 0.02, 6, 16, Math.PI * 0.75), 0, 0.8, -0.07);
     rail2.rotation.copy(rail.rotation);
+    mergeStatic(g);
     return g;
   }
 
   private candleGroups: THREE.Group[] = [];
   private placeCandles(): void {
-    for (const c of this.candleGroups) { this.scene.remove(c); this.jumpers = this.jumpers.filter((j) => j.o !== c); }
+    for (const c of this.candleGroups) {
+      this.scene.remove(c); this.jumpers = this.jumpers.filter((j) => j.o !== c);
+      c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.userData.merged) m.geometry.dispose(); });
+    }
     // drop old candle lights from the flicker list
     this.room.flickers = this.room.flickers.filter((f) => !this.candleGroups.some((c) => c === f.light.parent));
     this.candleGroups = [];
     const base = seatAngle(this.mySeat);
-    const spots: [number, number, boolean][] = [[Math.PI * 0.75, 3, true], [-Math.PI * 0.75, 2, false], [Math.PI * 0.25, 2, true]];
+    // left and right of the board (the side chairs moved round toward the far side), clear of the power track
+    const spots: [number, number, boolean][] = [[Math.PI * 0.5, 3, true], [-Math.PI * 0.5, 2, false], [Math.PI * 0.22, 2, true]];
     spots.forEach(([da, n, light], i) => {
       const a = base + da;
       const c = candleCluster(n, light, this.room.flickers, i + 1);
+      for (const o of c.children) if ((o as THREE.PointLight).isLight) o.visible = this.candlesOn;
+      for (const f of this.room.flickers) if (f.flame && f.light.parent === c) f.flame.userData.dynamic = true;
+      for (const o of c.children) if ((o as THREE.PointLight).isLight) o.userData.dynamic = true;
+      mergeStatic(c);
       c.position.set(Math.sin(a) * 0.93, TABLE_Y, Math.cos(a) * 0.93);
       this.scene.add(c); this.candleGroups.push(c);
       this.jumpers.push({ o: c, y0: TABLE_Y, t: 1, amp: 0 });
@@ -345,15 +407,26 @@ export class Table {
     this.raf = requestAnimationFrame(loop);
   }
   private stop(): void { this.running = false; cancelAnimationFrame(this.raf); }
-  private onVis = (): void => { if (document.hidden) this.stop(); else this.start(); };
+  private onVis = (): void => {
+    if (document.hidden) { this.stop(); this.board.finishAll(); this.dice.finish(); this.ftSum = this.ftN = 0; }
+    else this.start();
+  };
 
   /** Extra (tests/screenshots): advance the scene by dt seconds and render. */
   step(dt: number): void { this.tick(dt); this.renderer.render(this.scene, this.camera); }
 
   private frame(): void {
-    const now = performance.now(); const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+    const now = performance.now(); const raw = now - this.last; this.last = now;
+    const dt = Math.min(0.05, raw / 1000);
     this.tick(dt);
     this.renderer.render(this.scene, this.camera);
+    if (this.autoQuality && raw < 250) {
+      this.ftSum += raw; this.ftN++;
+      if (this.ftSum > 3000) { // judge every ~3 s
+        const avg = this.ftSum / this.ftN; this.ftSum = this.ftN = 0;
+        if (avg > 36 && this.autoLevel < 3) { this.autoLevel++; this.applyQuality(); }
+      }
+    }
   }
 
   private tick(dt: number): void {
@@ -365,6 +438,8 @@ export class Table {
       f.light.intensity = f.base * k;
       if (f.flame) f.flame.scale.y = 0.9 + (k - 1) * 2.5;
     }
+    if (!this.candlesOn) this.room.fill.intensity *= 1.35;
+    this.autoGaze(t);
     for (const s of this.seats) s.avatar?.update(dt, t, this.reduced);
     for (const j of this.jumpers) {
       if (j.t >= 1 || this.dice.meshes.includes(j.o as THREE.Mesh)) continue;
@@ -378,6 +453,39 @@ export class Table {
     if (this.mouseDirty) { this.mouseDirty = false; this.pick(); }
     this.updateCamera(dt, false);
     this.board.scaleLabel(this.camera.position.distanceTo(this.board.group.position) * (0.4 + 0.6 * (1 - this.zoomT)));
+  }
+
+  /** Seats nobody drives look at the board, at whoever's turn it is, or now and then at someone else. */
+  private autoGaze(t: number): void {
+    const g = this.board.game;
+    for (let s = 0; s < 4; s++) {
+      const a = this.seats[s]!.avatar;
+      if (!a || s === this.mySeat || t - this.headAt[s]! < HEAD_IDLE) continue;
+      const z = this.gaze[s]!;
+      if (t >= z.next) {
+        const r = Math.random();
+        const turn = g ? g.turn : -1;
+        z.kind = !g ? (r < 0.6 ? 1 : 2) : turn === s ? (r < 0.8 ? 0 : 1) : r < 0.5 ? 1 : r < 0.85 ? 0 : 2;
+        z.other = z.kind === 1 ? (turn >= 0 && turn !== s && this.seats[turn]?.avatar ? turn : this.mySeat) : (s + 1 + Math.floor(Math.random() * 3)) % 4;
+        if (z.kind === 2 && !this.seats[z.other]?.avatar) z.other = this.mySeat;
+        z.next = t + 2.2 + Math.random() * 3.5;
+      }
+      const v = this.v3;
+      if (z.kind === 0 && g) {
+        const turnSeat = g.turn;
+        const piece = this.board.pieceObj(turnSeat);
+        if (g.pending.kind === 'roll') v.copy(this.dice.meshes[1]!.position);
+        else if (piece) v.copy(piece.position);
+        else v.set(0, TABLE_Y, 0);
+      } else if (z.kind === 0) v.set(0, TABLE_Y, 0);
+      else seatToWorld(z.other, 0, 1.25, 0.02, v);
+      // world → that seat's local frame, relative to its head
+      const ang = seatAngle(s), phi = ang + Math.PI, c = Math.cos(phi), sn = Math.sin(phi);
+      const dx = v.x - Math.sin(ang) * SEAT_R, dz = v.z - Math.cos(ang) * SEAT_R;
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c - 0.02, ly = v.y - 1.27;
+      a.tYaw = clamp(Math.atan2(lx, lz), -YAW_MAX, YAW_MAX);
+      a.tPitch = clamp(Math.atan2(ly, Math.hypot(lx, lz)), PITCH_MIN, PITCH_MAX);
+    }
   }
 
   // ===================================================================================================== camera
@@ -505,8 +613,8 @@ export class Table {
         return { kind: 'enemy', obj: root, hex: e?.hex ?? null, uid: ud.enemy as number };
       }
     }
-    // tiles via the table plane (cheap and robust)
-    if (this.ray.ray.intersectPlane(this.plane, this.v1)) {
+    // tiles via the tile-top plane (cheap and robust; matches what you see when zoomed in low)
+    if (this.ray.ray.intersectPlane(this.tilePlane, this.v1)) {
       const h = worldToHex(this.v1.x, this.v1.z);
       if (this.board.hexExists(h)) return { kind: 'tile', obj: null, hex: h };
     }
@@ -524,7 +632,8 @@ export class Table {
         if (r > 0.95) this.v1.multiplyScalar(0.95 / r);
         p.position.lerp(this.v1.setY(TILE_TOP + 0.04), 0.6);
         const h = worldToHex(this.v1.x, this.v1.z);
-        this.board.setHover(this.board.hexExists(h) ? h : null, 'tile', null);
+        this.dragHex = this.board.hexExists(h) ? h : null;
+        this.board.setHover(this.dragHex, 'tile', null);
       }
       this.plane.constant = -TABLE_Y;
       return;
@@ -550,7 +659,7 @@ export class Table {
     const onPiece = h.kind === 'piece' && h.seat === this.mySeat && this.dragEnabled;
     this.pressed = { x: e.clientX, y: e.clientY, button: 0, onPiece };
     if (onPiece) {
-      this.dragging = true;
+      this.dragging = true; this.dragHex = null;
       this.board.setPieceAnim(this.mySeat, true);
       this.canvas.style.cursor = 'grabbing';
       this.mouseDirty = true;
@@ -576,24 +685,23 @@ export class Table {
     this.setMouse(e);
     const moved = Math.hypot(e.clientX - this.pressed.x, e.clientY - this.pressed.y);
     if (this.dragging) {
+      this.pick(); // the hex under the piece where it was let go (same plane the drag uses)
       this.dragging = false;
-      this.ray.setFromCamera(this.mouse, this.camera);
       let dropped = false;
-      if (this.ray.ray.intersectPlane(this.plane, this.v1)) {
-        const h = worldToHex(this.v1.x, this.v1.z);
+      const h = this.dragHex; this.dragHex = null;
+      this.board.setHover(null, null, null); this.hoverKey = '';
+      {
         const p = this.board.game?.players.find((x) => x.seat === this.mySeat);
-        if (this.board.hexExists(h) && moved > 6 && p && (p.hex.q !== h.q || p.hex.r !== h.r)) {
+        if (h && this.board.hexExists(h) && moved > 6 && p && (p.hex.q !== h.q || p.hex.r !== h.r)) {
           dropped = true;
           // settle onto the dropped hex until the app answers with setGame (or snap back after a moment)
           const obj = this.board.pieceObj(this.mySeat);
-          if (obj) { obj.position.x = 0; }
           this.board.piecePos(this.mySeat, h, this.v2);
           obj?.position.copy(this.v2);
-          this.onPieceDrop?.(h);
+          this.board.setPieceAnim(this.mySeat, false); // before the callback: a synchronous setGame must place it
           if (this.dropTimer) clearTimeout(this.dropTimer);
           this.dropTimer = window.setTimeout(() => { this.dropTimer = 0; this.board.snapPiece(this.mySeat); }, 900);
-          this.board.setPieceAnim(this.mySeat, false);
-          // setGame (if it already arrived synchronously) placed it; otherwise keep it there for now
+          this.onPieceDrop?.(h); // setGame (sync or later) clears the snap-back timer and places the piece
         }
       }
       if (!dropped) {
@@ -657,6 +765,12 @@ export class Table {
     else if (e.key === 'Escape' && this.zoomT > 0) { this.zoomT = 0; this.aim = 'rest'; }
   };
   private onContext = (e: Event): void => e.preventDefault();
+  /** Pointer lost (alt-tab, touch cancel): drop nothing, put the piece back, stop looking. */
+  private onCancel = (): void => {
+    this.lookDrag = false; this.pressed = null; this.dragHex = null;
+    if (this.dragging) { this.dragging = false; this.board.snapPiece(this.mySeat); }
+    this.mouseDirty = true;
+  };
   private onLeave = (): void => { if (!this.dragging) { this.mouseIn = false; this.mouseDirty = true; } };
 
   private wait(s: number): Promise<void> {

@@ -2,11 +2,18 @@
 // wanderer miniatures, enemy tokens, the faction power track, a hover label and floating damage numbers.
 import * as THREE from 'three';
 import type { AvatarLook, EnemyDef, FactionSide, GameState, Hex, SpaceIcon, Terrain, TileDef, WandererDef } from '../core/types';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Content } from '../data';
-import { HEX, TABLE_Y, canvasTex, clamp, damp, easeOut, geo, hash, hexStr, hexToWorld, lerp, mat, mesh, seatAngle, smooth, type Anim } from './util';
+import {
+  BOARD_K, HEX, TABLE_Y, canvasTex, clamp, damp, disposeMerged, easeOut, geo, hash, hexStr, hexToWorld, lerp, mat, mergeStatic, mesh, rimMaterial,
+  seatAngle, smooth, type Anim,
+} from './util';
 
 const key = (h: Hex): string => `${h.q},${h.r}`;
 const TILE_R = HEX * 0.95, TILE_H = 0.016;
+/** Pieces and enemy tokens: a touch larger than the props so they read from the seat. */
+const PIECE_S = BOARD_K * 1.15, ENEMY_S = BOARD_K * 1.12;
+const SPREAD = 0.038 * BOARD_K * 1.25;
 export const TILE_TOP = TABLE_Y + TILE_H;
 
 const TERRAIN_COL: Record<Terrain, [string, string]> = {
@@ -65,8 +72,16 @@ function iconTex(i: SpaceIcon): THREE.CanvasTexture {
   });
 }
 
+function glowTex(): THREE.CanvasTexture {
+  return canvasTex(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.45, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  });
+}
+
 interface TileObj { root: THREE.Group; flip: THREE.Group; props: THREE.Group; hex: Hex; terrain: Terrain | null; faceUp: boolean; id: string; anim: boolean }
-interface PieceObj { root: THREE.Group; seat: number; hex: Hex; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number }
+interface PieceObj { root: THREE.Group; seat: number; hex: Hex; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number; mine: boolean; own: THREE.Material[] }
 interface EnemyObj { root: THREE.Group; figure: THREE.Group; uid: number; hex: Hex; active: boolean; anim: boolean; kind: string; dim: number }
 
 export class Board {
@@ -101,6 +116,8 @@ export class Board {
   reduced = false;
   private tmp = new THREE.Vector3();
   private blightMat = mat(0x9aff5a, { emissive: 0x6aff2a, ei: 1.4 });
+  private turnGlow: THREE.Group; private turnMat: THREE.MeshBasicMaterial; private turnDiscMat: THREE.MeshBasicMaterial;
+  private trackGeo: THREE.BufferGeometry[] = []; private trackTex: THREE.Texture | null = null;
 
   constructor() {
     this.group.add(this.tileGroup, this.pieceGroup, this.enemyGroup, this.trackGroup);
@@ -109,7 +126,14 @@ export class Board {
     this.ringExplore = new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
     this.hoverRing = new THREE.Mesh(geo('b:hoverRing', () => new THREE.RingGeometry(0.035, 0.045, 24).rotateX(-Math.PI / 2)),
       new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.hoverRing.visible = false; this.group.add(this.hoverRing);
+    this.hoverRing.visible = false; this.hoverRing.scale.setScalar(PIECE_S); this.group.add(this.hoverRing);
+    // whose turn it is: a soft pulsing glow under that piece
+    this.turnGlow = new THREE.Group(); this.turnGlow.visible = false; this.turnGlow.renderOrder = 3;
+    this.turnMat = new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.turnDiscMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffd080, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+    const tr = new THREE.Mesh(new THREE.RingGeometry(0.036, 0.044, 32).rotateX(-Math.PI / 2), this.turnMat); tr.position.y = 0.003;
+    const td = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.15).rotateX(-Math.PI / 2), this.turnDiscMat); td.position.y = 0.002;
+    this.turnGlow.add(td, tr); this.turnGlow.scale.setScalar(PIECE_S); this.group.add(this.turnGlow);
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
     this.labelCtx = cv.getContext('2d')!;
     this.labelTex = new THREE.CanvasTexture(cv); this.labelTex.colorSpace = THREE.SRGBColorSpace;
@@ -145,7 +169,7 @@ export class Board {
   private buildTile(ts: { hex: Hex; tile: string; faceUp: boolean }): TileObj {
     const root = new THREE.Group(); hexToWorld(ts.hex, root.position, TABLE_Y);
     const flip = new THREE.Group(); flip.position.y = TILE_H / 2; root.add(flip);
-    const props = new THREE.Group(); props.position.y = TILE_H / 2; flip.add(props);
+    const props = new THREE.Group(); props.position.y = TILE_H / 2; props.scale.setScalar(BOARD_K); flip.add(props);
     const o: TileObj = { root, flip, props, hex: ts.hex, terrain: null, faceUp: ts.faceUp, id: ts.tile, anim: false };
     root.userData.hex = ts.hex;
     this.tileGroup.add(root);
@@ -160,8 +184,9 @@ export class Board {
     const terrain: Terrain = def?.terrain ?? 'plains';
     if (o.terrain === terrain && o.flip.children.length) return;
     o.terrain = terrain;
+    disposeMerged(o.props);
     o.flip.clear(); o.props.clear(); o.flip.add(o.props);
-    const body = mesh(geo('b:tile', () => new THREE.CylinderGeometry(TILE_R, TILE_R, TILE_H, 6)), this.terrainMat(terrain), 0, 0, 0, o.flip);
+    const body = mesh(geo('b:tile', () => new THREE.CylinderGeometry(TILE_R, TILE_R, TILE_H, 6)), this.terrainMat(terrain), 0, 0, 0, o.flip, false);
     body.userData.hex = o.hex;
     const P = o.props, h = (n: number) => hash(o.hex.q * 7 + 13, o.hex.r * 11 + 5, n);
     const at = (n: number, r = 0.055): [number, number] => { const a = h(n) * Math.PI * 2, d = 0.015 + h(n + 50) * r; return [Math.cos(a) * d, Math.sin(a) * d]; };
@@ -223,11 +248,16 @@ export class Board {
       const d = mesh(geo('b:iconDisc', () => new THREE.CircleGeometry(0.017, 20).rotateX(-Math.PI / 2)), this.iconMat(ic), Math.cos(a) * 0.066, 0.0015, Math.sin(a) * -0.066 + 0.0, P, false);
       d.userData.hex = o.hex;
     });
+    // one draw call per material per tile instead of one per prop (props cast no shadow: too small to read)
+    o.props.traverse((m) => { m.castShadow = false; });
+    const vis = o.props.visible; o.props.visible = true;
+    mergeStatic(o.props);
+    o.props.visible = vis;
   }
 
   // ------------------------------------------------------------------------------------------------- pieces
   private buildPiece(seat: number, w: WandererDef | undefined, tint: number): PieceObj {
-    const root = new THREE.Group();
+    const root = new THREE.Group(); root.scale.setScalar(PIECE_S);
     const look = w?.look ?? { color: 0xa0a0a0, hat: 'none', body: 'robe' };
     const c = mat(look.color, { rough: 0.55 }), dark = mat(0x1e1812, { rough: 0.6 });
     mesh(geo('b:pBase', () => new THREE.CylinderGeometry(0.03, 0.033, 0.008, 20)), dark, 0, 0.004, 0, root);
@@ -249,16 +279,37 @@ export class Board {
       default: break;
     }
     root.traverse((m) => { m.userData.piece = seat; });
+    // your own piece: a soft rim light in your token colour so it stands out among the others
+    const own: THREE.Material[] = [];
+    const mine = seat === this.mySeat;
+    if (mine) {
+      const swap = new Map<THREE.Material, THREE.Material>();
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m === ring || Array.isArray(m.material)) return;
+        const base = m.material as THREE.MeshStandardMaterial;
+        if (!base.isMeshStandardMaterial) return;
+        let r = swap.get(base);
+        if (!r) { r = rimMaterial(base, tint, 0.55); swap.set(base, r); own.push(r); }
+        m.material = r;
+      });
+    }
     this.pieceGroup.add(root);
-    return { root, seat, hex: { q: 0, r: 0 }, anim: false, ring, wanderer: w?.id ?? '', tint };
+    return { root, seat, hex: { q: 0, r: 0 }, anim: false, ring, wanderer: w?.id ?? '', tint, mine, own };
   }
 
   // ------------------------------------------------------------------------------------------------- enemies
+  private blobMats = new Map<number, THREE.MeshStandardMaterial>();
+  private blobMat(col: number): THREE.MeshStandardMaterial {
+    let m = this.blobMats.get(col);
+    if (!m) { m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.15, transparent: true, opacity: 0.85, emissive: col, emissiveIntensity: 0.2 }); this.blobMats.set(col, m); }
+    return m;
+  }
   private buildEnemy(e: { uid: number; kind: string }, def: EnemyDef | undefined): EnemyObj {
-    const root = new THREE.Group();
+    const root = new THREE.Group(); root.scale.setScalar(ENEMY_S);
     const col = def?.look.color ?? 0x8a3a3a;
     mesh(geo('b:eBase', () => new THREE.CylinderGeometry(0.034, 0.036, 0.01, 6)), mat(0x3a1010, { rough: 0.5 }), 0, 0.005, 0, root);
-    mesh(geo('b:eRim', () => new THREE.TorusGeometry(0.034, 0.003, 4, 6).rotateX(Math.PI / 2)), mat(0xb03a2a, { emissive: 0x801a10, ei: 0.5 }), 0, 0.01, 0, root, false);
+    mesh(geo('b:eRim', () => new THREE.TorusGeometry(0.034, 0.003, 4, 6).rotateX(Math.PI / 2)), mat(0xd04a30, { emissive: 0xb02a14, ei: 0.9 }), 0, 0.01, 0, root, false);
     const fig = new THREE.Group(); fig.position.y = 0.01; root.add(fig);
     const m = mat(col, { rough: 0.55, flat: true }), eye = mat(0xffe060, { emissive: 0xffc020, ei: 1.2 });
     const eyes = (y: number, z: number, x = 0.007) => { for (const s of [-1, 1]) mesh(geo('b:eEye', () => new THREE.SphereGeometry(0.003, 6, 4)), eye, s * x, y, z, fig, false); };
@@ -276,7 +327,7 @@ export class Board {
         eyes(0.06, 0.009, 0.004);
         break;
       case 'blob':
-        mesh(geo('b:blob', () => new THREE.SphereGeometry(0.024, 14, 10).scale(1, 0.75, 1)), new THREE.MeshStandardMaterial({ color: col, roughness: 0.15, transparent: true, opacity: 0.85, emissive: col, emissiveIntensity: 0.2 }), 0, 0.017, 0, fig);
+        mesh(geo('b:blob', () => new THREE.SphereGeometry(0.024, 14, 10).scale(1, 0.75, 1)), this.blobMat(col), 0, 0.017, 0, fig);
         eyes(0.026, 0.02, 0.008);
         break;
       case 'flyer':
@@ -307,6 +358,8 @@ export class Board {
   // ------------------------------------------------------------------------------------------------- track
   buildTrack(): void {
     this.trackGroup.clear(); this.markers = [];
+    for (const g of this.trackGeo) g.dispose();
+    this.trackGeo = []; this.trackTex?.dispose(); this.trackTex = null;
     const c = this.content?.campaign;
     this.trackLen = c?.trackLength ?? 12;
     const R0 = 0.835, R1 = 0.975;
@@ -322,15 +375,19 @@ export class Board {
     for (let i = N; i >= 0; i--) { const p = pt(R0, a0 + (this.trackSpan * i) / N); shape.lineTo(p.x, p.y); }
     const ex = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.003, bevelSegments: 1 });
     ex.rotateX(Math.PI / 2); // shape xy → xz (y up becomes z); extrude along -y
-    const strip = mesh(ex, mat(0x6a4422, { rough: 0.55 }), 0, TABLE_Y + 0.015, 0, this.trackGroup);
+    this.trackGeo.push(ex);
+    mesh(ex, mat(0x6a4422, { rough: 0.55 }), 0, TABLE_Y + 0.015, 0, this.trackGroup);
     // notches + numbers
     const f0 = c?.factions[0].color ?? 0x9aa3ad, f1 = c?.factions[1].color ?? 0x4fa34a;
+    const notches = new THREE.Group();
     for (let i = 0; i <= this.trackLen; i++) {
       const a = a0 + (this.trackSpan * i) / this.trackLen;
       const r = (R0 + R1) / 2;
-      const n = mesh(geo('b:notch', () => new THREE.CylinderGeometry(0.011, 0.011, 0.004, 12)), mat(i === this.trackLen ? 0xc89a3a : 0x2a180a, { rough: 0.9 }), Math.sin(a) * r, TABLE_Y + 0.017, Math.cos(a) * r, this.trackGroup, false);
-      n.scale.y = 1;
+      mesh(geo('b:notch', () => new THREE.CylinderGeometry(0.011, 0.011, 0.004, 12)), mat(i === this.trackLen ? 0xc89a3a : 0x2a180a, { rough: 0.9 }), Math.sin(a) * r, TABLE_Y + 0.017, Math.cos(a) * r, notches, false);
     }
+    this.trackGroup.add(notches); mergeStatic(notches);
+    for (const o of notches.children) if ((o as THREE.Mesh).userData.merged) this.trackGeo.push((o as THREE.Mesh).geometry);
+    this.buildTrackLabels(c?.factions.map((f) => f.short || f.name) ?? ['', ''], [f0, f1], myA, R0, R1);
     // faction emblems at the ends
     for (const [side, col] of [[0, f0], [1, f1]] as const) {
       const g = new THREE.Group();
@@ -344,6 +401,49 @@ export class Board {
     this.markerPos = [this.markerTarget[0]!, this.markerTarget[1]!];
     this.placeMarkers();
   }
+  /** Notch numbers along the outer edge and the two faction names at the start, all in one draw call (atlas). */
+  private buildTrackLabels(names: string[], cols: number[], myA: number, R0: number, R1: number): void {
+    const N = this.trackLen, cell = 64, W = 1024;
+    const tex = canvasTex(W, 128, (c) => {
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 44px Georgia, serif'; c.lineWidth = 6; c.strokeStyle = 'rgba(20,10,4,0.85)';
+      for (let i = 0; i <= N && i < W / cell; i++) {
+        c.strokeText(String(i), i * cell + cell / 2, 34); c.fillStyle = i === N ? '#ffd27a' : '#f2e2bc'; c.fillText(String(i), i * cell + cell / 2, 34);
+      }
+      c.font = 'bold 50px Georgia, serif';
+      names.slice(0, 2).forEach((n, k) => {
+        const x = k * 512 + 256;
+        c.strokeText(n, x, 98, 500); c.fillStyle = hexStr(cols[k] ?? 0xffffff); c.fillText(n, x, 98, 500);
+      });
+    });
+    tex.anisotropy = 8;
+    this.trackTex = tex;
+    const parts: THREE.BufferGeometry[] = [];
+    const quad = (w: number, h: number, u0: number, u1: number, v0: number, v1: number, x: number, z: number): void => {
+      const g = new THREE.PlaneGeometry(w, h);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+      g.rotateX(-Math.PI / 2).rotateY(myA).translate(x, 0, z); // text up points away from my seat
+      parts.push(g);
+    };
+    for (let i = 0; i <= N && i < W / cell; i++) {
+      const a = this.trackA0 + (this.trackSpan * i) / N, r = R1 + 0.03;
+      quad(0.04, 0.04, (i * cell) / W, ((i + 1) * cell) / W, 0.5, 1, Math.sin(a) * r, Math.cos(a) * r);
+    }
+    for (let k = 0; k < 2; k++) {
+      const a = this.trackA0 + 0.13, r = k === 0 ? R0 + 0.025 : R1 - 0.025;
+      quad(0.12, 0.03, k * 0.5, k * 0.5 + 0.5, 0, 0.5, Math.sin(a) * r, Math.cos(a) * r);
+    }
+    const g = mergeGeometries(parts); for (const p of parts) p.dispose();
+    if (!g) return;
+    this.trackGeo.push(g);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+    m.position.y = TABLE_Y + 0.0035; m.renderOrder = 1; m.userData.ownMat = true;
+    this.trackGroup.add(m);
+    this.trackLabelMat?.dispose(); this.trackLabelMat = m.material as THREE.Material;
+  }
+  private trackLabelMat: THREE.Material | null = null;
+
   private trackPos(side: number, v: number, out: THREE.Vector3): THREE.Vector3 {
     const a = this.trackA0 + (this.trackSpan * clamp(v, 0, this.trackLen)) / this.trackLen;
     const r = side === 0 ? 0.862 : 0.948;
@@ -358,18 +458,18 @@ export class Board {
     const contentChanged = c !== this.content;
     this.game = g; this.content = c;
     if (contentChanged) {
-      for (const t of this.tiles.values()) this.tileGroup.remove(t.root);
+      for (const t of this.tiles.values()) { disposeMerged(t.root); this.tileGroup.remove(t.root); }
       this.tiles.clear();
-      for (const p of this.pieces.values()) this.pieceGroup.remove(p.root);
+      for (const p of this.pieces.values()) this.dropPiece(p);
       this.pieces.clear();
       for (const e of this.enemies.values()) this.enemyGroup.remove(e.root);
       this.enemies.clear();
       this.buildTrack();
     }
     if (!g) {
-      for (const t of this.tiles.values()) this.tileGroup.remove(t.root);
+      for (const t of this.tiles.values()) { disposeMerged(t.root); this.tileGroup.remove(t.root); }
       this.tiles.clear();
-      for (const p of this.pieces.values()) this.pieceGroup.remove(p.root);
+      for (const p of this.pieces.values()) this.dropPiece(p);
       this.pieces.clear();
       for (const e of this.enemies.values()) this.enemyGroup.remove(e.root);
       this.enemies.clear();
@@ -385,19 +485,19 @@ export class Board {
       if (!o.anim && o.faceUp !== ts.faceUp) { o.faceUp = ts.faceUp; o.flip.rotation.z = ts.faceUp ? 0 : Math.PI; o.props.visible = ts.faceUp; }
       o.faceUp = ts.faceUp;
     }
-    for (const [k, o] of this.tiles) if (!seen.has(k)) { this.tileGroup.remove(o.root); this.tiles.delete(k); }
+    for (const [k, o] of this.tiles) if (!seen.has(k)) { disposeMerged(o.root); this.tileGroup.remove(o.root); this.tiles.delete(k); }
     // pieces
     const seats = new Set<number>();
     for (const p of g.players) {
       seats.add(p.seat);
       const tint = this.looks[p.seat]?.tokenColor ?? [0xe05a4a, 0x4a9ae0, 0x6ad05a, 0xe0c04a][p.seat % 4]!;
       let o = this.pieces.get(p.seat);
-      if (o && (o.wanderer !== p.wanderer || o.tint !== tint)) { this.pieceGroup.remove(o.root); o = undefined; }
+      if (o && (o.wanderer !== p.wanderer || o.tint !== tint || o.mine !== (p.seat === this.mySeat))) { this.dropPiece(o); o = undefined; }
       if (!o) { o = this.buildPiece(p.seat, c?.wanderers[p.wanderer], tint); this.pieces.set(p.seat, o); o.hex = p.hex; this.placePiece(o, p.hex); }
       if (!o.anim) { o.hex = p.hex; this.placePiece(o, p.hex); }
       o.hex = p.hex;
     }
-    for (const [s, o] of this.pieces) if (!seats.has(s)) { this.pieceGroup.remove(o.root); this.pieces.delete(s); }
+    for (const [s, o] of this.pieces) if (!seats.has(s)) { this.dropPiece(o); this.pieces.delete(s); }
     for (const o of this.pieces.values()) if (!o.anim) this.placePiece(o, o.hex);
     // enemies
     const uids = new Set<number>();
@@ -413,6 +513,8 @@ export class Board {
     this.markerTarget = [g.power[0], g.power[1]];
   }
 
+  private dropPiece(o: PieceObj): void { this.pieceGroup.remove(o.root); for (const m of o.own) m.dispose(); o.own.length = 0; }
+
   /** World spot for a piece, fanned out when several share a tile. */
   piecePos(seat: number, h: Hex, out: THREE.Vector3): THREE.Vector3 {
     hexToWorld(h, out, TILE_TOP);
@@ -423,7 +525,7 @@ export class Board {
     const hasEnemy = g.enemies.some((e) => e.hex.q === h.q && e.hex.r === h.r);
     if (n > 1 || hasEnemy) {
       const a = (idx / Math.max(1, n)) * Math.PI * 2 + 0.6;
-      const r = n > 1 ? 0.038 : 0.035;
+      const r = n > 1 ? SPREAD : SPREAD * 0.92;
       out.x += Math.cos(a) * r; out.z += Math.sin(a) * r;
       if (n === 1 && hasEnemy) { out.x -= 0.0; }
     }
@@ -439,7 +541,7 @@ export class Board {
       if (others.length > 1 || hasPiece) {
         const i = Math.max(0, others.findIndex((e) => e.uid === o.uid));
         const a = Math.PI + 0.6 + i * 1.2;
-        out.x += Math.cos(a) * 0.038; out.z += Math.sin(a) * 0.038;
+        out.x += Math.cos(a) * SPREAD; out.z += Math.sin(a) * SPREAD;
       }
     }
     return out;
@@ -551,7 +653,7 @@ export class Board {
         const a = pts[seg]!, b = pts[seg + 1]!;
         o.root.position.lerpVectors(a, b, smooth(u));
         o.root.position.y = a.y + Math.sin(u * Math.PI) * (this.reduced ? 0.02 : 0.05);
-        if (t >= pts.length - 1) { o.root.position.copy(pts[pts.length - 1]!); o.anim = false; res(); return true; }
+        if (t >= pts.length - 1) { o.anim = false; this.placePiece(o, o.hex); res(); return true; }
         return false;
       });
     });
@@ -567,7 +669,7 @@ export class Board {
       this.anims.push((dt) => {
         t += dt / dur; const u = clamp(t, 0, 1);
         o.root.position.lerpVectors(a, b, smooth(u)); o.root.position.y = a.y + Math.sin(u * Math.PI) * 0.04;
-        if (u >= 1) { o.anim = false; res(); return true; }
+        if (u >= 1) { o.anim = false; this.placeEnemy(o, o.hex); res(); return true; }
         return false;
       });
     });
@@ -580,8 +682,8 @@ export class Board {
     return new Promise((res) => {
       this.anims.push((dt) => {
         t += dt / 0.45; const u = clamp(t, 0, 1);
-        o.root.scale.setScalar(Math.max(0.01, easeOut(u) * (1 + Math.sin(u * Math.PI) * 0.15)));
-        if (u >= 1) { o.root.scale.setScalar(1); o.anim = false; res(); return true; }
+        o.root.scale.setScalar(ENEMY_S * Math.max(0.01, easeOut(u) * (1 + Math.sin(u * Math.PI) * 0.15)));
+        if (u >= 1) { o.root.scale.setScalar(ENEMY_S); o.anim = false; res(); return true; }
         return false;
       });
     });
@@ -594,11 +696,11 @@ export class Board {
     return new Promise((res) => {
       this.anims.push((dt) => {
         t += dt / 0.6; const u = clamp(t, 0, 1);
-        o.figure.rotation.z = smooth(u) * 1.5; o.root.position.y -= 0; o.root.scale.setScalar(1 - smooth((u - 0.4) / 0.6) * 0.99);
+        o.figure.rotation.z = smooth(u) * 1.5; o.root.position.y -= 0; o.root.scale.setScalar(ENEMY_S * (1 - smooth((u - 0.4) / 0.6) * 0.99));
         if (u >= 1) {
           o.anim = false; this.enemyGroup.remove(o.root);
           if (!this.game?.enemies.some((e) => e.uid === uid)) this.enemies.delete(uid);
-          else { o.root.scale.setScalar(1); o.figure.rotation.z = 0; this.enemyGroup.add(o.root); }
+          else { o.root.scale.setScalar(ENEMY_S); o.figure.rotation.z = 0; this.enemyGroup.add(o.root); this.placeEnemy(o, o.hex); }
           res(); return true;
         }
         return false;
@@ -641,7 +743,14 @@ export class Board {
     // highlight pulse
     const pulse = 0.55 + Math.sin(t * 3) * 0.25;
     this.ringMove.opacity = pulse; this.ringExplore.opacity = pulse;
-    for (const p of this.pieces.values()) (p.ring.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.45;
+    const tp = this.game && this.game.pending.kind !== 'gameOver' ? this.pieces.get(this.game.turn) : undefined;
+    this.turnGlow.visible = !!tp;
+    if (tp) {
+      this.turnGlow.position.set(tp.root.position.x, TILE_TOP + 0.001, tp.root.position.z);
+      const k = this.reduced ? 0.8 : 0.75 + Math.sin(t * 2.4) * 0.25; // < 0.5 Hz-ish pulse, gentle
+      this.turnMat.color.setHex(tp.tint); this.turnDiscMat.color.setHex(tp.tint);
+      this.turnMat.opacity = 0.55 * k; this.turnDiscMat.opacity = 0.42 * k;
+    }
     // pops
     for (const p of this.pops) {
       if (p.t >= 1) continue;
@@ -650,6 +759,17 @@ export class Board {
       (p.s.material as THREE.SpriteMaterial).opacity = 1 - smooth((p.t - 0.6) / 0.4);
       if (p.t >= 1) p.s.visible = false;
     }
+  }
+
+/** Finish every running animation now (tab hidden, or a new state must show at once). */
+  finishAll(): void {
+    for (let n = 0; n < 4 && this.anims.length; n++) for (let i = this.anims.length - 1; i >= 0; i--) if (this.anims[i]!(1e3)) this.anims.splice(i, 1);
+  }
+  dispose(): void {
+    for (const p of this.pieces.values()) this.dropPiece(p);
+    for (const m of this.blobMats.values()) m.dispose();
+    for (const g of this.trackGeo) g.dispose();
+    this.trackTex?.dispose();
   }
 
   hexExists(h: Hex): boolean { return this.tiles.has(key(h)); }

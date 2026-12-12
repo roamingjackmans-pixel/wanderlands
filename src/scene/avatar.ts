@@ -2,14 +2,34 @@
 // and play emotes; a head that turns smoothly; idle breathing; a mouth that opens with voice level.
 import * as THREE from 'three';
 import type { AvatarLook, Emote } from '../core/types';
-import { TABLE_Y, clamp, damp, geo, hash, lerp, mat, mesh, smooth } from './util';
+import { TABLE_Y, clamp, damp, disposeMerged, geo, hash, lerp, mat, mergeStatic, mesh, smooth } from './util';
 
-const UPPER = 0.27, FORE = 0.27, SHOULDER_Y = 1.12, SHOULDER_X = 0.2;
+export const UPPER = 0.27, FORE = 0.27; const SHOULDER_Y = 1.12, SHOULDER_X = 0.2;
 const REST = { sx: -0.82, sz: 0.06, ex: -0.6 };
+/** First person: shoulders are moved forward (the body is hidden) so the forearms lie on the table in view. */
+const FP_SHOULDER = { x: 0.27, y: 1.07, z: 0.24 };
+const FP_HAND = { x: 0.3, y: TABLE_Y + 0.055, z: 0.7 };
+/** Two-bone reach in the arm's y/z plane → shoulder pitch and elbow bend (radians), elbow below the line. */
+export function reach(dy: number, dz: number): { sx: number; ex: number } {
+  const d = clamp(Math.hypot(dy, dz), 0.05, UPPER + FORE - 0.002);
+  const below = Math.atan2(-dy, dz); // angle of the target below horizontal
+  const off = Math.acos(clamp((UPPER * UPPER + d * d - FORE * FORE) / (2 * UPPER * d), -1, 1));
+  const upperBelow = below + off, foreBelow = below - off * (UPPER / FORE);
+  // rotation.x = -(90° - angle below horizontal) for a limb hanging along -y
+  const sx = -(Math.PI / 2 - upperBelow);
+  return { sx, ex: -(Math.PI / 2 - foreBelow) - sx };
+}
 
-interface Arm { pivot: THREE.Group; elbow: THREE.Group; thumb: THREE.Mesh; s: number }
+interface Arm { pivot: THREE.Group; elbow: THREE.Group; hand: THREE.Group; thumb: THREE.Mesh; fingers: THREE.Group; s: number }
+interface Pose { sx: number; sz: number; ex: number }
 
 export const EMOTE_TIME = 1.2;
+
+// shared see-through materials (one each for every avatar; disposed with the caches' owner, the Table)
+let wispHalo: THREE.Material | null = null, slime: THREE.Material | null = null;
+const WISP_HALO = (): THREE.Material => (wispHalo ??= new THREE.MeshBasicMaterial({ color: 0x4ab0ff, transparent: true, opacity: 0.25, depthWrite: false }));
+const SLIME = (): THREE.Material => (slime ??= new THREE.MeshStandardMaterial({ color: 0x5aff9a, emissive: 0x1a8a4a, emissiveIntensity: 0.6, transparent: true, opacity: 0.8, roughness: 0.1 }));
+export function disposeAvatarShared(): void { wispHalo?.dispose(); slime?.dispose(); wispHalo = slime = null; }
 
 function darker(c: number, k: number): number {
   const r = ((c >> 16) & 255) * k, g = ((c >> 8) & 255) * k, b = (c & 255) * k;
@@ -46,12 +66,20 @@ export class Avatar {
 
   setLook(l: AvatarLook): void {
     this.look = l;
+    disposeMerged(this.body); disposeMerged(this.headParts);
+    this.eyeMat?.dispose();
     for (const o of [this.body, this.headParts]) o.clear();
     for (const a of this.arms) this.root.remove(a.pivot);
     if (this.pet) this.pet.parent?.remove(this.pet);
     this.arms = []; this.pet = null;
     this.build();
     this.setFirstPerson(this.firstPerson);
+  }
+
+  /** Free what this avatar owns (merged geometry, its own materials); cached parts stay for disposeCaches. */
+  dispose(): void {
+    disposeMerged(this.root);
+    this.eyeMat?.dispose(); this.mouthMat.dispose();
   }
 
   setFirstPerson(on: boolean): void {
@@ -124,14 +152,31 @@ export class Avatar {
       const pivot = new THREE.Group(); pivot.position.set(s * SHOULDER_X, SHOULDER_Y, 0);
       mesh(geo('a:upper', () => new THREE.CapsuleGeometry(0.055, UPPER - 0.04, 4, 10).translate(0, -UPPER / 2, 0)), sleeve, 0, 0, 0, pivot);
       const elbow = new THREE.Group(); elbow.position.y = -UPPER; pivot.add(elbow);
-      const fore = L.outfit === 'robe' ? geo('a:foreRobe', () => new THREE.CylinderGeometry(0.05, 0.075, FORE, 10, 1, true).translate(0, -FORE / 2, 0)) : geo('a:fore', () => new THREE.CapsuleGeometry(0.05, FORE - 0.05, 4, 10).translate(0, -FORE / 2, 0));
-      mesh(fore, L.outfit === 'robe' ? mat(L.outfitColor, { side: THREE.DoubleSide }) : sleeve, 0, 0, 0, elbow);
-      mesh(geo('a:cuff', () => new THREE.TorusGeometry(0.052, 0.014, 6, 12).rotateX(Math.PI / 2)), trim, 0, -FORE + 0.03, 0, elbow, false);
-      const hand = mesh(geo('a:hand', () => new THREE.SphereGeometry(0.042, 12, 10).scale(1, 1.2, 0.8)), skin, 0, -FORE - 0.035, 0.005, elbow);
-      const thumb = mesh(geo('a:thumb', () => new THREE.CapsuleGeometry(0.014, 0.04, 3, 6)), skin, 0, 0.05, 0.03, hand, false);
-      thumb.visible = false;
+      mesh(geo('a:elbowBall', () => new THREE.SphereGeometry(0.054, 10, 8)), sleeve, 0, 0, 0, elbow, false);
+      // forearm: a sleeve in the outfit colour that flares a little toward the cuff (robes flare more)
+      const fore = L.outfit === 'robe'
+        ? geo('a:foreRobe', () => new THREE.CylinderGeometry(0.05, 0.068, FORE - 0.03, 12, 1, true).translate(0, -(FORE - 0.03) / 2, 0))
+        : geo('a:fore2', () => new THREE.CylinderGeometry(0.052, 0.046, FORE - 0.03, 12, 1, false).translate(0, -(FORE - 0.03) / 2, 0));
+      mesh(fore, L.outfit === 'robe' ? mat(L.outfitColor, { side: THREE.DoubleSide, rough: 0.85 }) : sleeve, 0, 0, 0, elbow);
+      mesh(geo('a:cuff2', () => new THREE.TorusGeometry(L.outfit === 'robe' ? 0.064 : 0.047, 0.011, 6, 14).rotateX(Math.PI / 2)), trim, 0, -FORE + 0.035, 0, elbow, false);
+      mesh(geo('a:wrist', () => new THREE.CylinderGeometry(0.03, 0.034, 0.05, 10)), skin, 0, -FORE + 0.02, 0, elbow, false);
+      // hand: palm, four fingers curled over onto the table, a thumb on the inner side
+      const hand = new THREE.Group(); hand.position.set(0, -FORE - 0.005, 0); elbow.add(hand);
+      hand.scale.setScalar(1.15); hand.userData.dynamic = true;
+      mesh(geo('a:palm2', () => new THREE.SphereGeometry(0.042, 12, 8).scale(0.92, 1.05, 0.42).translate(0, -0.038, 0)), skin, 0, 0, 0, hand);
+      mesh(geo('a:knuckle', () => new THREE.CapsuleGeometry(0.012, 0.05, 3, 8).rotateZ(Math.PI / 2)), skin, 0, -0.068, 0.002, hand, false);
+      const fingers = new THREE.Group(); fingers.position.set(0, -0.07, 0); fingers.userData.dynamic = true; hand.add(fingers);
+      for (let f = 0; f < 4; f++) {
+        const len = [0.034, 0.044, 0.047, 0.042][f]!; // pinky (outer) → index (thumb side)
+        const fg = mesh(geo(`a:finger${f}`, () => new THREE.CapsuleGeometry(0.0105, len, 3, 6).translate(0, -len / 2, 0)), skin, (f - 1.5) * 0.0215 * -s, 0, 0, fingers, false);
+        fg.rotation.set(0.3 + f * 0.04, 0, (f - 1.5) * 0.07 * s);
+      }
+      const thumb = mesh(geo('a:thumb2', () => new THREE.CapsuleGeometry(0.012, 0.035, 3, 6).translate(0, -0.0175, 0)), skin, -s * 0.038, -0.028, 0.008, hand, false);
+      thumb.rotation.set(0.25, 0, -s * 0.5); thumb.scale.set(0.85, 0.85, 0.85); thumb.userData.dynamic = true;
+      // static parts of the arm → one mesh per material per segment
+      mergeStatic(elbow); mergeStatic(hand); mergeStatic(fingers);
       this.root.add(pivot);
-      this.arms.push({ pivot, elbow, thumb, s });
+      this.arms.push({ pivot, elbow, hand, thumb, fingers, s });
     }
 
     // head
@@ -272,8 +317,8 @@ export class Avatar {
         for (const s of [-1, 1]) mesh(geo('a:ravenEye', () => new THREE.SphereGeometry(0.007, 6, 4)), mat(0xffd040, { emissive: 0xffa000, ei: 0.6 }), s * 0.022, 0.058, 0.078, p, false);
         p.position.set(0.22, 1.2, -0.02); this.root.add(p);
       } else if (L.pet === 'wisp') {
-        mesh(geo('a:wisp', () => new THREE.SphereGeometry(0.035, 12, 10)), new THREE.MeshBasicMaterial({ color: 0x9fe8ff }), 0, 0, 0, p, false);
-        mesh(geo('a:wispHalo', () => new THREE.SphereGeometry(0.06, 12, 10)), new THREE.MeshBasicMaterial({ color: 0x4ab0ff, transparent: true, opacity: 0.25, depthWrite: false }), 0, 0, 0, p, false);
+        mesh(geo('a:wisp', () => new THREE.SphereGeometry(0.035, 12, 10)), mat(0x9fe8ff, { emissive: 0x9fe8ff, ei: 1.2 }), 0, 0, 0, p, false);
+        mesh(geo('a:wispHalo', () => new THREE.SphereGeometry(0.06, 12, 10)), WISP_HALO(), 0, 0, 0, p, false);
         p.position.set(-0.3, 1.4, 0.05); this.root.add(p);
       } else {
         // table pets sit on the table in front of the avatar, opposite the mug
@@ -285,7 +330,7 @@ export class Avatar {
             mesh(geo('a:toadPupil', () => new THREE.SphereGeometry(0.007, 6, 4)), mat(0x111111), s * 0.027, 0.066, 0.03, p, false);
           }
         } else if (L.pet === 'slime') {
-          mesh(geo('a:slime', () => new THREE.SphereGeometry(0.05, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.2, 1)), new THREE.MeshStandardMaterial({ color: 0x5aff9a, emissive: 0x1a8a4a, emissiveIntensity: 0.6, transparent: true, opacity: 0.8, roughness: 0.1 }), 0, 0, 0, p);
+          mesh(geo('a:slime', () => new THREE.SphereGeometry(0.05, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.2, 1)), SLIME(), 0, 0, 0, p);
           for (const s of [-1, 1]) mesh(geo('a:slimeEye', () => new THREE.SphereGeometry(0.008, 6, 4)), mat(0x111111), s * 0.017, 0.035, 0.04, p, false);
         } else if (L.pet === 'cat') {
           const cm = mat(0x3a3a40, { rough: 0.8 });
@@ -297,20 +342,30 @@ export class Avatar {
           }
           const tl = mesh(geo('a:catTail', () => new THREE.CapsuleGeometry(0.008, 0.08, 3, 6)), cm, 0, 0.06, -0.07, p, false); tl.rotation.x = -0.6;
         }
-        p.position.set(-0.36, TABLE_Y, 0.47); p.rotation.y = 0.5; this.root.add(p);
+        p.position.set(-0.46, TABLE_Y, 0.5); p.rotation.y = 0.5; this.root.add(p);
       }
       this.pet = p;
     }
+    // static parts → one mesh per material (avatars were the biggest draw-call cost)
+    this.mouth.userData.dynamic = true;
+    mergeStatic(this.body);
+    mergeStatic(this.headParts);
   }
 
   emote(e: Emote): void { this.emoteName = e; this.emoteT = 0; this.smacked = false; }
   get busy(): boolean { return this.emoteName !== null; }
+
+  // per-frame scratch (no allocation in update)
+  private pose: [Pose, Pose] = [{ ...REST }, { ...REST }];
+  private fpRest: Pose = { ...REST };
+  private fid: { kind: 'tap' | 'lean' | 'chin' | 'roll' | 'none'; t: number; dur: number; next: number } = { kind: 'none', t: 0, dur: 1, next: 2 };
 
   update(dt: number, t: number, reduced: boolean): void {
     const k = damp(8, dt);
     this.headYaw = lerp(this.headYaw, this.tYaw, k);
     this.headPitch = lerp(this.headPitch, this.tPitch, k);
     this.speak = lerp(this.speak, this.speakTarget, damp(14, dt));
+    const calm = reduced ? 0.35 : 1;
     const breathe = reduced ? 0 : Math.sin(t * 1.5 + this.phase);
     this.body.scale.y = 1 + breathe * 0.008;
     this.head.position.y = 1.27 + breathe * 0.004;
@@ -320,30 +375,56 @@ export class Avatar {
 
     // pets
     if (this.pet) {
-      if (this.petKind === 'wisp') this.pet.position.y = 1.4 + Math.sin(t * 1.3 + this.phase) * 0.03;
-      else if (this.petKind === 'slime') this.pet.scale.y = 1 + Math.sin(t * 2 + this.phase) * 0.06;
-      else if (this.petKind === 'raven') this.pet.rotation.y = Math.sin(t * 0.4 + this.phase) * 0.5;
+      if (this.petKind === 'wisp') this.pet.position.y = 1.4 + Math.sin(t * 1.3 + this.phase) * 0.03 * calm;
+      else if (this.petKind === 'slime') this.pet.scale.y = 1 + Math.sin(t * 2 + this.phase) * 0.06 * calm;
+      else if (this.petKind === 'raven') this.pet.rotation.y = Math.sin(t * 0.4 + this.phase) * 0.5 * calm;
     }
+
+    // idle fidgets: a slow sway always, and every few seconds a small gesture (not while emoting)
+    const F = this.fid;
+    if (this.emoteName) { F.kind = 'none'; F.next = Math.max(F.next, 1.5); }
+    else if (F.kind === 'none') {
+      F.next -= dt;
+      if (F.next <= 0) {
+        const r = Math.random();
+        F.kind = this.firstPerson ? (r < 0.6 ? 'tap' : 'roll') : r < 0.35 ? 'tap' : r < 0.6 ? 'lean' : r < 0.8 ? 'chin' : 'roll';
+        F.t = 0; F.dur = F.kind === 'chin' ? 2.6 : F.kind === 'lean' ? 3 : 1.8;
+      }
+    } else {
+      F.t += dt / F.dur;
+      if (F.t >= 1) { F.kind = 'none'; F.next = 4 + Math.random() * 6; }
+    }
+    const fw = F.kind === 'none' ? 0 : smooth(F.t / 0.2) * (1 - smooth((F.t - 0.75) / 0.25)) * calm;
+
+    // rest pose: third person rests the forearms on the table edge; first person reaches the hands into view
+    const P = this.pose;
+    let base: Pose = REST;
+    if (this.firstPerson) {
+      const r = reach(FP_HAND.y - FP_SHOULDER.y, FP_HAND.z - FP_SHOULDER.z);
+      this.fpRest.sx = r.sx; this.fpRest.ex = r.ex; this.fpRest.sz = Math.atan2(FP_HAND.x - FP_SHOULDER.x, 0.45);
+      base = this.fpRest;
+    }
+    const sway = Math.sin(t * 0.37 + this.phase) * 0.025 * calm;
+    for (let i = 0; i < 2; i++) { P[i]!.sx = base.sx + sway * (i ? 1 : -1); P[i]!.sz = base.sz; P[i]!.ex = base.ex - sway * 0.6 * (i ? 1 : -1); }
 
     // emote pose layered over rest
     let hp = 0, hy = 0, hr = 0, bodyY = 0, lean = 0;
-    const pose = [{ ...REST }, { ...REST }]; // [left(-1), right(+1)]
-    for (const a of this.arms) a.thumb.visible = false;
+    let thumbUp = 0;
     if (this.emoteName) {
       const dur = reduced ? EMOTE_TIME * 0.75 : EMOTE_TIME;
       this.emoteT += dt / dur;
       const p = this.emoteT;
       const w = smooth(p / 0.15) * (1 - smooth((p - 0.82) / 0.18)) * this.amp;
       const set = (i: number, sx: number, sz: number, ex: number) => {
-        pose[i]!.sx = lerp(REST.sx, sx, w); pose[i]!.sz = lerp(REST.sz, sz, w); pose[i]!.ex = lerp(REST.ex, ex, w);
+        P[i]!.sx = lerp(P[i]!.sx, sx, w); P[i]!.sz = lerp(P[i]!.sz, sz, w); P[i]!.ex = lerp(P[i]!.ex, ex, w);
       };
       const R = 1, Lh = 0;
       switch (this.emoteName) {
         case 'smack': {
           // raise (0..0.38), slam (0.38..0.46), hold, return
           const up = smooth(p / 0.32), down = smooth((p - 0.36) / 0.08);
-          const sx = lerp(lerp(REST.sx, -2.0, up), -0.85, down);
-          const ex = lerp(lerp(REST.ex, -1.3, up), -0.55, down);
+          const sx = lerp(lerp(base.sx, -2.0, up), base.sx - 0.03, down);
+          const ex = lerp(lerp(base.ex, -1.3, up), base.ex + 0.05, down);
           set(R, sx, 0.15, ex);
           lean = 0.08 * w; hp = 0.12 * w;
           if (!this.smacked && p > 0.44) { this.smacked = true; this.onSmack?.(); }
@@ -355,7 +436,7 @@ export class Avatar {
           hr = Math.sin(p * Math.PI * 3) * 0.1 * w; hp = -0.15 * w;
           break;
         }
-        case 'thumbs': set(R, -1.2, 0.1, -1.35); for (const a of this.arms) if (a.s > 0) a.thumb.visible = w > 0.3; hp = -0.05 * w; break;
+        case 'thumbs': set(R, -1.2, 0.1, -1.35); thumbUp = w; hp = -0.05 * w; break;
         case 'facepalm': set(R, -0.7, -0.42, -2.45); hp = 0.28 * w; hy = 0.08 * w; break;
         case 'cheer': {
           const b = Math.abs(Math.sin(p * Math.PI * 4)) * 0.2;
@@ -372,15 +453,29 @@ export class Avatar {
         }
       }
       if (p >= 1) this.emoteName = null;
+    } else if (fw > 0) {
+      // fidget layered over rest
+      if (F.kind === 'lean') { lean = 0.07 * fw; hp = 0.1 * fw; }
+      else if (F.kind === 'chin') { const L = P[0]!; L.sx = lerp(L.sx, -1.05, fw); L.ex = lerp(L.ex, -2.25, fw); L.sz = lerp(L.sz, -0.32, fw); hr = 0.12 * fw; hp = 0.05 * fw; }
+      else if (F.kind === 'roll') { hr = Math.sin(F.t * Math.PI * 2) * 0.12 * fw; P[0]!.sz += 0.06 * fw; P[1]!.sz += 0.06 * fw; }
     }
     this.root.position.y = bodyY;
     this.body.rotation.x = lean;
     this.head.rotation.set(clamp(this.headPitch, -0.9, 0.6) * -1 + hp, this.headYaw + hy, hr, 'YXZ');
+    const fp = this.firstPerson;
     for (const a of this.arms) {
-      const ps = pose[a.s > 0 ? 1 : 0]!;
-      a.pivot.position.y = SHOULDER_Y + (this.emoteName === 'shrug' ? bodyY : 0);
-      a.pivot.rotation.set(ps.sx, 0, -a.s * ps.sz * -1, 'XYZ');
+      const ps = P[a.s > 0 ? 1 : 0]!;
+      if (fp) a.pivot.position.set(a.s * FP_SHOULDER.x, FP_SHOULDER.y + bodyY, FP_SHOULDER.z);
+      else a.pivot.position.set(a.s * SHOULDER_X, SHOULDER_Y + (this.emoteName === 'shrug' ? bodyY : 0), lean * 0.9);
+      a.pivot.rotation.set(ps.sx, 0, a.s * ps.sz, 'XYZ');
       a.elbow.rotation.x = ps.ex;
+      // hand: tipped down at the wrist so the fingertips rest on the felt; fingers drum during a tap fidget
+      // first person: the back of the hand tips up toward you and the fingers curl down onto the felt
+      a.hand.rotation.x = fp ? -0.38 : 0.22;
+      a.hand.scale.setScalar(fp ? 1.3 : 1.15);
+      const tap = F.kind === 'tap' && a.s > 0 ? Math.max(0, Math.sin(F.t * Math.PI * 7)) * 0.35 * fw : 0;
+      a.fingers.rotation.x = (fp ? 0.75 : 0) - tap;
+      a.thumb.rotation.x = a.s > 0 ? lerp(0.25, -1.6, thumbUp) : 0.25;
     }
   }
 }

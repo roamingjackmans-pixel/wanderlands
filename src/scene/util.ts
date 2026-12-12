@@ -1,11 +1,14 @@
 // Shared helpers for the 3D table: cached materials/geometries, canvas textures, hex ↔ world, easing.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Hex } from '../core/types';
 
 /** Table felt surface height (world y). */
 export const TABLE_Y = 0.8;
-/** Hex circumradius in world units (pointy-top). A radius-3 board spans ~1.2 m. */
-export const HEX = 0.1;
+/** Hex circumradius in world units (pointy-top). A radius-3 board spans ~1.45 m. */
+export const HEX = 0.12;
+/** Props, pieces and tokens were modelled for HEX = 0.1; scale them with the board. */
+export const BOARD_K = HEX / 0.1;
 /** Seats sit this far from the table centre. */
 export const SEAT_R = 1.45;
 
@@ -22,11 +25,19 @@ export function worldToHex(x: number, z: number): Hex {
   const dx = Math.abs(rx - q), dy = Math.abs(ry - (-q - r)), dz = Math.abs(rz - r);
   if (dx > dy && dx > dz) rx = -ry - rz;
   else if (dy <= dz) rz = -rx - ry;
-  return { q: rx, r: rz };
+  return { q: rx + 0, r: rz + 0 }; // + 0 turns -0 into 0
 }
 
-/** World angle of a seat (seat 0 at +z, going round). */
-export const seatAngle = (s: number): number => (s * Math.PI) / 2;
+/** The seat the camera sits at. The two side seats are pulled round toward the far side of the table (from this
+ *  seat's point of view) so every other player's head and shoulders are in the seated view. */
+let viewSeat = 0;
+export const SIDE_TILT = (40 * Math.PI) / 180;
+export function setViewSeat(s: number): void { viewSeat = ((s % 4) + 4) % 4; }
+/** World angle of a seat (seat 0 at +z, going round; side seats tilted toward the far side of the view seat). */
+export const seatAngle = (s: number): number => {
+  const rel = (((s - viewSeat) % 4) + 4) % 4;
+  return (s * Math.PI) / 2 + (rel === 1 ? SIDE_TILT : rel === 3 ? -SIDE_TILT : 0);
+};
 /** Seat-local → world (local +z points at the table centre, origin at the seat). */
 export function seatToWorld(seat: number, lx: number, ly: number, lz: number, out: THREE.Vector3): THREE.Vector3 {
   const a = seatAngle(seat);
@@ -71,6 +82,67 @@ export function mesh(g: THREE.BufferGeometry, m: THREE.Material | THREE.Material
   o.castShadow = shadow; o.receiveShadow = true;
   parent?.add(o);
   return o;
+}
+
+/** Merge the static meshes under `root` into one mesh per material (fewer draw calls, shadow pass included).
+ *  Meshes flagged `userData.dynamic` (or under such an ancestor), hidden ones, multi-material and mirrored ones are
+ *  left alone. Merged meshes are flagged `userData.merged` so their own geometry can be disposed on rebuild. */
+export function mergeStatic(root: THREE.Object3D, minCount = 2): void {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups = new Map<string, { m: THREE.Material; cast: boolean; list: THREE.Mesh[] }>();
+  const skip = (o: THREE.Object3D): boolean => {
+    for (let p: THREE.Object3D | null = o; p && p !== root; p = p.parent) if (p.userData.dynamic || !p.visible) return true;
+    return false;
+  };
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material) || m.children.length || m.userData.merged || skip(m)) return;
+    const g = m.geometry;
+    if (!g.attributes.position || !g.attributes.normal || !g.attributes.uv || m.matrixWorld.determinant() < 0) return;
+    const k = `${m.material.uuid}|${m.castShadow ? 1 : 0}`;
+    let e = groups.get(k);
+    if (!e) { e = { m: m.material, cast: m.castShadow, list: [] }; groups.set(k, e); }
+    e.list.push(m);
+  });
+  const mtx = new THREE.Matrix4();
+  for (const e of groups.values()) {
+    if (e.list.length < minCount) continue;
+    const parts: THREE.BufferGeometry[] = [];
+    for (const m of e.list) {
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv') g.deleteAttribute(n);
+      g.morphAttributes = {};
+      g.clearGroups();
+      g.applyMatrix4(mtx.multiplyMatrices(inv, m.matrixWorld));
+      parts.push(g);
+    }
+    const merged = mergeGeometries(parts);
+    for (const p of parts) p.dispose();
+    if (!merged) continue;
+    for (const m of e.list) m.parent?.remove(m);
+    const out = new THREE.Mesh(merged, e.m);
+    out.castShadow = e.cast; out.receiveShadow = true; out.userData.merged = true;
+    root.add(out);
+  }
+}
+/** A clone of a standard material with a soft fresnel rim light (for your own piece). Caller owns (disposes) it. */
+export function rimMaterial(base: THREE.MeshStandardMaterial, rim: number, strength: number): THREE.MeshStandardMaterial {
+  const m = base.clone();
+  const u = { value: new THREE.Color(rim).multiplyScalar(strength) };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRim = u;
+    sh.fragmentShader = `uniform vec3 uRim;\n${sh.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight += uRim * pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.2);\n#include <opaque_fragment>')}`;
+  };
+  m.customProgramCacheKey = () => 'wl-rim';
+  m.userData.rim = u;
+  return m;
+}
+
+/** Dispose the geometry of merged meshes under root (shared cached geometry is left for disposeCaches). */
+export function disposeMerged(root: THREE.Object3D): void {
+  root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.userData.merged) m.geometry.dispose(); });
 }
 
 export function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
