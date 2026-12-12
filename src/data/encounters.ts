@@ -1,0 +1,286 @@
+// Wander Lands shared encounter cards: usable in every campaign (12 wild, 10 town, 8 crypt). Campaign files add their
+// own library (quest) cards and a few extra wild/town cards. Rules for every card: 2–4 options, at least one option
+// with no `req`, tests use sigils with diff 1–3. Spawns use only generic enemy kinds ('beast', 'raider', 'horror').
+// Town cards with a "Browse the stalls" option ({k:'shop'}) are keep:true so the shop is always reachable.
+import type { EncounterCard } from '../core/types';
+
+export const SHARED_ENCOUNTERS: EncounterCard[] = [
+  // ===================================================================================================== WILD
+  {
+    id: 'w-singing-stones', deck: 'wild', title: 'The Singing Stones',
+    text: 'A ring of standing stones hums a tune you almost recognise. The grass inside is blue and very still.',
+    options: [
+      { label: 'Hum along', test: { sigils: ['S', 'C'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'cleanse', n: 2 }], text: 'You hit the harmony. The stones drink the wildmagic out of you.', fail: [{ k: 'wild', n: 2 }], failText: 'You hit a sour note. The stones hit back.' },
+      { label: 'Chip off a souvenir', test: { sigils: ['M', 'K'], diff: 1 }, effects: [{ k: 'glimmer', n: 3 }], text: 'A humming chip of stone. Collectors pay well for these.', fail: [{ k: 'damage', n: 2 }], failText: 'The stone screams. So do your ears.' },
+      { label: 'Walk on, briskly', effects: [], text: 'Some songs are better left unfinished.' },
+    ],
+  },
+  {
+    id: 'w-glassfall', deck: 'wild', title: 'Glassfall',
+    text: 'It starts to rain glass. Small, tinkling, and getting bigger.',
+    options: [
+      { label: 'Run for the rocks', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'xp', n: 1 }], text: 'You dive under an overhang as the big pieces land.', fail: [{ k: 'damage', n: 3 }], failText: 'You were not quite fast enough.' },
+      { label: 'Hunker down and endure it', test: { sigils: ['G'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }], text: 'When it stops, the ground glitters. Some of the shards are worth something.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }] },
+      { label: 'Hold up your cloak and pray', effects: [{ k: 'damage', n: 1 }], text: 'A few cuts. Could have been a lot worse.' },
+    ],
+  },
+  {
+    id: 'w-two-headed-goat', deck: 'wild', title: 'A Goat of Two Minds',
+    text: 'A two-headed goat blocks the path. One head looks friendly. The other is eating a boot with someone still in it. No, wait, it is just a boot.',
+    options: [
+      { label: 'Befriend the friendly head', req: { trait: 'beast-friend' }, effects: [{ k: 'heal', n: 3 }, { k: 'itemDraw', slot: 'familiar' }], text: 'Both heads decide you are lovely. One coughs up a gift.' },
+      { label: 'Wrestle it out of the way', test: { sigils: ['M'], diff: 2 }, effects: [{ k: 'xp', n: 2 }], text: 'Goats respect strength. Both of these do.', fail: [{ k: 'damage', n: 2 }], failText: 'Two heads, two headbutts.' },
+      { label: 'Tempt it with a snack', test: { sigils: ['C', 'K'], diff: 1 }, effects: [{ k: 'glimmer', n: 1 }, { k: 'xp', n: 1 }], text: 'It trots off happy, leaving behind a coin it was saving.', fail: [{ k: 'loseItem' }], failText: 'It eats the snack, then your spare kit.' },
+      { label: 'Go the long way round', effects: [{ k: 'endTurn' }], text: 'The long way is very long.' },
+    ],
+  },
+  {
+    id: 'w-wildmagic-geyser', deck: 'wild', title: 'Wildmagic Geyser',
+    text: 'The ground hiccups and a column of violet light shoots skyward. Little floating rocks orbit it, chiming.',
+    options: [
+      { label: 'Bathe in it (for science)', test: { sigils: ['S', 'G'], diff: 2 }, effects: [{ k: 'sigil' }, { k: 'wild', n: 2 }], text: 'It hurts in a very educational way. You learn something fundamental.', fail: [{ k: 'wild', n: 4 }], failText: 'You learn that you glow now.' },
+      { label: 'Bottle some of the light', req: { sigil: 'I' }, test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'item', id: 'liquid-memory' }], text: 'Captured, corked and only slightly singed.', fail: [{ k: 'wild', n: 2 }] },
+      { label: 'Admire it from a safe distance', effects: [{ k: 'xp', n: 1 }], text: 'Pretty. Deadly. Mostly pretty.' },
+    ],
+  },
+  {
+    id: 'w-scavenger-ambush', deck: 'wild', title: 'Scavenger Ambush',
+    text: 'Masked figures pop out of the rubble with rusty crossbows. "Toll road," says one. It is not a road.',
+    options: [
+      { label: 'Pay the toll', req: { glimmer: 3 }, effects: [{ k: 'glimmer', n: -3 }, { k: 'agenda', n: 1 }], text: 'They take your coin and, oddly, slip you a note with a rumour on it.' },
+      { label: 'Fight your way through', test: { sigils: ['M', 'A'], diff: 2 }, effects: [{ k: 'glimmer', n: 4 }, { k: 'xp', n: 1 }], text: 'They drop their crossbows and their purses.', fail: [{ k: 'damage', n: 3 }, { k: 'spawn', enemy: 'raider', where: 'here' }], failText: 'They wing you and one of them sticks around to finish the job.' },
+      { label: 'Talk them into joining a better racket', test: { sigils: ['C'], diff: 3 }, effects: [{ k: 'glimmer', n: 5 }, { k: 'xp', n: 2 }], text: 'By the end they are paying YOU for advice.', fail: [{ k: 'glimmer', n: -2 }, { k: 'damage', n: 1 }] },
+    ],
+  },
+  {
+    id: 'w-lost-caravan', deck: 'wild', title: 'The Lost Caravan',
+    text: 'Three wagons, overturned, the oxen long gone. Crates are scattered across the cracked earth. Something has been nibbling them.',
+    options: [
+      { label: 'Search the crates', test: { sigils: ['I', 'K'], diff: 1 }, effects: [{ k: 'itemDraw' }], text: 'Under the straw: something still usable.', fail: [{ k: 'spawn', enemy: 'beast', where: 'here' }], failText: 'The nibbler was still home.' },
+      { label: 'Look for survivors', test: { sigils: ['G', 'I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'A drover hiding in a barrel. He pays you in thanks and coin.', fail: [{ k: 'damage', n: 1 }] },
+      { label: 'Salvage the wheels and go', effects: [{ k: 'glimmer', n: 1 }], text: 'Good wheels sell anywhere.' },
+    ],
+  },
+  {
+    id: 'w-hermit-oracle', deck: 'wild', title: 'The Hermit in the Bathtub',
+    text: 'A hermit sits in a clawfoot bathtub in the middle of nowhere, steaming gently. "Ask me anything," she says, "for a price."',
+    options: [
+      { label: 'Ask about the future (2 glimmer)', req: { glimmer: 2 }, effects: [{ k: 'glimmer', n: -2 }, { k: 'agenda', n: 1 }, { k: 'xp', n: 1 }], text: '"You will draw a card," she says. You do.' },
+      { label: 'Ask about the bathtub', test: { sigils: ['C', 'I'], diff: 1 }, effects: [{ k: 'cleanse', n: 3 }], text: 'She lets you soak. The water draws the wildmagic right out.', fail: [{ k: 'wild', n: 1 }], failText: 'She is offended. The water boils briefly.' },
+      { label: 'Ask nothing; nod politely', effects: [{ k: 'heal', n: 1 }], text: 'She nods back. It is a nice moment.' },
+    ],
+  },
+  {
+    id: 'w-crater-lake', deck: 'wild', title: 'Crater Lake',
+    text: 'A perfectly round lake fills an old impact crater. The water is mirror-still and the reflection shows a sky without cracks.',
+    options: [
+      { label: 'Dive for what glints below', test: { sigils: ['A', 'G'], diff: 2 }, effects: [{ k: 'itemDraw', slot: 'trinket' }, { k: 'wild', n: 1 }], text: 'Something old and shiny, and a little of the lake comes with it.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 2 }] },
+      { label: 'Drink and rest', effects: [{ k: 'heal', n: 3 }, { k: 'wild', n: 1 }], text: 'It tastes like starlight and copper.' },
+      { label: 'Fill your flasks to sell', req: { sigil: 'K' }, effects: [{ k: 'glimmer', n: 3 }], text: 'Alchemists pay well for crater water. You do not ask why.' },
+    ],
+  },
+  {
+    id: 'w-walking-tree', deck: 'wild', title: 'The Walking Tree',
+    text: 'An oak is going somewhere. Slowly. It stops to ask you, in a voice like creaking floorboards, which way is south.',
+    options: [
+      { label: 'Give honest directions', effects: [{ k: 'xp', n: 1 }, { k: 'heal', n: 2 }], text: 'It thanks you with a shower of healing acorns.' },
+      { label: 'Point it north and rob its nest', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'glimmer', n: 4 }], text: 'Magpies hoard. So, it turns out, do oaks.', fail: [{ k: 'damage', n: 3 }], failText: 'Oaks also hold grudges, and branches.' },
+      { label: 'Ask where it is going', test: { sigils: ['I', 'C'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'agenda', n: 1 }], text: 'A long, rambling, surprisingly useful answer.', fail: [{ k: 'endTurn' }], failText: 'The answer takes the rest of the day.' },
+    ],
+  },
+  {
+    id: 'w-blight-storm', deck: 'wild', title: 'Blight Storm',
+    text: 'Green clouds roll in fast, crackling. The first drops sizzle where they land.',
+    options: [
+      { label: 'Shelter in a ruin', test: { sigils: ['I', 'K'], diff: 1 }, effects: [{ k: 'xp', n: 1 }], text: 'A dry cellar, and only one skeleton.', fail: [{ k: 'wild', n: 2 }] },
+      { label: 'Push through it', test: { sigils: ['G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'wild', n: 1 }], text: 'Soaked and glowing, but you made good time.', fail: [{ k: 'wild', n: 3 }] },
+      { label: 'Catch the storm in a bottle', req: { sigil: 'S' }, test: { sigils: ['S'], diff: 3 }, effects: [{ k: 'item', id: 'clarity-elixir' }, { k: 'xp', n: 1 }], text: 'Inverted and stoppered: the storm becomes its own cure.', fail: [{ k: 'wild', n: 3 }] },
+    ],
+  },
+  {
+    id: 'w-bone-merchant', deck: 'wild', title: 'The Bone Merchant',
+    text: 'A skeleton with a pushcart rattles up. "Bones! Lovely bones! Fresh, or at least dead!" It also seems to sell potions.',
+    options: [
+      { label: 'Buy a mystery potion (3 glimmer)', req: { glimmer: 3 }, effects: [{ k: 'glimmer', n: -3 }, { k: 'itemDraw', slot: 'potion' }], text: 'It hands you a bottle with a skull on it. That is a good sign, apparently.' },
+      { label: 'Sell it your spare junk', effects: [{ k: 'loseItem' }, { k: 'glimmer', n: 4 }], text: 'It pays over the odds. Skeletons are bad at maths.' },
+      { label: 'Ask what happened to its own bones', test: { sigils: ['C'], diff: 1 }, effects: [{ k: 'xp', n: 1 }, { k: 'agenda', n: 1 }], text: 'A tragic tale, and a tip about buried treasure.', fail: [], failText: 'It does not want to talk about it.' },
+    ],
+  },
+  {
+    id: 'w-feral-pack', deck: 'wild', title: 'Feral Pack',
+    text: 'Howls from three directions. Something with too many legs is herding you.',
+    options: [
+      { label: 'Stand and fight', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'The pack breaks. Pelts fetch a fair price.', fail: [{ k: 'damage', n: 3 }] },
+      { label: 'Climb something tall', test: { sigils: ['A'], diff: 1 }, effects: [{ k: 'xp', n: 1 }], text: 'They circle, bored, then wander off.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'beast', where: 'here' }] },
+      { label: 'Throw them your rations and run', effects: [{ k: 'damage', n: 1 }, { k: 'endTurn' }], text: 'Hungry, but alive.' },
+    ],
+  },
+
+  // ===================================================================================================== TOWN
+  {
+    id: 't-market-day', deck: 'town', title: 'Market Day', keep: true,
+    text: 'Stalls of salvaged goods line the muddy street: rusted swords, suspicious potions, a man selling a single very large egg.',
+    options: [
+      { label: 'Browse the stalls', effects: [{ k: 'shop' }], text: 'Everything is "barely used".' },
+      { label: 'Haggle for a deal', req: { trait: 'glimmer-nose' }, effects: [{ k: 'glimmer', n: 2 }, { k: 'shop' }], text: 'You find a merchant who undercharged a rival, and collect the difference.' },
+      { label: 'Buy the egg (4 glimmer)', req: { glimmer: 4 }, effects: [{ k: 'glimmer', n: -4 }, { k: 'itemDraw', slot: 'familiar' }], text: 'It hatches in your hands. It seems to like you.' },
+    ],
+  },
+  {
+    id: 't-alchemist-stall', deck: 'town', title: 'The Fizzing Stall', keep: true,
+    text: 'A stall of bubbling flasks run by a woman with no eyebrows and an excellent attitude.',
+    options: [
+      { label: 'Browse the stalls', effects: [{ k: 'shop' }], text: '"Everything is mostly safe," she says.' },
+      { label: 'Volunteer as a taster', test: { sigils: ['G'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }, { k: 'heal', n: 2 }], text: 'Delicious and only mildly hallucinogenic. She pays you for your notes.', fail: [{ k: 'wild', n: 2 }], failText: 'You can hear colours now. For a while.' },
+      { label: 'Have your wildmagic drawn off (2 glimmer)', req: { glimmer: 2 }, effects: [{ k: 'glimmer', n: -2 }, { k: 'cleanse', n: 4 }], text: 'Leeches. Glowing leeches. It works.' },
+    ],
+  },
+  {
+    id: 't-rag-fair', deck: 'town', title: 'The Rag Fair', keep: true,
+    text: 'Tailors and armourers trade under patched awnings. A sign reads: "WE FIX ANYTHING. EXCEPT THAT."',
+    options: [
+      { label: 'Browse the stalls', effects: [{ k: 'shop' }], text: 'Stitches, rivets, and strong opinions.' },
+      { label: 'Help mend a tent in exchange for goods', test: { sigils: ['A', 'I'], diff: 1 }, effects: [{ k: 'itemDraw', slot: 'apparel' }], text: 'Nimble fingers, fair trade.', fail: [{ k: 'damage', n: 1 }], failText: 'You sew your sleeve to the tent.' },
+      { label: 'Tinker with the broken loom', req: { trait: 'tinker' }, effects: [{ k: 'glimmer', n: 4 }, { k: 'xp', n: 1 }], text: 'It works better than new. They pay you in coin and gratitude.' },
+    ],
+  },
+  {
+    id: 't-pawnbroker', deck: 'town', title: 'Mother Gristle\'s Pawnshop', keep: true,
+    text: 'A shop crammed to the rafters with other people\'s treasures. Mother Gristle watches you over glasses made from bottle bottoms.',
+    options: [
+      { label: 'Browse the stalls', effects: [{ k: 'shop' }], text: '"Touch it, you bought it."' },
+      { label: 'Pawn something', effects: [{ k: 'loseItem' }, { k: 'glimmer', n: 3 }], text: 'She sniffs it, bites it, and pays.' },
+      { label: 'Ask about the locked cabinet', test: { sigils: ['C', 'K'], diff: 3 }, effects: [{ k: 'itemDraw' }, { k: 'xp', n: 1 }], text: 'She likes your nerve and sells you something from it at cost. Well, gives.', fail: [{ k: 'glimmer', n: -1 }], failText: 'She charges you a "nosiness fee".' },
+    ],
+  },
+  {
+    id: 't-night-bazaar', deck: 'town', title: 'The Night Bazaar', keep: true,
+    text: 'After dark, lanterns of captured will-o\'-wisps light a stranger market. Prices are whispered.',
+    options: [
+      { label: 'Browse the stalls', effects: [{ k: 'shop' }], text: 'Some of the merchants have no faces. Their prices are fair, though.' },
+      { label: 'Trade a secret for a secret', test: { sigils: ['I', 'C'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }, { k: 'xp', n: 1 }], text: 'You give a little, get a lot.', fail: [{ k: 'wild', n: 1 }] },
+      { label: 'Play the shell game', test: { sigils: ['K'], diff: 2 }, effects: [{ k: 'glimmer', n: 5 }], text: 'Nobody beats the shell man. Except, today, you.', fail: [{ k: 'glimmer', n: -3 }], failText: 'Nobody beats the shell man.' },
+    ],
+  },
+  {
+    id: 't-tavern-brawl', deck: 'town', title: 'Tavern Brawl',
+    text: 'You order a drink and a chair flies past your head. The tavern has chosen violence.',
+    options: [
+      { label: 'Join in', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'Last one standing. Drinks are on the house, and so is the house\'s purse.', fail: [{ k: 'damage', n: 3 }] },
+      { label: 'Calm everyone down', test: { sigils: ['C'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'heal', n: 2 }], text: 'A rousing speech. Hugs all round.', fail: [{ k: 'damage', n: 2 }], failText: 'A rousing chair to the face.' },
+      { label: 'Drink quietly in the corner', effects: [{ k: 'heal', n: 2 }], text: 'An island of calm in a sea of furniture.' },
+    ],
+  },
+  {
+    id: 't-wanted-board', deck: 'town', title: 'The Wanted Board',
+    text: 'Bounties flap on a board by the well. One of the drawings looks a bit like you, if you squint.',
+    options: [
+      { label: 'Take a bounty', effects: [{ k: 'spawn', enemy: 'raider', where: 'here' }, { k: 'glimmer', n: 2 }], text: 'An advance on the bounty, and the target is right behind you.' },
+      { label: 'Tear down your own poster', test: { sigils: ['A', 'K'], diff: 1 }, effects: [{ k: 'xp', n: 1 }], text: 'Nobody saw. Probably.', fail: [{ k: 'glimmer', n: -2 }], failText: 'The sheriff fines you for littering.' },
+      { label: 'Read them for gossip', effects: [{ k: 'agenda', n: 1 }], text: 'The bounties tell you who is scared of whom.' },
+    ],
+  },
+  {
+    id: 't-healer', deck: 'town', title: 'The Bonesetter',
+    text: 'A bonesetter works out of an old bell tower, ringing the bell whenever she resets a joint.',
+    options: [
+      { label: 'Pay for treatment (3 glimmer)', req: { glimmer: 3 }, effects: [{ k: 'glimmer', n: -3 }, { k: 'heal', n: 6 }, { k: 'cleanse', n: 2 }], text: 'DONG. You feel much better.' },
+      { label: 'Work off the fee', test: { sigils: ['G', 'M'], diff: 1 }, effects: [{ k: 'heal', n: 4 }], text: 'You haul water and ring the bell. She patches you up.', fail: [{ k: 'heal', n: 1 }] },
+      { label: 'Assist with surgery', req: { sigil: 'I' }, test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'Steady hands. She offers you a job.', fail: [{ k: 'damage', n: 1 }] },
+      { label: 'Just watch', effects: [{ k: 'xp', n: 1 }], text: 'Educational and loud.' },
+    ],
+  },
+  {
+    id: 't-street-preacher', deck: 'town', title: 'The Street Preacher',
+    text: 'A preacher on a barrel shouts that the Sundering was a punishment, and the next one is due on Thursday.',
+    options: [
+      { label: 'Heckle', test: { sigils: ['C', 'I'], diff: 1 }, effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 1 }], text: 'The crowd laughs and tosses you coins.', fail: [{ k: 'damage', n: 1 }], failText: 'The crowd throws vegetables. At you.' },
+      { label: 'Listen to the whole sermon', effects: [{ k: 'cleanse', n: 1 }, { k: 'endTurn' }], text: 'Long. Surprisingly soothing.' },
+      { label: 'Ask what happens on Thursday', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }], text: 'He has no idea, but he lets slip who pays him.', fail: [] },
+    ],
+  },
+  {
+    id: 't-orphan-guild', deck: 'town', title: 'The Pickpocket Guild',
+    text: 'A gang of grubby children circles you with practised innocence. Your purse feels lighter already.',
+    options: [
+      { label: 'Grab the ringleader', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'glimmer', n: 2 }, { k: 'xp', n: 1 }], text: 'She grins, returns your purse, and adds a little interest.', fail: [{ k: 'glimmer', n: -2 }] },
+      { label: 'Hire them as scouts (2 glimmer)', req: { glimmer: 2 }, effects: [{ k: 'glimmer', n: -2 }, { k: 'agenda', n: 1 }, { k: 'xp', n: 1 }], text: 'They know everything that happens in town.' },
+      { label: 'Hold onto your purse and hurry on', effects: [{ k: 'glimmer', n: -1 }], text: 'You lose only one coin. Respectable.' },
+    ],
+  },
+
+  // ===================================================================================================== CRYPT
+  {
+    id: 'c-whispering-ossuary', deck: 'crypt', title: 'The Whispering Ossuary',
+    text: 'Skulls line the walls, stacked to the ceiling. They are whispering about you.',
+    options: [
+      { label: 'Whisper back', req: { trait: 'grave-wise' }, effects: [{ k: 'xp', n: 2 }, { k: 'agenda', n: 1 }], text: 'They share the gossip of the dead. Very useful.' },
+      { label: 'Search for grave goods', test: { sigils: ['I', 'K'], diff: 2 }, effects: [{ k: 'itemDraw' }], text: 'Tucked behind a jawbone: something good.', fail: [{ k: 'spawn', enemy: 'horror', where: 'here' }], failText: 'The skulls scream, and something answers.' },
+      { label: 'Leave respectfully', effects: [{ k: 'xp', n: 1 }], text: 'The whispering follows you out, approvingly.' },
+    ],
+  },
+  {
+    id: 'c-sealed-vault', deck: 'crypt', title: 'The Sealed Vault',
+    text: 'A heavy door, banded with iron, covered in warnings in four dead languages. Something behind it is still glowing.',
+    options: [
+      { label: 'Use your skeleton key', req: { item: 'skeleton-key' }, effects: [{ k: 'itemDraw' }, { k: 'glimmer', n: 3 }], text: 'Click. Inside: a dead wizard\'s pocket money.' },
+      { label: 'Force the door', test: { sigils: ['M'], diff: 3 }, effects: [{ k: 'itemDraw' }, { k: 'xp', n: 1 }], text: 'The hinges give before your shoulder does.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }] },
+      { label: 'Pick the lock', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'itemDraw' }], text: 'Patience. Pins. Prize.', fail: [{ k: 'wild', n: 2 }], failText: 'A ward goes off in your face.' },
+      { label: 'Heed the warnings', effects: [], text: 'Four dead languages agree. That is rare.' },
+    ],
+  },
+  {
+    id: 'c-restless-knight', deck: 'crypt', title: 'The Restless Knight',
+    text: 'A suit of armour sits on a tomb, polishing a sword that rusted away centuries ago. "Is it time?" it asks.',
+    options: [
+      { label: '"Yes, it is time."', test: { sigils: ['C', 'S'], diff: 2 }, effects: [{ k: 'item', id: 'glass-saber' }, { k: 'xp', n: 1 }], text: 'It lies down, at peace, and presses its blade into your hands.', fail: [{ k: 'damage', n: 3 }], failText: 'It can tell you are lying.' },
+      { label: 'Challenge it to a duel', test: { sigils: ['M', 'A'], diff: 3 }, effects: [{ k: 'xp', n: 3 }, { k: 'perk' }], text: 'An honourable fight. It teaches you a trick before it falls.', fail: [{ k: 'damage', n: 4 }] },
+      { label: '"Not yet. Keep polishing."', effects: [{ k: 'xp', n: 1 }], text: 'It nods, relieved, and goes back to work.' },
+    ],
+  },
+  {
+    id: 'c-flooded-catacomb', deck: 'crypt', title: 'The Flooded Catacomb',
+    text: 'Black water, waist-deep, and coffins floating like boats. Something moves under the surface.',
+    options: [
+      { label: 'Wade through', test: { sigils: ['G'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }, { k: 'xp', n: 1 }], text: 'You find a sunken offering box on the far side.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'horror', where: 'here' }] },
+      { label: 'Ride a coffin across', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'itemDraw', slot: 'trinket' }], text: 'The occupant does not mind. It even holds the paddle.', fail: [{ k: 'wild', n: 2 }] },
+      { label: 'Turn back', effects: [{ k: 'endTurn' }], text: 'Not today, black water.' },
+    ],
+  },
+  {
+    id: 'c-lich-library', deck: 'crypt', title: 'A Lich\'s Reading Room',
+    text: 'Shelves of books bound in things you would rather not think about. A sign says: "SILENCE OR DEATH". It is not a joke.',
+    options: [
+      { label: 'Read quietly', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'xp', n: 3 }], text: 'You learn three forbidden things and one recipe for scones.', fail: [{ k: 'wild', n: 2 }], failText: 'You sneeze.' },
+      { label: 'Steal a book', test: { sigils: ['A', 'S'], diff: 3 }, effects: [{ k: 'sigil' }], text: 'Its pages rewrite you a little.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 2 }] },
+      { label: 'Tiptoe out', effects: [], text: 'Silence: achieved. Death: avoided.' },
+    ],
+  },
+  {
+    id: 'c-bone-pit', deck: 'crypt', title: 'The Bone Pit',
+    text: 'The floor gives way and you land in a pit of bones. Some of them are standing up.',
+    options: [
+      { label: 'Fight your way out', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }], text: 'Bones everywhere, none of them yours.', fail: [{ k: 'damage', n: 3 }] },
+      { label: 'Climb the walls', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 1 }], text: 'Up and out, with a coin from a skeleton\'s pocket.', fail: [{ k: 'damage', n: 2 }] },
+      { label: 'Lie very still', effects: [{ k: 'damage', n: 1 }, { k: 'endTurn' }], text: 'They eventually lose interest. So does your leg.' },
+    ],
+  },
+  {
+    id: 'c-shrine-of-the-sundering', deck: 'crypt', title: 'Shrine of the First Crack',
+    text: 'A shrine built around a crack in the floor that goes down forever. Offerings of glimmer glint along its edge.',
+    options: [
+      { label: 'Make an offering (2 glimmer)', req: { glimmer: 2 }, effects: [{ k: 'glimmer', n: -2 }, { k: 'cleanse', n: 4 }, { k: 'xp', n: 1 }], text: 'The crack seems to sigh. You feel lighter.' },
+      { label: 'Pocket the offerings', test: { sigils: ['K'], diff: 2 }, effects: [{ k: 'glimmer', n: 5 }], text: 'Nobody was watching. Probably.', fail: [{ k: 'wild', n: 3 }, { k: 'glimmer', n: 2 }], failText: 'The crack noticed.' },
+      { label: 'Peer into the depths', test: { sigils: ['S', 'I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'agenda', n: 1 }], text: 'The depths peer back, and show you things.', fail: [{ k: 'wild', n: 2 }] },
+    ],
+  },
+  {
+    id: 'c-mimic-sarcophagus', deck: 'crypt', title: 'The Suspiciously Nice Sarcophagus',
+    text: 'In a dusty crypt sits one spotless golden sarcophagus. It has teeth marks on the inside of the lid. And the outside.',
+    options: [
+      { label: 'Open it anyway', test: { sigils: ['K', 'M'], diff: 2 }, effects: [{ k: 'itemDraw' }, { k: 'glimmer', n: 2 }], text: 'It was just a sarcophagus. Full of loot.', fail: [{ k: 'damage', n: 4 }], failText: 'It was not just a sarcophagus.' },
+      { label: 'Poke it with something long', test: { sigils: ['I', 'A'], diff: 1 }, effects: [{ k: 'xp', n: 2 }], text: 'It bites the stick and sulks. You leave, smug.', fail: [{ k: 'loseItem' }], failText: 'It eats the stick and the thing you were holding the stick with. Well, your spare kit.' },
+      { label: 'Back away slowly', effects: [{ k: 'xp', n: 1 }], text: 'Wisdom is knowing when a box is hungry.' },
+    ],
+  },
+];

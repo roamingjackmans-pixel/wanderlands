@@ -1,0 +1,259 @@
+// A greedy bot (simulations, tests, empty chairs). Deterministic: no randomness of its own.
+// It always returns an action; when nothing sensible is legal it ends the turn, so games never stall.
+import type { Action, Effect, EncounterOption, FactionSide, GameState, Hex, Pending, PlayerState } from './types';
+import { availableActions, choosableOptions, enemyLevel, explorable, getContent, rollScore } from './engine';
+import { agendaPoints } from './score';
+import { distance, same } from './hex';
+import * as B from '../data/balance';
+import type { Content } from '../data';
+
+/** How much the bot wants each faction to rise (+) or fall (-), from the faction agendas it holds. */
+function factionStake(c: Content, p: PlayerState): [number, number] {
+  const s: [number, number] = [0, 0];
+  for (const id of p.agendas) {
+    const r = c.agendas[id]?.rule;
+    if (r?.k === 'faction') {
+      s[r.side] += 1;
+      s[r.side === 0 ? 1 : 0] -= 1;
+    }
+  }
+  return s;
+}
+
+function effectValue(g: GameState, c: Content, p: PlayerState, effects: Effect[] | undefined): number {
+  let v = 0;
+  const stake = factionStake(c, p);
+  const hp = p.maxHp - p.damage - p.wild;
+  const pain = hp <= 6 ? 2 : 0.6;
+  for (const e of effects ?? []) {
+    switch (e.k) {
+      case 'agenda': v += 4 * e.n; break;
+      case 'power': v += 2.5 * e.n * stake[e.side as FactionSide]; break;
+      case 'xp': v += 1.2 * e.n; break;
+      case 'glimmer': v += 0.35 * e.n; break;
+      case 'heal': v += 0.3 * Math.min(e.n, p.damage); break;
+      case 'cleanse': v += 0.4 * Math.min(e.n, p.wild); break;
+      case 'damage': v -= pain * e.n; break;
+      case 'wild': v -= pain * 1.1 * e.n; break;
+      case 'item': case 'itemDraw': v += 1.5; break;
+      case 'loseItem': v -= 1; break;
+      case 'sigil': v += 3; break;
+      case 'perk': v += 1.5; break;
+      case 'trait': v += 0.5; break;
+      case 'startQuest': v += 2; break;
+      case 'questStep': v += 3; break;
+      case 'questDone': v += 5; break;
+      case 'questFail': v -= 3; break;
+      case 'card': v += 1.5; break;
+      case 'shop': v += p.glimmer >= 2 ? 1 : 0.1; break;
+      case 'spawn': v -= 1; break;
+      case 'endTurn': v -= 0.5; break;
+      case 'everyone': v += effectValue(g, c, p, e.effects); break;
+      default: v += 0.1;
+    }
+  }
+  return v;
+}
+
+/** Chance of at least `need` successes on 3 dice when each die succeeds with p and each reroll retries failures. */
+function testChance(need: number, rerolls: number, perDie = 0.5): number {
+  const q = 1 - Math.pow(1 - perDie, 1 + Math.min(rerolls, 3) * 0.7);
+  let ch = 0;
+  const n = B.DICE;
+  for (let k = need; k <= n; k++) {
+    let comb = 1;
+    for (let i = 0; i < k; i++) comb = (comb * (n - i)) / (i + 1);
+    ch += comb * Math.pow(q, k) * Math.pow(1 - q, n - k);
+  }
+  return Math.min(1, ch);
+}
+
+function optionValue(g: GameState, c: Content, p: PlayerState, o: EncounterOption): number {
+  const win = effectValue(g, c, p, o.effects);
+  if (!o.test) return win;
+  let rerolls = o.test.sigils.filter((s) => p.sigils.includes(s)).length;
+  const fam = p.equipped.familiar ? c.items[p.equipped.familiar] : undefined;
+  if (fam?.helps?.some((s) => o.test!.sigils.includes(s))) rerolls++;
+  const ch = testChance(o.test.diff, rerolls);
+  return ch * win + (1 - ch) * effectValue(g, c, p, o.fail);
+}
+
+export function botAction(g: GameState, seat: number): Action {
+  const c = getContent(g.campaign);
+  const p = g.players[seat]!;
+  const pend = g.pending;
+  const score = (id: string): number => {
+    const a = c.agendas[id];
+    if (!a) return 0;
+    // value what it scores now, plus a little for what it could still score
+    return agendaPoints(g, seat, a) + a.points * 0.3;
+  };
+
+  if (pend.kind !== 'none' && pend.kind !== 'gameOver') {
+    if (pend.player !== seat) return { a: 'endTurn' };
+    switch (pend.kind) {
+      case 'encounter': {
+        const card = c.encounters[pend.card];
+        const ok = card ? choosableOptions(g, seat, card) : [];
+        let best = ok[0] ?? 0;
+        let bv = -Infinity;
+        for (const i of ok) {
+          const v = optionValue(g, c, p, card!.options[i]!);
+          if (v > bv) {
+            bv = v;
+            best = i;
+          }
+        }
+        return { a: 'choose', option: best };
+      }
+      case 'roll': {
+        const r = pend as Extract<Pending, { kind: 'roll' }>;
+        if (r.rerolls > 0 && rollScore(g, r) < r.need) {
+          const bad = r.dice.map((_, i) => i).filter((i) => rollScore(g, { ...r, dice: [r.dice[i]!] }) === 0);
+          if (bad.length) return { a: 'reroll', dice: bad };
+        }
+        return { a: 'acceptRoll' };
+      }
+      case 'result':
+        return { a: 'continue' };
+      case 'shop': {
+        if (pend.interactions >= B.SHOP_INTERACTIONS) {
+          const want = g.shopRow
+            .map((id) => c.items[id]!)
+            .filter((d) => d && d.cost <= p.glimmer)
+            .filter((d) => d.slot === 'potion' || d.slot === 'trinket' || !p.equipped[d.slot as 'weapon'])
+            .sort((a, b) => b.cost - a.cost)[0];
+          if (want) return { a: 'buy', item: want.id };
+        }
+        return { a: 'leaveShop' };
+      }
+      case 'levelUp':
+        return { a: 'pickSigil', sigil: pend.choices.find((s) => !p.sigils.includes(s)) ?? pend.choices[0]! };
+      case 'discard': {
+        if (pend.what === 'item') {
+          const worst = [...p.inventory].sort((a, b) => (c.items[a]?.cost ?? 0) - (c.items[b]?.cost ?? 0))[0]!;
+          return { a: 'discard', id: worst };
+        }
+        const worst = [...p.agendas].filter((id) => id !== p.revealed).sort((a, b) => score(a) - score(b))[0] ?? p.agendas[0]!;
+        return { a: 'discard', id: worst };
+      }
+    }
+  }
+  if (g.turn !== seat || pend.kind !== 'none') return { a: 'endTurn' };
+
+  // free actions: equip into empty slots, drink a potion when in trouble, pledge to a leading faction
+  for (const id of p.inventory) {
+    const d = c.items[id];
+    if (d && (d.slot === 'weapon' || d.slot === 'apparel' || d.slot === 'familiar') && !p.equipped[d.slot]) return { a: 'equip', item: id };
+  }
+  const hurtShare = (p.damage + p.wild) / p.maxHp;
+  if (hurtShare >= 0.7) {
+    const potion = p.inventory.find((id) => c.items[id]?.use?.some((e) => e.k === 'heal' || e.k === 'cleanse'));
+    if (potion) return { a: 'usePotion', item: potion };
+  }
+  if (!p.revealed) {
+    const stake = factionStake(c, p);
+    const pledge = p.agendas.find((id) => {
+      const r = c.agendas[id]?.rule;
+      return r?.k === 'faction' && stake[r.side] > 0 && g.power[r.side] >= g.power[r.side === 0 ? 1 : 0];
+    });
+    if (pledge) return { a: 'revealAgenda', id: pledge };
+  }
+  if (g.actionsLeft <= 0) return { a: 'endTurn' };
+
+  const av = availableActions(g, seat);
+  if (av.camp && hurtShare >= B.BOT_CAMP_AT && p.damage > 0) return { a: 'camp' };
+  if (av.quests.length) return { a: 'quest', questId: av.quests[0]! };
+  const hp = p.maxHp - p.damage - p.wild;
+  const killTargets = questKillTargets(g, seat);
+  const fightable = av.fight
+    .map((uid) => g.enemies.find((e) => e.uid === uid)!)
+    .filter((e) => {
+      if (!e) return false;
+      const lvl = enemyLevel(g, e.kind);
+      const wanted = killTargets.includes(e.kind);
+      if (!e.active && !wanted) return false;
+      return (lvl <= B.BOT_FIGHT_MAX_LEVEL || wanted) && hp > lvl * 4;
+    });
+  if (fightable.length) return { a: 'fight', enemy: fightable[0]!.uid };
+  if (av.encounter.length) return { a: 'encounter', deck: av.encounter[0]! };
+
+  const quest = questTarget(g, seat);
+  if (quest) {
+    const step = stepToward(av.move, p.hex, quest);
+    if (step) return { a: 'move', to: step };
+    // blocked by hidden tiles: uncover the one closest to the target
+    const ex = [...explorable(g, seat)].sort((a, b) => distance(a, quest) - distance(b, quest))[0];
+    if (ex && av.explore.length && distance(ex, quest) < distance(p.hex, quest)) return { a: 'explore', hex: ex };
+  }
+  if (av.explore.length) return { a: 'explore', hex: av.explore[0]! };
+  const target = wanderTarget(g, seat);
+  if (target) {
+    const step = stepToward(av.move, p.hex, target);
+    if (step) return { a: 'move', to: step };
+  }
+  if (av.camp && p.damage > 0) return { a: 'camp' };
+  if (av.move.length) return { a: 'move', to: av.move[(g.round + seat) % av.move.length]! };
+  return { a: 'endTurn' };
+}
+
+function stepToward(moves: Hex[], from: Hex, target: Hex): Hex | null {
+  let best: Hex | null = null;
+  let bd = distance(from, target);
+  for (const h of moves) {
+    const d = distance(h, target);
+    if (d < bd) {
+      bd = d;
+      best = h;
+    }
+  }
+  return best;
+}
+
+function openQuests(g: GameState, seat: number) {
+  return g.quests.filter((q) => !q.done && !q.failed && (q.owner === null || q.owner === seat));
+}
+
+function questKillTargets(g: GameState, seat: number): string[] {
+  const c = getContent(g.campaign);
+  const out: string[] = [];
+  for (const q of openQuests(g, seat)) for (const o of c.quests[q.id]?.steps[q.step] ?? []) if (o.onKill) out.push(o.onKill);
+  return out;
+}
+
+/** The nearest tile that would let the bot take a quest action (or fight a quest kill target). */
+function questTarget(g: GameState, seat: number): Hex | null {
+  const c = getContent(g.campaign);
+  const p = g.players[seat]!;
+  const cands: Hex[] = [];
+  for (const q of openQuests(g, seat)) {
+    for (const o of c.quests[q.id]?.steps[q.step] ?? []) {
+      if (o.at) for (const t of g.tiles) if (c.tiles[t.tile]?.tags.includes(o.at)) cands.push(t.hex);
+      if (o.onKill) for (const e of g.enemies) if (e.kind === o.onKill) cands.push(e.hex);
+    }
+  }
+  return nearest(p.hex, cands);
+}
+
+/** Nothing to quest: head for hidden tiles, then for anywhere with encounters left. */
+function wanderTarget(g: GameState, seat: number): Hex | null {
+  const c = getContent(g.campaign);
+  const p = g.players[seat]!;
+  const hidden = g.tiles.filter((t) => !t.faceUp).map((t) => t.hex);
+  if (hidden.length) return nearest(p.hex, hidden);
+  const enc = g.tiles.filter((t) => c.tiles[t.tile]?.icons.some((i) => g.decks[i].length) && !same(t.hex, p.hex)).map((t) => t.hex);
+  return nearest(p.hex, enc);
+}
+
+function nearest(from: Hex, cands: Hex[]): Hex | null {
+  let best: Hex | null = null;
+  let bd = Infinity;
+  for (const h of cands) {
+    const d = distance(h, from);
+    if (d > 0 && d < bd) {
+      bd = d;
+      best = h;
+    }
+  }
+  return best;
+}

@@ -1,0 +1,32 @@
+{
+  "name": "wanderlands",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Wander Lands: a 3D first-person tabletop adventure. Sit at the table with up to 3 friends, flip hex tiles, quest through a magical wasteland and race secret agendas while two factions rise.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:client": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "balance": "vitest run --config vitest.sim.config.ts"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.8.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
