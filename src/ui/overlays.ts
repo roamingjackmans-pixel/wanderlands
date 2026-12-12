@@ -22,6 +22,8 @@ export interface OverlayCtx {
   busy: boolean;
   act(a: Action): void;
   toggleDie(i: number): void;
+  /** hand throws on: the reroll button picks the chosen dice up and throws them (else it sends the reroll) */
+  throwDice?(): void;
   /** an enemy kind's level right now (X levels follow faction power) */
   enemyLevel?(kind: string): number;
 }
@@ -182,7 +184,8 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
       h('span', { class: 'die-tag' }, fight ? (v.good ? (v.viaWeapon ? 'HIT · weapon' : 'HIT') : 'miss') : (v.star ? 'star' : '—')));
   });
   const word = fight ? 'Hits' : 'Stars';
-  return h('div', { class: 'overlay roll' }, h('div', { class: `panel wood roll-panel ${fight ? 'fight' : 'test'}`, role: 'dialog', 'aria-modal': 'false', 'aria-label': title },
+  // up top: the dice lie on the felt low in the view, where you click and pick them up
+  return h('div', { class: 'overlay roll', style: 'align-items:flex-start' }, h('div', { class: `panel wood roll-panel ${fight ? 'fight' : 'test'}`, role: 'dialog', 'aria-modal': 'false', 'aria-label': title },
     head ?? h('h3', { class: 'display' }, title),
     h('div', { class: `tally ${cnt.got >= p.need ? 'pass' : 'short'}` }, `${word}: ${cnt.got} / ${p.need} needed`,
       fight ? h('span', { class: 'wounds' }, ` · Wounds: ${cnt.wounds}`, cnt.wounds ? h('span', { class: 'small muted' }, ` (×${dmg} ${wild ? 'Wildmagic' : 'damage'} each, less armor)`) : null) : null),
@@ -191,9 +194,23 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     fight ? h('p', { class: 'small muted key' }, h('i', { class: 'k match' }), 'part it can take (a hit) ', h('i', { class: 'k lit' }), 'struck, no good ',
       bonus.length ? [h('i', { class: 'k bonus' }), 'weapon '] : null) : null,
     mine ? h('div', { class: 'row' },
-      btn(`Reroll selected (${p.rerolls} left)`, () => x.act({ a: 'reroll', dice: [...x.selected] }), { disabled: p.rerolls <= 0 || x.selected.size === 0 }),
+      btn(x.throwDice ? `Throw chosen again (${p.rerolls} left)` : `Reroll selected (${p.rerolls} left)`, () => (x.throwDice ? x.throwDice() : x.act({ a: 'reroll', dice: [...x.selected] })), { disabled: p.rerolls <= 0 || x.selected.size === 0 }),
       btn('Accept', () => x.act({ a: 'acceptRoll' }), { cls: 'primary' })) : waiting,
-    mine && p.rerolls > 0 ? h('p', { class: 'small muted' }, 'Click dice on the table or here to pick them for a reroll.') : null));
+    mine && p.rerolls > 0 ? h('p', { class: 'small muted' }, x.throwDice
+      ? 'Click dice on the table or here to choose them, then press and hold on a chosen die to pick them up, shake, and let go to throw (or press Space).'
+      : 'Click dice on the table or here to pick them for a reroll.') : null));
+}
+
+/** Your fresh roll waits on the table: how to pick the dice up and throw them, and a button that does it for you. */
+export function throwPanel(title: string, onThrow: () => void): HTMLElement {
+  const go = btn('Throw', onThrow, { cls: 'primary throw-btn' });
+  go.style.cssText = 'min-height:48px;min-width:160px;margin:0 auto';
+  // up top, so the dice and your hand low in the view stay free to grab
+  return h('div', { class: 'overlay roll throw', style: 'align-items:flex-start' }, h('div', { class: 'panel wood roll-panel throw-panel', role: 'dialog', 'aria-modal': 'false', 'aria-label': title },
+    h('h3', { class: 'display' }, title),
+    h('p', null, 'Press and hold on the dice to pick them up, shake, then let go to throw.'),
+    h('div', { class: 'row', style: 'justify-content:center' }, go),
+    h('p', { class: 'small muted' }, 'Or press Space. Flick the mouse as you let go to throw harder.')));
 }
 
 /** The red claw slash (wound mark), same as on the dice. */

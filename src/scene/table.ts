@@ -4,12 +4,12 @@ import * as THREE from 'three';
 import type { AvatarLook, Emote, GameEvent, GameState, Hex, Pos } from '../core/types';
 import { posKey } from '../core/spaces';
 import type { Content } from '../data';
-import { Avatar, disposeAvatarShared } from './avatar';
+import { Avatar, disposeAvatarShared, reach } from './avatar';
 import { Board, SPOT_R, TILE_TOP } from './board';
-import { Dice } from './dice';
+import { DIE, Dice, type DiceHit } from './dice';
 import { buildRoom, candleCluster, mug, type Room } from './room';
 import {
-  HEX, SEAT_R, TABLE_Y, clamp, damp, disposeCaches, disposeMerged, lerp, mergeStatic, reducedMotion, seatAngle, seatToWorld, setViewSeat, smooth, worldToHex,
+  HEX, SEAT_R, TABLE_Y, clamp, hexToWorld, damp, disposeCaches, disposeMerged, lerp, mergeStatic, reducedMotion, seatAngle, seatToWorld, setViewSeat, smooth, worldToHex,
 } from './util';
 
 const DEG = Math.PI / 180;
@@ -17,6 +17,8 @@ const YAW_MAX = 100 * DEG, PITCH_MIN = -60 * DEG, PITCH_MAX = 25 * DEG;
 // Seated view: the board fills the lower middle, the other players' heads and shoulders sit along the top, and your
 // forearms rest on the table edge at the bottom.
 const REST_PITCH = -16 * DEG;
+/** While your dice are in play the seated view tips a little further down, onto the felt in front of you. */
+const DICE_TILT = 6 * DEG;
 const EYE = { x: 0, y: 1.32, z: 0.1 }; // seat-local eye
 const BOARD_LIMIT = 0.85; // zoom target stays over the board / track
 const MUG = { x: 0.46, z: 0.5 };
@@ -24,6 +26,18 @@ const HEAD_IDLE = 2.5; // seconds without setHead before a seat looks around by 
 
 interface Seat { group: THREE.Group; chair: THREE.Group; avatar: Avatar | null; look: AvatarLook | null; mug: THREE.Group | null }
 interface Jumper { o: THREE.Object3D; y0: number; t: number; amp: number }
+/** Dice in a hand: yours (held with the mouse, or shaken for you by Space / the Throw button) or another seat's. */
+interface Hand {
+  seat: number; idx: number[];
+  auto: boolean; t: number; dur: number;
+  faces: number[] | null;               // the result (known for a fresh roll and other seats); null: a reroll you throw
+  resolve: (() => void) | null;         // the awaitThrow / rollDice promise, once the dice lie still
+}
+export type DiceSound = DiceHit | 'pickup' | 'rattle';
+/** Which arm holds the dice: the right one (seat-local -x is a seat's right). */
+const HAND_S = -1;
+const HOLD = { x: -0.1, y: 0.9, z: 0.6 }; // seat-local: where your hand holds the dice, low in the view
+const HOLD_NPC = { x: -0.1, y: 1.04, z: 0.36 };
 
 export class Table {
   onDieClick?: (index: number) => void;
@@ -37,6 +51,14 @@ export class Table {
   onHover?: (h: Hex | null) => void;
   /** The pointer moved onto an enemy token (its uid) or off it (null). For the enemy detail card. */
   onEnemyHover?: (uid: number | null) => void;
+  /** You let go of dice picked up for a reroll: send the reroll; rollDice with the new faces lands them. */
+  onThrow?: (dice: number[]) => void;
+  /** Dice sounds: picked up, a rattle tick while shaken (strength = shake 0..1), and contacts when thrown. */
+  onDiceSound?: (kind: DiceSound, strength: number) => void;
+  /** Your hand picked dice up (true) or let them go (false): the app fades its cards so you can see your hand. */
+  onHold?: (held: boolean) => void;
+  /** Setting: your rolls wait for you to pick up, shake and throw the dice (off: they roll on their own). */
+  handThrow = true;
   private hoverEnemy: number | null = null;
   private setEnemyHover(uid: number | null): void { if (uid !== this.hoverEnemy) { this.hoverEnemy = uid; this.onEnemyHover?.(uid); } }
 
@@ -124,6 +146,17 @@ export class Table {
     this.placeSeats();
     this.placeCandles();
     this.dice.placeRest(0);
+    this.dice.blocked = (x, z, out) => {
+      const h = worldToHex(x, z);
+      if (!this.board.hexExists(h)) return false;
+      hexToWorld(h, out);
+      // the hex's own shape: inside its inradius for sure, else test against the pointy-top outline
+      return Math.hypot(x - out.x, z - out.z) < HEX * 0.98;
+    };
+    this.dice.onHit = (k, str) => {
+      this.onDiceSound?.(k, str);
+      if (k === 'felt' && str > 1.3 && this.dice.seat === this.mySeat && !this.reduced) this.shake = Math.max(this.shake, 0.06);
+    };
     for (const m of this.dice.meshes) this.jumpers.push({ o: m, y0: m.position.y, t: 1, amp: 0 }); // flagged dice: handled by Dice.jump
 
     this.setQuality('high');
@@ -226,7 +259,201 @@ export class Table {
   settleEvents(): void { this.board.settle(); }
 
   rollDice(faces: number[], seat: number, rerolled?: number[]): Promise<void> {
-    return this.dice.roll(faces, seat, rerolled, this.reduced);
+    const idx = rerolled && rerolled.length ? rerolled : [0, 1, 2];
+    // your hand-thrown reroll is already tumbling: these are its faces
+    if (this.dice.awaitingFaces(seat)) return this.dice.setFaces(faces, idx);
+    this.dropHand();
+    // your own roll with hand throws off (or nobody sits there): the dice just roll
+    if ((seat === this.mySeat && !this.handThrow) || !this.seats[seat]?.avatar) return this.dice.roll(faces, seat, rerolled, this.reduced);
+    // a seat's avatar shakes the dice in its fist, then throws them
+    this.dice.finish();
+    return new Promise((res) => this.startHand(seat, idx, faces, res, true));
+  }
+
+  // ------------------------------------------------------------------------------------------------ hand throws
+  private hand: Hand | null = null;
+  private readyRoll: { faces: number[]; seat: number; resolve: () => void } | null = null;
+  private pressDie: { i: number; x: number; y: number; t: number } | null = null;
+  private shakeE = 0;
+  private handOff = new THREE.Vector3(); private grabMouse = new THREE.Vector2();
+  private mh = new Float32Array(32 * 3); private mhN = 0; // recent mouse samples while holding: time, x, y (NDC)
+  private armW = [0, 0, 0, 0]; // how far each seat's arm is posed for dice (blends back out after a throw)
+  private follow = [0, 0, 0, 0]; // throw follow-through 1 → 0
+  private hv1 = new THREE.Vector3(); private hv2 = new THREE.Vector3(); private hv3 = new THREE.Vector3();
+  private hq1 = new THREE.Quaternion(); private hq2 = new THREE.Quaternion(); private hm = new THREE.Matrix4();
+
+  /**
+   * Your fresh roll by hand: the dice wait on the table in front of you until you pick them up (press and hold),
+   * shake (move the mouse) and throw (let go), or autoThrow() does it for you. Resolves once they lie on `faces`.
+   */
+  awaitThrow(faces: number[], seat: number): Promise<void> {
+    this.dropHand();
+    this.dice.ready(seat);
+    this.dice.speed = this.reduced ? 1.5 : 1;
+    return new Promise((res) => { this.readyRoll = { faces, seat, resolve: res }; this.mouseDirty = true; });
+  }
+  /** Extra: dice are waiting for you to pick them up (a fresh roll). */
+  get awaitingThrow(): boolean { return !!this.readyRoll; }
+  /** Space / the Throw button: pick the dice up, shake them a moment and throw (a reroll takes the chosen dice). */
+  autoThrow(): boolean {
+    if (this.hand || this.mode !== 'table') return false;
+    if (this.readyRoll) { this.grabReady(true); return true; }
+    const sel = this.selectedDice();
+    if (this.dice.canSelect && this.onThrow && sel.length && !this.dice.flying) { this.startHand(this.mySeat, sel, null, null, true); return true; }
+    return false;
+  }
+  /** The reroll you threw was refused: the dice land on the faces they had. */
+  cancelThrow(): void { this.dice.cancelFlight(); }
+  /** Leaving the table: put any held or waiting dice down and release whoever waits on them. */
+  resetThrow(): void {
+    const r = this.readyRoll; this.readyRoll = null;
+    this.dropHand();
+    this.dice.reset();
+    r?.resolve();
+  }
+
+  private dropHand(): void {
+    const h = this.hand; this.hand = null; this.pressDie = null;
+    if (h) { this.dice.reset(); h.resolve?.(); if (h.seat === this.mySeat) this.onHold?.(false); }
+  }
+  private grabReady(auto: boolean): void {
+    const r = this.readyRoll;
+    if (!r) return;
+    this.readyRoll = null;
+    this.startHand(r.seat, [0, 1, 2], r.faces, r.resolve, auto);
+  }
+  private startHand(seat: number, idx: number[], faces: number[] | null, resolve: (() => void) | null, auto: boolean): void {
+    this.dice.hold(idx, seat);
+    this.dice.speed = this.reduced ? 1.5 : 1;
+    this.hand = { seat, idx, auto, t: 0, dur: (seat === this.mySeat ? 0.75 : 0.6) * (this.reduced ? 0.5 : 1), faces, resolve };
+    this.handOff.set(0, 0, 0); this.grabMouse.copy(this.mouse); this.mhN = 0; this.shakeE = auto ? 0.8 : 0.2;
+    this.onDiceSound?.('pickup', idx.length / 3);
+    if (seat === this.mySeat) this.onHold?.(true);
+    this.mouseDirty = true;
+  }
+  /** Let go: the dice fly with seat-local velocity vel. */
+  private throwHand(vel: THREE.Vector3): void {
+    const h = this.hand;
+    if (!h) return;
+    this.hand = null;
+    if (h.seat === this.mySeat) this.onHold?.(false);
+    this.follow[h.seat] = 1;
+    const done = this.dice.launch(h.idx, h.seat, vel, h.faces, this.reduced);
+    if (h.resolve) void done.then(h.resolve);
+    if (!h.faces) this.onThrow?.(h.idx);
+    this.mouseDirty = true;
+  }
+  /** Flick velocity from the last ~0.12 s of mouse movement → a throw (almost no movement: a gentle drop). */
+  private flickVelocity(out: THREE.Vector3): THREE.Vector3 {
+    const n = Math.min(this.mhN, 32);
+    let vx = 0, vy = 0;
+    if (n >= 2) {
+      const at = (k: number): number => ((this.mhN - 1 - k) % 32) * 3;
+      const l = at(0), tl = this.mh[l]!;
+      let k = 1;
+      while (k < n - 1 && tl - this.mh[at(k)]! < 0.12) k++;
+      const f = at(k), span = Math.max(0.016, tl - this.mh[f]!);
+      if (this.time - tl < 0.1) { vx = (this.mh[l + 1]! - this.mh[f + 1]!) / span; vy = (this.mh[l + 2]! - this.mh[f + 2]!) / span; }
+    }
+    const sp = Math.hypot(vx, vy);
+    const s = clamp((sp - 0.5) / 7, 0, 1);
+    let dx = sp > 0.01 ? vx / sp : 0, dz = sp > 0.01 ? Math.max(0.4, vy / sp) : 1;
+    const dl = Math.hypot(dx, dz); dx /= dl; dz /= dl;
+    // the felt in front of the board is a narrow strip: a hard flick throws higher, wider and spins harder, but never
+    // far enough forward to land on the board (its edge knocks them back)
+    return out.set(dx * (0.08 + 0.9 * s), 0.12 + 0.55 * s, dz * (0.08 + 0.32 * s));
+  }
+  private nearReady(): boolean {
+    if (!this.readyRoll) return false;
+    this.ray.setFromCamera(this.mouse, this.camera);
+    this.hits.length = 0;
+    if (this.ray.intersectObjects(this.dice.meshes, false, this.hits).length) return true;
+    if (!this.ray.ray.intersectPlane(this.plane, this.v1)) return false;
+    return this.dice.meshes.some((m) => Math.hypot(m.position.x - this.v1.x, m.position.z - this.v1.z) < 0.075);
+  }
+  /** Pose a seat's dice arm toward a seat-local point (weight w), cup the hand; returns the palm (world) in out. */
+  private poseArm(seat: number, x: number, y: number, z: number, w: number, cup: number, out: THREE.Vector3 | null): void {
+    const av = this.seats[seat]?.avatar;
+    const a = av?.arms.find((r) => r.s === HAND_S);
+    if (!av || !a) { if (out) seatToWorld(seat, x, y, z, out); return; }
+    const px = a.pivot.position.x, py = a.pivot.position.y + av.root.position.y, pz = a.pivot.position.z;
+    const r = reach(y - py, z - pz);
+    const sz = Math.atan2((x - px) * a.s, Math.max(0.12, Math.hypot(y - py, z - pz)));
+    a.pivot.rotation.x = lerp(a.pivot.rotation.x, r.sx, w);
+    a.pivot.rotation.z = lerp(a.pivot.rotation.z, a.s * sz, w);
+    a.elbow.rotation.x = lerp(a.elbow.rotation.x, r.ex, w);
+    a.pivot.updateMatrixWorld(true);
+    if (cup * w > 0.001) {
+      // cupped: palm (hand-local -z) up, fingers (-y) forward and a little down, curled up round the dice
+      const F = this.hv1.set(-a.s * 0.15, -0.35, 1).normalize(), U = this.hv2.set(0, 1, 0).addScaledVector(F, -F.y).normalize();
+      const X = this.hv3.crossVectors(F, U);
+      this.hm.makeBasis(X, F.negate(), U.negate());
+      this.hq1.setFromRotationMatrix(this.hm).premultiply(this.hq2.setFromAxisAngle(this.hv1.set(0, 1, 0), seatAngle(seat) + Math.PI));
+      a.elbow.getWorldQuaternion(this.hq2).invert();
+      this.hq1.premultiply(this.hq2);
+      a.hand.quaternion.slerp(this.hq1, w * cup);
+      a.fingers.rotation.x = lerp(a.fingers.rotation.x, 1.25, w * cup);
+      a.hand.updateMatrixWorld(true);
+    }
+    if (out) a.hand.localToWorld(out.set(0, -0.052, -0.03 - DIE * 0.36));
+  }
+
+  private diceFocus = false;
+  private tickHand(dt: number): void {
+    const focus = this.mode === 'table' && (!!this.readyRoll || this.hand?.seat === this.mySeat || this.dice.canSelect || (this.dice.flying && this.dice.seat === this.mySeat && this.handThrow));
+    if (focus !== this.diceFocus) { this.diceFocus = focus; if (this.zoomT < 0.01 && !this.lookDrag) this.aim = 'rest'; }
+    this.shakeE = Math.max(0, this.shakeE - dt * 2.2);
+    if (this.pressDie && this.time - this.pressDie.t > 0.22) this.grabChosen();
+    const h = this.hand;
+    for (let s = 0; s < 4; s++) {
+      if (h && h.seat === s) continue;
+      // after a throw: the arm follows through forward, then eases back to rest
+      if (this.follow[s]! > 0) this.follow[s] = Math.max(0, this.follow[s]! - dt / 0.35);
+      if (this.armW[s]! > 0) {
+        this.armW[s] = Math.max(0, this.armW[s]! - dt / 0.45);
+        const f = this.follow[s]!, me = s === this.mySeat, base = me ? HOLD : HOLD_NPC;
+        this.poseArm(s, base.x - 0.03, base.y + 0.03 * f, base.z + 0.16 * Math.sin((1 - f) * Math.PI * 0.5) + 0.02, smooth(this.armW[s]!), 1 - (1 - f) * 0.8, null);
+        if (this.armW[s] === 0) { const a = this.seats[s]?.avatar?.arms.find((r) => r.s === HAND_S); if (a) a.hand.rotation.set(a.hand.rotation.x, 0, 0); }
+      }
+    }
+    if (!h) return;
+    h.t += dt;
+    this.armW[h.seat] = Math.min(1, this.armW[h.seat]! + dt / 0.15);
+    const me = h.seat === this.mySeat, base = me ? HOLD : HOLD_NPC;
+    let x = base.x, y = base.y, z = base.z;
+    if (h.auto) {
+      // a brisk shake: side to side, a little up and down
+      const k = h.t * (this.reduced ? 14 : 22);
+      x += Math.sin(k) * 0.03; y += Math.abs(Math.cos(k)) * 0.025; z += Math.sin(k * 0.5) * 0.01;
+      this.shakeE = 0.85;
+    } else {
+      // follow the mouse a little from where you grabbed
+      this.handOff.set(clamp((this.mouse.x - this.grabMouse.x) * 0.16, -0.12, 0.14), clamp((this.mouse.y - this.grabMouse.y) * 0.1, -0.05, 0.09), 0);
+      this.handOff.z = this.handOff.y * 0.6;
+      x += this.handOff.x; y += this.handOff.y; z += this.handOff.z;
+    }
+    const lift = smooth(h.t / 0.15);
+    this.poseArm(h.seat, x, y, z, smooth(this.armW[h.seat]!), 1, this.v4);
+    if (lift < 1) {
+      // the first moment: the dice jump up into the hand from where they lay
+      this.dice.holdAt(this.v4, seatAngle(h.seat) + Math.PI, this.shakeE, dt, this.time);
+      for (const i of h.idx) { const m = this.dice.meshes[i]!; m.position.y -= (1 - lift) * (m.position.y - TABLE_Y) * 0.6; }
+    } else this.dice.holdAt(this.v4, seatAngle(h.seat) + Math.PI, this.shakeE, dt, this.time);
+    if (Math.random() < this.shakeE * dt * 26) this.onDiceSound?.('rattle', this.shakeE);
+    if (h.auto && h.t >= h.dur) {
+      const fwd = me ? 0.3 : 0.4 + Math.random() * 0.15;
+      this.throwHand(this.v2.set((Math.random() - 0.5) * 0.3, 0.4 + Math.random() * 0.1, fwd));
+    }
+  }
+  /** Press and hold (or drag) on a die during a reroll: the chosen dice (this one too) come up into your hand. */
+  private grabChosen(): void {
+    const pd = this.pressDie; this.pressDie = null;
+    if (!pd || this.hand || !this.dice.canSelect || !this.onThrow || this.dice.flying) return;
+    if (!this.dice.isSelected(pd.i)) { this.dice.toggle(pd.i); this.onDieClick?.(pd.i); }
+    const sel = this.selectedDice();
+    if (!sel.length) return;
+    this.pressed = null;
+    this.startHand(this.mySeat, sel, null, null, false);
   }
 
   setDiceSelectable(on: boolean): void { this.dice.setSelectable(on); }
@@ -424,7 +651,7 @@ export class Table {
   }
   private stop(): void { this.running = false; cancelAnimationFrame(this.raf); }
   private onVis = (): void => {
-    if (document.hidden) { this.stop(); this.board.finishAll(); this.dice.finish(); this.ftSum = this.ftN = 0; }
+    if (document.hidden) { this.stop(); this.board.finishAll(); if (this.hand?.auto) this.throwHand(this.v2.set(0, 0.3, 0.3)); this.dice.finish(); this.ftSum = this.ftN = 0; }
     else this.start();
   };
 
@@ -457,6 +684,7 @@ export class Table {
     if (!this.candlesOn) this.room.fill.intensity *= 1.35;
     this.autoGaze(t);
     for (const s of this.seats) s.avatar?.update(dt, t, this.reduced);
+    this.tickHand(dt);
     for (const j of this.jumpers) {
       if (j.t >= 1 || this.dice.meshes.includes(j.o as THREE.Mesh)) continue;
       j.t = Math.min(1, j.t + dt / 0.4);
@@ -562,8 +790,9 @@ export class Table {
       this.yawT = yp.yaw; this.pitchT = yp.pitch;
       if (this.zoomT < 0.01 && this.zoomV < 0.02) this.aim = 'rest';
     } else if (this.aim === 'rest') {
-      this.yawT = 0; this.pitchT = REST_PITCH;
-      if (Math.abs(this.yaw) < 0.01 && Math.abs(this.pitch - REST_PITCH) < 0.01) this.aim = null;
+      const rest = REST_PITCH - (this.diceFocus ? DICE_TILT : 0);
+      this.yawT = 0; this.pitchT = rest;
+      if (Math.abs(this.yaw) < 0.01 && Math.abs(this.pitch - rest) < 0.01) this.aim = null;
     }
     this.yawT = clamp(this.yawT, -YAW_MAX, YAW_MAX);
     this.pitchT = clamp(this.pitchT, minPitch, PITCH_MAX);
@@ -675,14 +904,25 @@ export class Table {
     }
     this.setEnemyHover(h.kind === 'enemy' ? h.uid ?? null : null);
     const canDrag = h.kind === 'piece' && h.seat === this.mySeat && this.dragEnabled;
-    this.canvas.style.cursor = this.lookDrag ? 'grabbing' : canDrag ? 'grab' : h.kind && h.kind !== 'tile' ? 'pointer' : h.kind === 'tile' ? 'pointer' : 'default';
+    const grabDie = this.nearReady() || (h.kind === 'die' && this.handThrow && !!this.onThrow);
+    this.canvas.style.cursor = this.lookDrag || (this.hand && !this.hand.auto) ? 'grabbing' : canDrag || grabDie ? 'grab' : h.kind && h.kind !== 'tile' ? 'pointer' : h.kind === 'tile' ? 'pointer' : 'default';
   }
 
   private onDown = (e: PointerEvent): void => {
     this.setMouse(e); this.mouseIn = true;
     if (e.button === 2) { this.lookDrag = true; this.aim = null; this.canvas.setPointerCapture?.(e.pointerId); return; }
     if (e.button !== 0 || this.mode !== 'table') return;
+    if (this.hand) return;
+    if (this.nearReady()) {
+      // pick up the waiting dice
+      this.pressed = null;
+      this.canvas.setPointerCapture?.(e.pointerId);
+      this.grabReady(false);
+      this.recordMouse();
+      return;
+    }
     const h = this.hit();
+    if (h.kind === 'die' && h.die !== undefined && this.handThrow && this.onThrow) this.pressDie = { i: h.die, x: e.clientX, y: e.clientY, t: this.time };
     const onPiece = h.kind === 'piece' && h.seat === this.mySeat && this.dragEnabled;
     this.pressed = { x: e.clientX, y: e.clientY, button: 0, onPiece };
     if (onPiece) {
@@ -704,10 +944,29 @@ export class Table {
     this.mouseIn = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
     this.setMouse(e);
     this.mouseDirty = true;
+    if (this.hand && !this.hand.auto) {
+      this.recordMouse();
+      // shaking: how fast the mouse moves (NDC per second), smoothed
+      const n = this.mhN, a = ((n - 1) % 32) * 3, b = ((n - 2 + 32) % 32) * 3;
+      if (n >= 2) { const dtm = Math.max(0.008, this.mh[a]! - this.mh[b]!); const sp = Math.hypot(this.mh[a + 1]! - this.mh[b + 1]!, this.mh[a + 2]! - this.mh[b + 2]!) / dtm; this.shakeE = Math.min(1, Math.max(this.shakeE, sp / 6)); }
+    }
+    if (this.pressDie && Math.hypot(e.clientX - this.pressDie.x, e.clientY - this.pressDie.y) > 8) this.grabChosen();
   };
+  private recordMouse(): void {
+    const k = (this.mhN % 32) * 3;
+    this.mh[k] = this.time; this.mh[k + 1] = this.mouse.x; this.mh[k + 2] = this.mouse.y;
+    this.mhN++;
+  }
 
   private onUp = (e: PointerEvent): void => {
     if (e.button === 2) { this.lookDrag = false; return; }
+    if (e.button === 0 && this.hand && !this.hand.auto) {
+      this.setMouse(e); this.recordMouse();
+      this.throwHand(this.flickVelocity(this.v2));
+      this.pressed = null; this.pressDie = null;
+      return;
+    }
+    this.pressDie = null;
     if (e.button !== 0 || !this.pressed) return;
     this.setMouse(e);
     const moved = Math.hypot(e.clientX - this.pressed.x, e.clientY - this.pressed.y);
@@ -799,6 +1058,8 @@ export class Table {
   private onContext = (e: Event): void => e.preventDefault();
   /** Pointer lost (alt-tab, touch cancel): drop nothing, put the piece back, stop looking. */
   private onCancel = (): void => {
+    this.pressDie = null;
+    if (this.hand && !this.hand.auto) this.throwHand(this.v2.set(0, 0.12, 0.1));
     this.lookDrag = false; this.pressed = null; this.dragHex = null; this.dragPos = null; this.board.hoverSpace(null);
     if (this.dragging) { this.dragging = false; this.board.snapPiece(this.mySeat); }
     this.mouseDirty = true;

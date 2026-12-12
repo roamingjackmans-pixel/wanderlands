@@ -1,7 +1,9 @@
-// Small synthesized sounds (no files): clicks, a turn chime, coins, an error thud, and a soft fireplace hum as music.
+// Small synthesized sounds (no files): clicks, a turn chime, coins, an error thud, dice (a clack when picked up, a
+// rattle while shaken, felt thumps and wood knocks as they land), and a soft fireplace hum as music.
 // Volumes follow settings; nothing plays until the first user gesture (browsers require it).
 
 type Sound = 'click' | 'turn' | 'coin' | 'error' | 'card' | 'win';
+export type DiceSound = 'pickup' | 'rattle' | 'felt' | 'wood' | 'die';
 
 class Sfx {
   private ctx: AudioContext | null = null;
@@ -10,6 +12,8 @@ class Sfx {
   private vol = 0.8;
   private musicVol = 0.5;
   private musicOn = false;
+  private noise: AudioBuffer | null = null;
+  private lastDice = 0;
 
   private ensure(): AudioContext | null {
     if (this.ctx) return this.ctx;
@@ -61,6 +65,45 @@ class Sfx {
       o.connect(g).connect(this.musicGain);
       o.start();
       lfo.start();
+    }
+  }
+
+  /** A short burst of filtered noise: the body of every dice sound. */
+  private burst(c: AudioContext, at: number, freq: number, q: number, dur: number, gain: number): void {
+    if (!this.noise) {
+      this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 0.25), c.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(gain, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(f).connect(g).connect(this.master!);
+    src.start(at, Math.random() * 0.15, dur + 0.02);
+  }
+
+  /** Dice: pickup clack, a rattle tick (strength = how hard they are shaken), and contacts as they land. */
+  dice(kind: DiceSound, strength = 1): void {
+    const c = this.ctx;
+    if (!c || !this.master || this.vol <= 0 || c.state !== 'running') return;
+    const t = c.currentTime;
+    // never more than ~40 dice sounds a second (three dice bouncing at once stay readable)
+    if (t - this.lastDice < 0.025) return;
+    this.lastDice = t;
+    const s = Math.min(1.5, Math.max(0.05, strength));
+    const r = 0.85 + Math.random() * 0.3;
+    switch (kind) {
+      case 'pickup': this.burst(c, t, 2400 * r, 6, 0.05, 0.22); this.burst(c, t + 0.035, 3100 * r, 7, 0.04, 0.16); this.burst(c, t + 0.06, 2000 * r, 6, 0.04, 0.12); break;
+      case 'rattle': this.burst(c, t, (2600 + Math.random() * 1600), 9, 0.025 + Math.random() * 0.02, 0.05 + s * 0.13); break;
+      case 'die': this.burst(c, t, 3000 * r, 8, 0.04, 0.08 + s * 0.12); break;
+      case 'felt': this.burst(c, t, 420 * r, 1.6, 0.07, 0.07 + s * 0.16); this.burst(c, t, 2200 * r, 5, 0.025, 0.02 + s * 0.05); break;
+      case 'wood': this.burst(c, t, 900 * r, 4, 0.08, 0.1 + s * 0.18); this.burst(c, t, 1900 * r, 8, 0.05, 0.05 + s * 0.08); break;
     }
   }
 

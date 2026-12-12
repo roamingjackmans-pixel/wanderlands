@@ -156,6 +156,10 @@ describe('profile', () => {
     expect(kept.settings.master).toBe(1);
     expect(kept.settings.textSize).toBe('normal');
     expect(migrateProfile('nope').look.species).toBeTruthy();
+    // throwing dice by hand is on unless the player turned it off
+    expect(migrateProfile(null).settings.handThrow).toBe(true);
+    expect(migrateProfile({ settings: { handThrow: false } }).settings.handThrow).toBe(false);
+    expect(migrateProfile({ settings: { handThrow: 'yes' } }).settings.handThrow).toBe(true);
   });
   it('random looks use the species skin palette', () => {
     let s = 1;

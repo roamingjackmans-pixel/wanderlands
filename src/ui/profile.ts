@@ -20,6 +20,8 @@ export interface Settings {
   quality: Quality;
   reducedMotion: boolean;
   textSize: TextSize;
+  /** your rolls wait for you to pick up, shake and throw the dice; off: they roll on their own */
+  handThrow: boolean;
 }
 
 export interface Profile {
@@ -78,7 +80,7 @@ export function randomLook(r: () => number = Math.random, name?: string): Avatar
 export function defaultSettings(reducedMotion = false): Settings {
   return {
     master: 0.8, music: 0.5, voice: 1, pushToTalk: null, lookSensitivity: 1, invertPitch: false,
-    quality: 'high', reducedMotion, textSize: 'normal',
+    quality: 'high', reducedMotion, textSize: 'normal', handThrow: true,
   };
 }
 
@@ -122,6 +124,7 @@ export function migrateProfile(raw: unknown, reducedMotion = false): Profile {
     quality: oneOf(s.quality, ['low', 'high'] as const, 'high'),
     reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : reducedMotion,
     textSize: oneOf(s.textSize, ['small', 'normal', 'large'] as const, 'normal'),
+    handThrow: typeof s.handThrow === 'boolean' ? s.handThrow : true,
   };
   const t = (r.totals && typeof r.totals === 'object' ? r.totals : {}) as Partial<Profile['totals']>;
   const f = (r.fold && typeof r.fold === 'object' ? r.fold : {}) as Partial<Profile['fold']>;

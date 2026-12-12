@@ -18,7 +18,7 @@ import { sfx } from './audio/sfx';
 import { btn, clear, h } from './ui/dom';
 import { avatarScreen } from './ui/avatar';
 import { EMOTES, renderHud, type Avail, type TradeView } from './ui/hud';
-import { introCard, renderPending } from './ui/overlays';
+import { introCard, renderPending, throwPanel } from './ui/overlays';
 import { detailAtMouse, enemyDetail, spaceDetail, tileDetail } from './ui/details';
 import { spaceFeatures } from './core/spaces';
 import {
@@ -105,6 +105,8 @@ export class App {
   private introOpen = false;
   private overDone = false;
   private lastRollKey = '';
+  /** your fresh roll waits on the table to be thrown by hand: the throw panel's title */
+  private throwPrompt: string | null = null;
   private syncStatus: SyncStatus = 'signed-out';
   private lastHead = { yaw: 0, pitch: 0 };
   private ticker = 0;
@@ -237,6 +239,7 @@ export class App {
     this.table.setQuality(s.quality);
     opt(this.table, 'setLookSettings', { sensitivity: s.lookSensitivity, invertPitch: s.invertPitch });
     opt(this.table, 'setReducedMotion', s.reducedMotion);
+    this.table.handThrow = this.handThrow();
     opt(this.voice, 'setVolume', s.voice * s.master);
     document.documentElement.dataset.text = s.textSize;
     document.documentElement.classList.toggle('reduced-motion', s.reducedMotion);
@@ -604,6 +607,8 @@ export class App {
     this.hudG = this.ovG = null;
     this.introOpen = fresh;
     this.lastRollKey = '';
+    this.throwPrompt = null;
+    this.table.resetThrow();
     this.selected.clear();
     this.startTicker();
     this.commit(g);
@@ -721,7 +726,13 @@ export class App {
       if (e.e === 'dice') {
         await flush();
         sawDice = true;
-        await timeout(this.table.rollDice(e.dice, e.seat, e.rerolled), 6000);
+        if (e.seat === this.mySeat && !e.rerolled?.length && this.handThrow()) {
+          // your fresh roll: the dice wait on the table for you to pick up, shake and throw (no time limit)
+          this.throwPrompt = this.rollTitle(g);
+          this.renderGame();
+          await this.table.awaitThrow(e.dice, e.seat);
+          this.throwPrompt = null;
+        } else await timeout(this.table.rollDice(e.dice, e.seat, e.rerolled), 6000);
       } else if (e.e === 'omen') {
         // the round's earlier moves play first, then the omen card appears as its enemies wake and act
         await flush();
@@ -736,6 +747,34 @@ export class App {
       if (!sawDice && key !== this.lastRollKey) await timeout(this.table.rollDice(p.dice, p.player), 6000);
       this.lastRollKey = key;
     }
+  }
+
+/** Throw dice by hand: the setting, never in ?fast or ?autoplay (nothing may wait on a person there). */
+  private handThrow(): boolean {
+    return this.profile.settings.handThrow !== false && !FLAGS.fast && !FLAGS.autoplay;
+  }
+
+  private rollTitle(g: GameState): string {
+    const p = g.pending;
+    if (p.kind !== 'roll') return 'Your roll';
+    if (p.purpose === 'fight') {
+      const e = g.enemies.find((n) => n.uid === p.enemy);
+      const name = e ? this.content?.enemies[e.kind]?.name : undefined;
+      return name ? `Fight: ${name}` : 'Fight';
+    }
+    return 'Skill test';
+  }
+
+  /** Space / the Throw button: throw the waiting dice, or pick up and throw the chosen ones for a reroll. */
+  private throwDice(): boolean {
+    if (this.table.autoThrow()) return true;
+    const p = this.shown?.pending;
+    // hand throws off (or the table can't): a plain reroll
+    if (p?.kind === 'roll' && p.player === this.mySeat && this.selected.size && !this.handThrow()) {
+      this.act({ a: 'reroll', dice: [...this.selected] });
+      return true;
+    }
+    return false;
   }
 
   private afterShown(g: GameState): void {
@@ -856,7 +895,7 @@ export class App {
     const hudKey = [busy, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log,
       trade ? `${trade.open}:${trade.target}:${trade.targets.map((t) => `${t.seat}${t.packFull}`).join()}` : '-',
       tip?.step ?? -1, [...away].join(), !!this.room].join('|');
-    const ovKey = [busy, this.introOpen, [...this.selected].join()].join('|');
+    const ovKey = [busy, this.introOpen, [...this.selected].join(), this.throwPrompt ?? '', this.handThrow()].join('|');
     const hudFresh = force || g !== this.hudG || hudKey !== this.hudKey;
     const ovFresh = force || g !== this.ovG || ovKey !== this.ovKey;
     if (!hudFresh && !ovFresh) return;
@@ -929,38 +968,41 @@ export class App {
     clear(this.L.overlay);
     const ov = this.introOpen
       ? introCard(c, () => { this.introOpen = false; this.renderGame(); })
+      : this.throwPrompt !== null ? throwPanel(this.throwPrompt, () => void this.throwDice())
       : renderPending({
         g, c, mySeat: this.mySeat, faces: DIE_FACES, selected: this.selected, busy,
         score: g.pending.kind === 'roll' ? safe(() => rollScore(g, g.pending as Extract<GameState['pending'], { kind: 'roll' }>), null) : null,
         sellPrice: (id) => safe(() => sellPrice(g, g.pending.kind === 'shop' ? g.pending.player : this.mySeat, id), 0),
         buyPrice: (id) => safe(() => buyPrice(g, g.pending.kind === 'shop' ? g.pending.player : this.mySeat, id), c.items[id]?.cost ?? 0),
         act: (a) => this.act(a), toggleDie: (i) => this.toggleDie(i),
+        throwDice: this.handThrow() ? () => void this.throwDice() : undefined,
         enemyLevel: (k) => safe(() => enemyLevel(g, k), 1),
       });
     if (ov) this.L.overlay.append(ov);
   }
 
   /** do something: apply locally (solo/host) or ask the host (guest) */
-  act(a: Action): void {
+  act(a: Action): boolean {
     const g = this.state;
     // nothing while the table animates, while a new state waits to be shown (a second click on the old buttons
     // would act on the new state), or while the host has not answered a guest's last intent
-    if (!g || this.animating > 0 || g !== this.shown || (this.awaiting && Date.now() < this.awaiting)) return;
+    if (!g || this.animating > 0 || g !== this.shown || (this.awaiting && Date.now() < this.awaiting)) return false;
     sfx.play('click');
     if (a.a !== 'give') this.tradeOpen = false;
     if (this.kind === 'guest') {
       this.awaiting = Date.now() + 4000;
       this.room?.sendIntent(a);
-      return;
+      return true;
     }
     const r = apply(g, this.mySeat, a);
     if (!r.ok) {
       sfx.play('error');
       this.toast(r.error, 'error');
-      return;
+      return false;
     }
     if (a.a === 'reroll') this.selected.clear();
     this.commit(r.state);
+    return true;
   }
 
   /** A tile was clicked (or your piece dropped on it): a face-down highlighted tile is explored. */
@@ -1035,6 +1077,8 @@ export class App {
   leaveGame(): void {
     this.saveGameNow(); // "Save and leave" means saved
     this.session++;
+    this.throwPrompt = null;
+    this.table.resetThrow();
     clearInterval(this.ticker);
     clearTimeout(this.botTimer);
     this.botTimer = undefined;
@@ -1154,6 +1198,10 @@ export class App {
         }
         return;
       }
+      if (e.code === 'Space' && !e.repeat && !(e.target instanceof HTMLButtonElement) && !this.L.modal.childElementCount) {
+        if (this.throwDice()) e.preventDefault();
+        return;
+      }
       if (/^Digit[1-8]$/.test(e.code) && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !this.L.modal.childElementCount) {
         const em = EMOTES[Number(e.code.slice(5)) - 1];
         if (em) this.emote(em.e);
@@ -1196,6 +1244,11 @@ export class App {
       }
     };
     t.onDieClick = (i: number) => this.toggleDie(i);
+    // a reroll thrown by hand: sent as you let go; refused → the dice land on the faces they had
+    t.onThrow = (dice: number[]) => { if (!this.act({ a: 'reroll', dice })) this.table.cancelThrow(); };
+    t.onDiceSound = (k, s) => sfx.dice(k, s);
+    // while the dice are in your hand the card above them fades and lets the mouse through
+    t.onHold = (held) => { this.L.overlay.style.opacity = held ? '0.18' : ''; this.L.overlay.style.pointerEvents = held ? 'none' : ''; };
     // hover cards by the mouse: an enemy piece (onEnemyHover) wins over a space (onSpaceHover) over a whole tile
     // (onHover gives only the hex; used until the board reports spaces). The board hooks are optional.
     const tt = t as { onEnemyHover?: (uid: number | null) => void; onSpaceHover?: (p: Pos | null) => void; onHover?: (h: Hex | null) => void };
@@ -1279,6 +1332,7 @@ export class App {
     };
     room.onReject = (error) => {
       this.awaiting = 0;
+      this.table.cancelThrow();
       sfx.play('error');
       this.toast(error || 'The host could not do that.', 'error');
     };

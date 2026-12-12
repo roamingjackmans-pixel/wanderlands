@@ -121,3 +121,9 @@ class Room {
 }
 class Voice { constructor(room: Room); start(): Promise<void>; setMuted(m: boolean); stop(); onLevel?: (seat, level) => void }
 ```
+
+### Dice by hand (Table extras)
+`awaitThrow(seat, faces, opts)` lays your fresh dice out unrevealed and resolves when you throw; `autoThrow()` (Space /
+Throw button), `cancelThrow()`, `resetThrow()`; `handThrow` (the setting); callbacks `onThrow(dice)` (a reroll thrown by
+hand: send it), `onHold(held)` (fade the card while the dice are in your hand), `onDiceSound(kind, strength)`. Results
+always come from the engine; the throw only reveals them.

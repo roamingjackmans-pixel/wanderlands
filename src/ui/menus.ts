@@ -145,6 +145,7 @@ export function settingsScreen(s: Settings, change: (patch: Partial<Settings>) =
       slider('Mouse look sensitivity', s.lookSensitivity, 0.2, 3, 0.1, (v) => change({ lookSensitivity: v }), (v) => `${v.toFixed(1)}×`),
       toggle('Invert look up/down', s.invertPitch, (v) => change({ invertPitch: v })),
       choice('Graphics', s.quality, [['low', 'Fast'], ['high', 'Pretty']], (v) => change({ quality: v })),
+      toggle('Throw dice by hand', s.handThrow, (v) => change({ handThrow: v })),
       toggle('Reduce motion', s.reducedMotion, (v) => change({ reducedMotion: v })),
       choice('Text size', s.textSize, [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], (v) => change({ textSize: v }))),
     h('div', { class: 'row' }, btn('Back', onBack, { cls: 'primary' })));
@@ -373,10 +374,11 @@ const HOWTO: [string, string[]][] = [
     'Free, any time on your turn: drink a potion, equip an item, use a perk, reveal a faction agenda, end your turn.',
   ]],
   ['Rune dice', [
+    'Throwing: the dice wait on the table in front of you. Press and hold on them to pick them up, move the mouse to shake them, then let go to throw (flick to throw harder). Space or the Throw button does it for you; turn off "Throw dice by hand" in Settings to have them roll on their own.',
     'You roll 3 dice. Every face shows a little figure with the body parts it strikes painted blue; some faces also carry a gold star or a red claw slash.',
     'Skill test: count the stars against the difficulty.',
     'Fight: each enemy shows which body parts you can hit (point at it on the board). A die counts as a hit only if a part it strikes is one the enemy can take. You need as many hits as the enemy’s level (+1 if armored). Some weapons make every die strike an extra part.',
-    'Sigils you hold give rerolls: click dice to pick them, then reroll. Claw slashes in a fight wound you.',
+    'Sigils you hold give rerolls: click dice to choose them (they glow), then press and hold on one to pick the chosen dice up, shake and throw them again. Claw slashes in a fight wound you.',
   ]],
   ['Health and Wildmagic', [
     'Damage and Wildmagic fill the same bar. When it is full you collapse: you lose your pack, heal, and wake at the start tile.',
