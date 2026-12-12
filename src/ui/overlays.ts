@@ -42,20 +42,17 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
   if (p.kind === 'none' || p.kind === 'gameOver') return null;
   const mine = p.player === mySeat && !x.busy;
   const me = g.players[mySeat];
-  const waiting = p.player !== mySeat ? h('p', { class: 'muted small' }, `${who(g, p.player)} is deciding…`) : null;
+  const waiting = p.player !== mySeat ? h('p', { class: 'muted small' }, `${who(g, p.player)} is ${p.kind === 'result' ? 'reading' : 'deciding'}…`) : null;
 
-  // Someone else's card: a small plain note under the faction track so the board stays visible (their dice still
-  // roll on the table). The story is cut to two lines; the full text is in the tooltip.
-  if (p.player !== mySeat && p.kind !== 'roll') {
-    const what = p.kind === 'encounter' ? (c.encounters[p.card]?.title ?? 'an encounter')
-      : p.kind === 'result' ? p.title
-      : p.kind === 'shop' ? 'browsing the market'
+  // Story cards (encounters, quest events and their results) and dice rolls show to everyone in full, read-only for
+  // all but the player taking them. Someone else's private business (the market, a level up, sorting their pack) is a
+  // small plain note under the faction track so the board stays visible.
+  if (p.player !== mySeat && p.kind !== 'roll' && p.kind !== 'encounter' && p.kind !== 'result') {
+    const what = p.kind === 'shop' ? 'browsing the market'
       : p.kind === 'levelUp' ? 'growing stronger'
       : 'sorting their pack';
-    const story = p.kind === 'encounter' ? c.encounters[p.card]?.text : p.kind === 'result' ? p.text : undefined;
-    return h('div', { class: 'overlay peek' }, h('div', { class: 'peek-panel', role: 'status', title: story ?? '' },
-      h('div', { class: 'peek-who' }, h('b', null, who(g, p.player)), ` · ${what}`),
-      story ? h('p', { class: 'peek-story' }, story) : null));
+    return h('div', { class: 'overlay peek' }, h('div', { class: 'peek-panel', role: 'status' },
+      h('div', { class: 'peek-who' }, h('b', null, who(g, p.player)), ` · ${what}`)));
   }
 
   switch (p.kind) {
@@ -65,7 +62,7 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
       const actor = g.players[p.player] ?? me!;
       const views = optionViews(def.options, actor, g, c);
       return card('enc',
-        h('div', { class: 'deck-label small' }, p.questId ? `Quest: ${c.quests[p.questId]?.title ?? ''}` : `${def.deck} encounter`),
+        h('div', { class: 'deck-label small' }, p.player !== mySeat ? `${who(g, p.player)} · ` : '', p.questId ? `Quest: ${c.quests[p.questId]?.title ?? ''}` : `${def.deck} encounter`),
         h('h2', { class: 'display' }, def.title),
         h('p', { class: 'story' }, def.text),
         h('div', { class: 'options' }, ...views.filter((v) => !v.hidden).map((v) => {
@@ -84,7 +81,8 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
         waiting);
     }
     case 'result':
-      return card('result', h('h2', { class: 'display' }, p.title), h('p', { class: 'story' }, p.text),
+      return card('result', p.player !== mySeat ? h('div', { class: 'deck-label small' }, who(g, p.player)) : null,
+        h('h2', { class: 'display' }, p.title), h('p', { class: 'story' }, p.text),
         mine ? btn('Continue', () => x.act({ a: 'continue' }), { cls: 'primary' }) : waiting);
     case 'roll':
       return rollPanel(x, p, mine, waiting);

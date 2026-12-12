@@ -289,10 +289,11 @@ export function renderHud(x: HudCtx): HTMLElement {
       btn('End turn', () => x.act({ a: 'endTurn' }), { cls: out ? 'primary' : '' }),
       a.blocked ? h('span', { class: 'hint small blocked-note' }, 'An enemy shares your space: no camp, market, encounters or quests until you fight it or move away.') : null,
       h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? `Drag your piece or click a glowing gold spot to move (${MOVE_SPACES} movement per move action); click a blue-ringed dark tile to explore. Wheel or Z to zoom.` : 'Wheel or Z to zoom.')]);
-  } else if (myTurn && !pendingNone) {
+  } else if (myTurn && !pendingNone && (!('player' in g.pending) || g.pending.player === x.mySeat)) {
     bar.append(h('span', { class: 'small muted' }, 'Finish the card in front of you.'));
   } else {
-    bar.append(h('span', { class: 'small muted' }, `Waiting for ${nameOf(g, c, g.turn)}… Hold right mouse to look around · Wheel or Z to zoom · 1–8 to emote`));
+    const waitFor = !pendingNone && 'player' in g.pending ? g.pending.player : g.turn;
+    bar.append(h('span', { class: 'small muted' }, `Waiting for ${nameOf(g, c, waitFor)}… Hold right mouse to look around · Wheel or Z to zoom · 1–8 to emote`));
   }
   root.append(bar);
   if (x.trade?.open && canAct) root.append(tradePanel(x, x.trade));

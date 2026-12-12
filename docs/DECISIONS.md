@@ -81,3 +81,6 @@
   Wildmagic (you keep what you carried before it), so the old "drop to max HP − 4" rule is gone. Tile models (the
   crater pit, trees, peaks…) are decoration: the crater now lies flat in the tile and every hover card says what the
   tile's scenery is and that it does nothing. The fight strip drops its rules note (How to play keeps it).
+- **D23 Everyone sees story cards** (owner's request, 2026-12-12): another player's encounter, quest event or result
+  card opens in full on every seat, read-only, labelled with whose it is ("Ossk is deciding…"). Only private business
+  (their market visit, level up, pack sorting) stays a small note under the tracker.
