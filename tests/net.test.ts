@@ -171,6 +171,15 @@ describe.skipIf(!HAVE_SERVER)('netsync (host + 2 guests through the Shoallhell r
     expect(intents.filter((i) => i.seat === 1).map((i) => i.act.a)).toEqual(['move', 'endTurn']);
     expect(intents.find((i) => i.seat === 2)?.act).toEqual({ a: 'camp' });
 
+    // a refused intent comes back to that guest only, in plain words
+    let bRejected = '';
+    b.onReject = (e) => (bRejected = e);
+    const rejA = until<string>(4000, 'reject at A', (fire) => (a.onReject = (e) => fire(e)));
+    host.sendReject(1, 'Not your turn just now.');
+    expect(await rejA).toBe('Not your turn just now.');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(bRejected).toBe('');
+
     // the host's answer reaches both guests
     const gotA = until<GameState>(4000, 'answer at A', (fire) => (a.onState = (g) => g && g.round === 2 && fire(g)));
     const gotB = until<GameState>(4000, 'answer at B', (fire) => (b.onState = (g) => g && g.round === 2 && fire(g)));

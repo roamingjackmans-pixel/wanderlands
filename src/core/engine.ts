@@ -1123,6 +1123,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
       if (act.item) {
         const i = p.inventory.indexOf(act.item);
         if (i < 0) return 'You do not carry that.';
+        if (to.inventory.length >= B.INVENTORY) return `${to.name}'s pack is full.`;
         p.inventory.splice(i, 1);
         to.inventory.push(act.item);
       }

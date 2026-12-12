@@ -80,6 +80,8 @@ class Room {
   sendPresence(p: { head?: { yaw: number; pitch: number }; emote?: Emote; look?: AvatarLook }): void
   onPresence?: (seat: number, p: {...}) => void
   onMembers?: () => void
+  sendReject(seat, error) / onReject?: (error) => void   // host tells one guest its action was refused
+  // lobby.bots: game seats a bot is playing while that player is away (host only)
   leave(): void
 }
 class Voice { constructor(room: Room); start(): Promise<void>; setMuted(m: boolean); stop(); onLevel?: (seat, level) => void }

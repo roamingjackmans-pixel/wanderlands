@@ -42,17 +42,37 @@ export interface HudCtx {
   avail: Avail | null;
   enemyLevel(kind: string): number;
   online: boolean;
-  mic: 'off' | 'live' | 'muted';
+  /** 'nomic': voice is on but listen-only (mic blocked or missing) */
+  mic: 'off' | 'live' | 'muted' | 'nomic';
   ptt: string | null;
   busy: boolean;
   emoteOpen: boolean;
   zoom: number | null; // null: the table has no zoom
+  /** game seats whose player dropped: 'away' (waiting for them) or 'bot' (a bot plays for them until they are back) */
+  away: Map<number, 'away' | 'bot'>;
+  /** which side panels are folded away */
+  fold: { quests: boolean; log: boolean };
+  /** the trade panel (after camping, with wanderers on your tile); null when no trade is possible */
+  trade: TradeView | null;
+  /** the first-game tip on show, or null */
+  tip: { text: string; step: number; total: number } | null;
   act(a: Action): void;
   emote(e: Emote): void;
   toggleEmotes(): void;
   micClick(): void;
   menu(): void;
   setZoom(t: number): void;
+  toggleFold(k: 'quests' | 'log'): void;
+  setTrade(open: boolean, target?: number): void;
+  tipNext(): void;
+  tipSkip(): void;
+}
+
+export interface TradeView {
+  open: boolean;
+  /** the seat you are giving to */
+  target: number;
+  targets: { seat: number; name: string; packFull: boolean }[];
 }
 
 const DECK_LABEL = { wild: 'Wild encounter', town: 'Town encounter', crypt: 'Crypt encounter' } as const;
@@ -93,7 +113,7 @@ export function renderHud(x: HudCtx): HTMLElement {
   root.append(h('section', { class: 'me panel wood', 'aria-label': 'Your wanderer' },
     h('div', { class: 'me-head' },
       h('div', { class: 'portrait', style: `--c:${hex(w?.look.color ?? 0x888888)}` }, (w?.name ?? '?').slice(0, 1)),
-      h('div', null, h('div', { class: 'display name' }, w?.name ?? me.name), h('div', { class: 'muted small' }, `${me.name} · ${w?.species ?? ''}`)),
+      h('div', { class: 'me-id' }, h('div', { class: 'display name' }, w?.name ?? me.name), h('div', { class: 'muted small' }, `${me.name} · ${w?.species ?? ''}`)),
       h('div', { class: 'glimmer', title: 'Glimmer' }, h('span', { class: 'coin' }), h('span', { class: 'num' }, String(me.glimmer)))),
     healthBar(me),
     h('div', { class: 'xp', title: `XP ${me.xp} of ${x.xpNeed} to the next sigil` }, h('span', { class: 'small' }, 'XP'), ...pips.map((on) => h('i', { class: on ? 'on' : '' }))),
@@ -120,12 +140,13 @@ export function renderHud(x: HudCtx): HTMLElement {
   const revealable = !me.revealed;
   root.append(h('section', { class: 'agendas', 'aria-label': 'Your secret agendas' },
     h('div', { class: 'hand-label small' }, `Secret agendas (${me.agendas.length})`),
-    h('div', { class: 'hand' }, ...me.agendas.map((id) => {
+    h('div', { class: 'hand' }, ...me.agendas.map((id, i) => {
       const a = c.agendas[id];
       if (!a) return null;
       const now = agendaPointsNow(a, me, g);
       const faction = a.rule.k === 'faction';
-      return h('div', { class: `agenda card parchment ${me.revealed === id ? 'revealed' : ''}`, tabindex: 0 },
+      const off = i - (me.agendas.length - 1) / 2;
+      return h('div', { class: `agenda card parchment ${me.revealed === id ? 'revealed' : ''}`, tabindex: 0, style: `--r:${(off * 6).toFixed(1)}deg; --y:${(Math.abs(off) * 5).toFixed(1)}px`, 'aria-label': `${a.title}: ${a.text}` },
         h('div', { class: 'display' }, a.title),
         h('div', { class: 'small' }, a.text),
         h('div', { class: 'small muted' }, agendaRuleText(a.rule, a.points, c)),
@@ -165,10 +186,12 @@ export function renderHud(x: HudCtx): HTMLElement {
       const pw = c.wanderers[p.wanderer];
       const rev = p.revealed ? c.agendas[p.revealed] : null;
       const revSide = rev?.rule.k === 'faction' ? rev.rule.side : null;
-      return h('div', { class: `chip panel wood ${g.turn === p.seat ? 'turn' : ''}` },
+      const away = x.away.get(p.seat);
+      return h('div', { class: `chip panel wood ${g.turn === p.seat ? 'their-turn' : ''} ${away ? 'away' : ''}` },
         h('span', { class: 'dot', style: `--c:${hex(pw?.look.color ?? 0x888888)}` }),
         h('div', null,
-          h('div', { class: 'small' }, h('b', null, p.name), ` · ${pw?.name ?? ''}`),
+          h('div', { class: 'small cname' }, h('b', null, p.name), ` · ${pw?.name ?? ''}`,
+            away ? h('span', { class: 'away-tag', title: away === 'bot' ? 'Disconnected: a bot is playing their turns until they come back' : 'Disconnected: waiting for them to come back' }, away === 'bot' ? ' (away · bot)' : ' (away)') : null),
           healthBar(p, true),
           h('div', { class: 'small muted' },
             g.mode === 'rivals' ? `${p.agendas.length} agendas` : `Influence ${x.influenceOf(p.seat)}`,
@@ -176,7 +199,8 @@ export function renderHud(x: HudCtx): HTMLElement {
             revSide !== null ? h('span', { class: 'loyal-badge', style: `--c:${hex(camp.factions[revSide].color)}` }, ` ${camp.factions[revSide].short}`) : null)));
     }),
     h('div', { class: 'tools' },
-      x.online ? btn(x.mic === 'off' ? '🎙 Mic off' : x.mic === 'muted' ? '🔇 Muted' : x.ptt ? `🎙 Hold ${keyLabel(x.ptt)}` : '🎙 Live', x.micClick, { cls: `small mic ${x.mic}`, title: 'Voice chat' }) : null,
+      x.online ? btn(x.mic === 'off' ? '🎙 Mic off' : x.mic === 'muted' ? '🔇 Muted' : x.mic === 'nomic' ? '🔈 Listening' : x.ptt ? `🎙 Hold ${keyLabel(x.ptt)}` : '🎙 Live', x.micClick, {
+        cls: `small mic ${x.mic}`, title: x.mic === 'nomic' ? 'Voice chat: no microphone, you can hear the table. Click to hang up.' : 'Voice chat' }) : null,
       btn('☺ Emotes', x.toggleEmotes, { cls: 'small', title: 'Emotes (keys 1–8)' }),
       x.zoom !== null ? zoomControl(x.zoom, x.setZoom) : null,
       btn('☰', x.menu, { cls: 'small', title: 'Menu (Esc)' }))));
@@ -196,23 +220,32 @@ export function renderHud(x: HudCtx): HTMLElement {
   // --- quests
   const mine = g.quests.filter((q) => !q.done && !q.failed && (q.owner === null || q.owner === mySeat));
   mine.sort((a, b) => Number(!!c.quests[b.id]?.main) - Number(!!c.quests[a.id]?.main));
-  root.append(h('section', { class: 'quests panel wood', 'aria-label': 'Quests' },
-    h('h3', { class: 'display' }, 'Quests'),
-    mine.length ? null : h('p', { class: 'small muted' }, 'No quests yet. Encounters may start some.'),
-    ...mine.map((q) => {
+  const qOpen = !x.fold.quests;
+  root.append(h('section', { class: `quests panel wood ${qOpen ? '' : 'folded'}`, 'aria-label': 'Quests' },
+    h('button', { type: 'button', class: 'fold-head display', 'aria-expanded': String(qOpen), title: qOpen ? 'Hide quests' : 'Show quests', onclick: () => x.toggleFold('quests') },
+      `Quests (${mine.length})`, h('span', { class: 'caret', 'aria-hidden': 'true' }, qOpen ? '▾' : '▸')),
+    !qOpen ? null : mine.length ? null : h('p', { class: 'small muted' }, 'No quests yet. Encounters may start some.'),
+    ...(!qOpen ? [] : mine).map((q) => {
       const def = c.quests[q.id];
       if (!def) return null;
       const objs = def.steps[q.step] ?? [];
       return h('div', { class: `quest ${def.main ? 'main' : ''}` },
         h('div', { class: 'qtitle' }, def.main ? '★ ' : '', def.title),
-        ...objs.map((o) => h('div', { class: 'small obj' }, o.text, o.at ? h('span', { class: 'muted' }, ` — ${whereText(g, c, o.at)}`) : null)));
+        ...objs.map((o) => {
+          const where = o.at ? whereNote(o.text, g, c, o.at) : '';
+          return h('div', { class: 'small obj' }, o.text, where ? h('span', { class: 'muted' }, ` (${where})`) : null);
+        }));
     })));
 
   // --- log
-  const log = h('section', { class: 'log panel wood', 'aria-label': 'Log', 'aria-live': 'polite' },
-    ...g.log.slice(-40).map((l) => h('div', { class: `small ${l.seat === mySeat ? 'mine' : ''}` }, l.text)));
-  root.append(log);
-  requestAnimationFrame(() => (log.scrollTop = log.scrollHeight));
+  const lOpen = !x.fold.log;
+  const lines = h('div', { class: 'log-lines', 'aria-live': 'polite' },
+    ...g.log.slice(lOpen ? -40 : -1).map((l) => h('div', { class: `small ${l.seat === mySeat ? 'mine' : ''}` }, l.text)));
+  root.append(h('section', { class: `log panel wood ${lOpen ? '' : 'folded'}`, 'aria-label': 'Log' },
+    h('button', { type: 'button', class: 'fold-head display', 'aria-expanded': String(lOpen), title: lOpen ? 'Hide the log' : 'Show the log', onclick: () => x.toggleFold('log') },
+      'Log', h('span', { class: 'caret', 'aria-hidden': 'true' }, lOpen ? '▾' : '▸')),
+    lines));
+  if (lOpen) requestAnimationFrame(() => (lines.scrollTop = lines.scrollHeight));
 
   // --- action bar
   const bar = h('section', { class: 'actionbar panel wood', 'aria-label': 'Actions' });
@@ -229,6 +262,7 @@ export function renderHud(x: HudCtx): HTMLElement {
         return btn(`Fight ${def?.name ?? 'enemy'}${e ? ` (level ${x.enemyLevel(e.kind)})` : ''}`, () => x.act({ a: 'fight', enemy: uid }), { disabled: out, cls: 'danger' });
       }),
       a.camp ? btn('Camp', () => x.act({ a: 'camp' }), { disabled: out, title: 'Rest: recover health and trade with wanderers here' }) : null,
+      x.trade ? btn('Trade', () => x.setTrade(!x.trade!.open), { cls: x.trade.open ? 'on' : '', title: 'Give items or glimmer to a wanderer on your tile (free while camping)' }) : null,
       btn('End turn', () => x.act({ a: 'endTurn' }), { cls: out ? 'primary' : '' }),
       h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? 'Drag your piece or click a glowing tile to move; click a dark tile beside you to explore. Wheel or Z to zoom.' : 'Wheel or Z to zoom.')]);
   } else if (myTurn && !pendingNone) {
@@ -237,17 +271,76 @@ export function renderHud(x: HudCtx): HTMLElement {
     bar.append(h('span', { class: 'small muted' }, `Waiting for ${nameOf(g, c, g.turn)}… Hold right mouse to look around · Wheel or Z to zoom · 1–8 to emote`));
   }
   root.append(bar);
+  if (x.trade?.open && canAct) root.append(tradePanel(x, x.trade));
+  if (x.tip) {
+    const t = x.tip;
+    root.append(h('aside', { class: 'tip parchment', role: 'note', 'aria-label': 'Tip' },
+      h('div', { class: 'small muted' }, `Tip ${t.step + 1} of ${t.total}`),
+      h('p', null, t.text),
+      h('div', { class: 'row' },
+        btn(t.step + 1 < t.total ? 'Next tip' : 'Got it', x.tipNext, { cls: 'small primary' }),
+        t.step + 1 < t.total ? btn('No more tips', x.tipSkip, { cls: 'small' }) : null)));
+  }
   return root;
+}
+
+function tradePanel(x: HudCtx, t: TradeView): HTMLElement {
+  const { g, c, mySeat } = x;
+  const me = g.players[mySeat]!;
+  const target = t.targets.find((o) => o.seat === t.target) ?? t.targets[0]!;
+  let amount = Math.min(1, me.glimmer);
+  const num = h('span', { class: 'num amt' }, String(amount));
+  const giveG = btn('Give glimmer', () => amount > 0 && x.act({ a: 'give', to: target.seat, glimmer: amount }), { cls: 'small', disabled: me.glimmer <= 0 });
+  const step = (d: number): void => {
+    amount = Math.max(me.glimmer > 0 ? 1 : 0, Math.min(me.glimmer, amount + d));
+    num.textContent = String(amount);
+  };
+  return h('section', { class: 'trade panel wood', role: 'dialog', 'aria-label': 'Trade' },
+    h('div', { class: 'trade-head' }, h('b', { class: 'display' }, 'Trade'), btn('✕', () => x.setTrade(false), { cls: 'small', title: 'Close (Esc)' })),
+    t.targets.length > 1
+      ? h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Give to' }, ...t.targets.map((o) => h('button', {
+        type: 'button', class: `btn small ${o.seat === target.seat ? 'on' : ''}`, role: 'radio', 'aria-checked': String(o.seat === target.seat), onclick: () => x.setTrade(true, o.seat),
+      }, o.name)))
+      : h('p', { class: 'small' }, `Giving to ${target.name}`),
+    h('div', { class: 'small muted' }, target.packFull ? `${target.name}’s pack is full.` : 'Give from your pack:'),
+    h('div', { class: 'row wrap' }, ...(me.inventory.length ? me.inventory.map((id) => btn(c.items[id]?.name ?? id, () => x.act({ a: 'give', to: target.seat, item: id }), {
+      cls: 'small', disabled: target.packFull, title: c.items[id]?.text,
+    })) : [h('span', { class: 'small muted' }, 'Your pack is empty.')])),
+    h('div', { class: 'row' },
+      btn('−', () => step(-1), { cls: 'small', title: 'Less' }), num, btn('+', () => step(1), { cls: 'small', title: 'More' }),
+      h('span', { class: 'small muted' }, `of ${me.glimmer}`), giveG));
 }
 
 function zoomControl(z: number, set: (t: number) => void): HTMLElement {
   const input = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: String(z), 'aria-label': 'Zoom', title: 'Zoom (wheel or Z)' });
   input.addEventListener('input', () => set(Number(input.value)));
   return h('div', { class: 'zoom' },
-    h('button', { type: 'button', class: 'btn small', 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => set(Math.max(0, z - 0.25)) }, '−'),
+    h('button', { type: 'button', class: 'btn small', 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => set(Math.max(0, Number(input.value) - 0.25)) }, '−'),
     h('span', { class: 'mag', 'aria-hidden': 'true' }, '🔍'),
     input,
-    h('button', { type: 'button', class: 'btn small', 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => set(Math.min(1, z + 0.25)) }, '+'));
+    h('button', { type: 'button', class: 'btn small', 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => set(Math.min(1, Number(input.value) + 0.25)) }, '+'));
+}
+
+/**
+ * The note after a quest objective: where to go, without naming a place the objective text already names.
+ * "Attend the trial in Ashford" + Ashford face up → "" (or "on the map" if it is elsewhere too); hidden → "not found yet".
+ */
+export function whereNote(text: string, g: GameState, c: Content, tag: string): string {
+  const names = new Set<string>();
+  let hidden = false;
+  for (const t of g.tiles) {
+    const def = c.tiles[t.tile];
+    if (!def?.tags.includes(tag)) continue;
+    if (t.faceUp) names.add(def.name);
+    else hidden = true;
+  }
+  const low = text.toLowerCase();
+  const bare = (n: string): string => n.toLowerCase().replace(/^the /, '');
+  const unnamed = [...names].filter((n) => !low.includes(bare(n)));
+  if (names.size) return unnamed.length ? `at ${unnamed.join(' or ')}` : '';
+  if (!hidden) return '';
+  const named = Object.values(c.tiles).some((d) => d.tags.includes(tag) && low.includes(bare(d.name)));
+  return named ? 'not found yet' : 'somewhere unexplored';
 }
 
 /** Where a quest objective's tag is: the names of face-up tiles that carry it, or "somewhere unexplored". */

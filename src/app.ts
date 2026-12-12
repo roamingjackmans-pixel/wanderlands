@@ -5,7 +5,7 @@ import type { Action, AvatarLook, Emote, GameMode, GameState, Hex } from './core
 import { botAction } from './core/bot';
 import { apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
 import { migrate } from './core/save';
-import { DIE_FACES, SELL_LOSS, XP_PER_LEVEL } from './data/balance';
+import { DIE_FACES, INVENTORY, SELL_LOSS, XP_PER_LEVEL } from './data/balance';
 import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
 import { Table } from './scene/table';
 import { Room } from './net/room';
@@ -14,17 +14,30 @@ import { startSync, statusText, type CloudSync, type SyncStatus } from './net/sy
 import { sfx } from './audio/sfx';
 import { btn, clear, h } from './ui/dom';
 import { avatarScreen } from './ui/avatar';
-import { EMOTES, renderHud, type Avail } from './ui/hud';
+import { EMOTES, renderHud, type Avail, type TradeView } from './ui/hud';
 import { introCard, renderPending } from './ui/overlays';
 import {
-  accountScreen, chooseSaveModal, gameOverScreen, joinScreen, lobbyScreen, mainMenu, mobileNote, pauseMenu, settingsScreen,
+  accountScreen, chooseSaveModal, gameOverScreen, howToPlayScreen, joinScreen, lobbyScreen, mainMenu, mobileNote, pauseMenu, settingsScreen,
   titleScreen, type LobbyPlayer, type OverRow,
 } from './ui/menus';
 import { GAME_KEY, loadProfile, migrateProfile, randomLook, saveProfile, type Profile, type Settings } from './ui/profile';
 import { agendaPointsNow } from './ui/words';
 
 type Kind = 'solo' | 'host' | 'guest';
-type Screen = 'title' | 'avatar' | 'menu' | 'settings' | 'account' | 'join' | 'lobby' | 'game' | 'over' | 'wait';
+type Screen = 'title' | 'avatar' | 'menu' | 'settings' | 'account' | 'join' | 'howto' | 'lobby' | 'game' | 'over' | 'wait';
+
+/** How long a dropped player's seat waits before a bot takes their turns (they get it back when they return). */
+const AWAY_BOT_MS = 20_000;
+
+/** First-game tips, one at a time (dismissable; remembered in the profile). */
+const TIPS = [
+  'Drag your piece onto a glowing tile to move, or just click the tile. Moving and every other action use up one of your 2 actions a turn.',
+  'Click a dark tile next to you to flip it over and explore what is there.',
+  'The buttons at the bottom are what you can do on this tile: encounters, quests, fights and camping. End your turn when you are done.',
+  'Turn the mouse wheel (or press Z) to zoom in on the board. Esc zooms back out.',
+  'Hold the right mouse button and move the mouse to look around the table.',
+  'Press 1 to 8, or use the Emotes button, to wave, cheer or smack the table.',
+];
 
 /** Lobby state the host broadcasts (room.sendState(null, lobby)) and keeps sending alongside game states. */
 export interface LobbyState {
@@ -34,6 +47,8 @@ export interface LobbyState {
   picks: Record<string, string>;
   /** game seat → room seat, set when the game starts */
   seatMap: number[] | null;
+  /** game seats a bot is playing for while their player is away (online, host decides) */
+  bots?: number[];
 }
 
 /** Guests send their wanderer pick through the intent channel with this shape (not a rules Action). */
@@ -69,7 +84,7 @@ export class App {
   kind: Kind | null = null;
   room: Room | null = null;
   voice: Voice | null = null;
-  mic: 'off' | 'live' | 'muted' = 'off';
+  mic: 'off' | 'live' | 'muted' | 'nomic' = 'off';
   lobby: LobbyState | null = null;
   /** the newest state (authoritative in solo/host) */
   state: GameState | null = null;
@@ -89,6 +104,24 @@ export class App {
   private lastHead = { yaw: 0, pitch: 0 };
   private ticker = 0;
   private pttDown = false;
+  /** bumps on every enter/leave so stale animation callbacks from an old game do nothing */
+  private session = 0;
+  // render caching: the HUD and the card are only rebuilt when what they show changed
+  private hudG: GameState | null = null;
+  private hudKey = '';
+  private ovG: GameState | null = null;
+  private ovKey = '';
+  private zoomInput: HTMLInputElement | null = null;
+  private tradeOpen = false;
+  private tradeTarget = -1;
+  private tipStep = 0;
+  /** guest: an intent is on its way to the host (blocks double clicks until the host answers) */
+  private awaiting = 0;
+  private micBusy = false;
+  // host: dropped players (room seat → timer) and the game seats bots are playing for
+  private awayTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  private botSeats = new Set<number>();
+  private botTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.ui = ui;
@@ -169,9 +202,17 @@ export class App {
   }
 
   toast(text: string, kind: 'info' | 'error' = 'info'): void {
-    const t = h('div', { class: `toast ${kind}` }, text);
+    // the same message again (several "Your turn"s in a row, a double click) just stays up longer
+    const last = this.L.toast.lastElementChild as (HTMLElement & { _t?: ReturnType<typeof setTimeout> }) | null;
+    if (last && last.textContent === text) {
+      clearTimeout(last._t);
+      last._t = setTimeout(() => last.remove(), 3800);
+      return;
+    }
+    while (this.L.toast.childElementCount >= 3) this.L.toast.firstElementChild!.remove();
+    const t = h('div', { class: `toast ${kind}` }, text) as HTMLElement & { _t?: ReturnType<typeof setTimeout> };
     this.L.toast.append(t);
-    setTimeout(() => t.remove(), 3800);
+    t._t = setTimeout(() => t.remove(), 3800);
   }
 
   private saveProfileNow(): void {
@@ -195,7 +236,11 @@ export class App {
     this.profile.settings = { ...this.profile.settings, ...p };
     this.applySettings();
     this.saveProfileNow();
-    if (p.pushToTalk !== undefined && this.voice && this.mic === 'live') this.voice.setMuted(!!p.pushToTalk);
+    if (p.pushToTalk !== undefined && this.voice && this.mic === 'live') {
+      this.pttDown = false;
+      this.voice.setMuted(!!p.pushToTalk);
+    }
+    this.renderGame(true); // the mic button shows the talk key
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -223,6 +268,7 @@ export class App {
   }
 
   savedGame(): GameState | null {
+    this.saveGameNow();
     try {
       const raw = localStorage.getItem(GAME_KEY);
       if (!raw) return null;
@@ -248,6 +294,7 @@ export class App {
       onAvatar: () => this.showAvatar(false),
       onSettings: () => this.showSettings(() => this.showMenu()),
       onAccount: () => this.showAccount(),
+      onHowTo: () => this.mount('howto', howToPlayScreen(() => this.showMenu())),
     }));
   }
 
@@ -394,6 +441,7 @@ export class App {
 
   private broadcast(): void {
     if (this.kind !== 'host' || !this.room) return;
+    if (this.lobby) this.lobby.bots = [...this.botSeats];
     this.room.sendState(this.state as GameState, this.lobby);
   }
 
@@ -427,7 +475,8 @@ export class App {
     this.room = null;
     this.mySeat = 0;
     this.lobby = { campaign: g.campaign, mode: g.mode, picks: {}, seatMap: g.players.map((_, i) => i) };
-    this.enterGame(g, false);
+    // the saved copy still carries the last action's events: don't replay them on the table
+    this.enterGame({ ...g, events: [] }, false);
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -462,6 +511,7 @@ export class App {
       this.toast(`This game’s campaign is missing: ${(e as Error).message}`, 'error');
       return this.showMenu();
     }
+    this.session++;
     this.mount('game', null);
     this.table.setMode('table');
     this.table.setSeats(this.seatLooks(g), this.mySeat);
@@ -470,6 +520,10 @@ export class App {
     this.overDone = false;
     this.paused = false;
     this.emoteOpen = false;
+    this.tradeOpen = false;
+    this.awaiting = 0;
+    this.tipStep = 0;
+    this.hudG = this.ovG = null;
     this.introOpen = fresh;
     this.lastRollKey = '';
     this.selected.clear();
@@ -480,21 +534,39 @@ export class App {
   /** a new authoritative state: save (solo), broadcast (host), then show it */
   private commit(g: GameState): void {
     this.state = g;
-    if (this.kind === 'solo' && !FLAGS.autoplay) {
-      try {
-        if (g.pending.kind === 'gameOver') localStorage.removeItem(GAME_KEY);
-        else localStorage.setItem(GAME_KEY, JSON.stringify(g));
-      } catch {
-        /* storage full or blocked */
-      }
-    }
+    if (this.kind === 'solo' && !FLAGS.autoplay) this.saveGameSoon(g);
     if (this.kind === 'host') this.broadcast();
     this.present(g);
   }
 
+  private unsaved: GameState | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** solo save: right away for the end of a game, otherwise once the burst of actions settles (off the click) */
+  private saveGameSoon(g: GameState): void {
+    this.unsaved = g;
+    if (g.pending.kind === 'gameOver') return this.saveGameNow();
+    if (this.saveTimer === undefined) this.saveTimer = setTimeout(() => this.saveGameNow(), 250);
+  }
+
+  private saveGameNow(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    const g = this.unsaved;
+    this.unsaved = null;
+    if (!g) return;
+    try {
+      if (g.pending.kind === 'gameOver') localStorage.removeItem(GAME_KEY);
+      else localStorage.setItem(GAME_KEY, JSON.stringify(g));
+    } catch {
+      /* storage full or blocked */
+    }
+  }
+
   private present(g: GameState): void {
+    const session = this.session;
     this.queue = this.queue.then(async () => {
-      if (this.screen !== 'game' && this.screen !== 'over') return;
+      if (session !== this.session || (this.screen !== 'game' && this.screen !== 'over')) return;
       this.animating++;
       this.renderGame();
       try {
@@ -504,6 +576,8 @@ export class App {
         console.warn(e);
       }
       this.animating--;
+      // left the table (or started another game) while this played: nothing more to show
+      if (session !== this.session) return;
       const prev = this.shown;
       this.shown = g;
       const p = g.pending;
@@ -562,6 +636,7 @@ export class App {
     }
     this.renderGame();
     if (FLAGS.autoplay) setTimeout(() => this.botStep(), FLAGS.fast ? 30 : 700);
+    else this.driveBots();
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -610,12 +685,61 @@ export class App {
     }
   }
 
-  renderGame(): void {
+  /** game seats whose player is away (online): 'bot' once a bot is playing for them */
+  private awaySeats(): Map<number, 'away' | 'bot'> {
+    const out = new Map<number, 'away' | 'bot'>();
+    const map = this.lobby?.seatMap;
+    if (!this.room || !map) return out;
+    const members = this.room.members();
+    const bots = new Set(this.kind === 'host' ? this.botSeats : this.lobby?.bots ?? []);
+    map.forEach((rs, gs) => {
+      const m = members.find((x) => x.seat === rs);
+      if (bots.has(gs)) out.set(gs, 'bot');
+      else if (!m || !m.connected) out.set(gs, 'away');
+    });
+    return out;
+  }
+
+  private tradeView(g: GameState): TradeView | null {
+    const me = g.players[this.mySeat];
+    if (!me || g.turn !== this.mySeat || g.pending.kind !== 'none' || g.campsThisTurn <= 0) return null;
+    const targets = g.players.filter((p) => p.seat !== this.mySeat && p.hex.q === me.hex.q && p.hex.r === me.hex.r)
+      .map((p) => ({ seat: p.seat, name: p.name, packFull: p.inventory.length >= INVENTORY }));
+    if (!targets.length) return null;
+    const target = targets.some((t) => t.seat === this.tradeTarget) ? this.tradeTarget : targets[0]!.seat;
+    return { open: this.tradeOpen, target, targets };
+  }
+
+  private tip(): { text: string; step: number; total: number } | null {
+    if (this.profile.tipsDone || FLAGS.autoplay || this.introOpen || this.tipStep >= TIPS.length) return null;
+    return { text: TIPS[this.tipStep]!, step: this.tipStep, total: TIPS.length };
+  }
+
+  private endTips(): void {
+    this.profile.tipsDone = true;
+    this.saveProfileNow();
+    this.renderGame();
+  }
+
+  /** draw the HUD and the card for the state on screen; skips the work when nothing they show has changed */
+  renderGame(force = false): void {
     const g = this.shown;
     const c = this.content;
     if (this.screen !== 'game' || !g || !c) return;
     const me = g.players[this.mySeat];
     const busy = this.animating > 0;
+    const hasZoom = typeof (this.table as unknown as { zoom?: unknown }).zoom === 'function';
+    const away = this.awaySeats();
+    const trade = this.tradeView(g);
+    const tip = this.tip();
+    const fold = this.profile.fold;
+    const hudKey = [busy, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log,
+      trade ? `${trade.open}:${trade.target}:${trade.targets.map((t) => `${t.seat}${t.packFull}`).join()}` : '-',
+      tip?.step ?? -1, [...away].join(), !!this.room].join('|');
+    const ovKey = [busy, this.introOpen, [...this.selected].join()].join('|');
+    const hudFresh = force || g !== this.hudG || hudKey !== this.hudKey;
+    const ovFresh = force || g !== this.ovG || ovKey !== this.ovKey;
+    if (!hudFresh && !ovFresh) return;
     let xpNeed = 5;
     try {
       xpNeed = XP_PER_LEVEL(me?.sigils.length ?? 1);
@@ -629,9 +753,11 @@ export class App {
         return d;
       }
     };
-    const zoom = typeof (this.table as unknown as { zoom?: unknown }).zoom === 'function' ? Number(opt(this.table, 'zoom')) || 0 : null;
-    clear(this.L.hud);
-    this.L.hud.append(renderHud({
+    const zoom = hasZoom ? Number(opt(this.table, 'zoom')) || 0 : null;
+    if (hudFresh) {
+    this.hudG = g;
+    this.hudKey = hudKey;
+    const hud = renderHud({
       g, c, mySeat: this.mySeat, xpNeed,
       influenceOf: (s) => safe(() => influence(g, s), 0),
       goal: safe(() => goalFor(g), 0),
@@ -644,13 +770,42 @@ export class App {
       busy,
       emoteOpen: this.emoteOpen,
       zoom,
+      away,
+      fold,
+      trade,
+      tip,
       act: (a) => this.act(a),
       emote: (e) => this.emote(e),
       toggleEmotes: () => { this.emoteOpen = !this.emoteOpen; this.renderGame(); },
       micClick: () => void this.micClick(),
       menu: () => this.openPause(),
-      setZoom: (t) => { opt(this.table, 'setZoom', t); },
-    }));
+      setZoom: (t) => {
+        opt(this.table, 'setZoom', t);
+        if (this.zoomInput) this.zoomInput.value = String(t);
+      },
+      toggleFold: (k) => {
+        this.profile.fold = { ...this.profile.fold, [k]: !this.profile.fold[k] };
+        this.saveProfileNow();
+        this.renderGame();
+      },
+      setTrade: (open, target) => {
+        this.tradeOpen = open;
+        if (target !== undefined) this.tradeTarget = target;
+        this.renderGame();
+      },
+      tipNext: () => {
+        this.tipStep++;
+        if (this.tipStep >= TIPS.length) this.endTips();
+        else this.renderGame();
+      },
+      tipSkip: () => this.endTips(),
+    });
+    this.L.hud.replaceChildren(hud);
+    this.zoomInput = hud.querySelector<HTMLInputElement>('.zoom input');
+    }
+    if (!ovFresh) return;
+    this.ovG = g;
+    this.ovKey = ovKey;
     clear(this.L.overlay);
     const ov = this.introOpen
       ? introCard(c, () => { this.introOpen = false; this.renderGame(); })
@@ -666,9 +821,13 @@ export class App {
   /** do something: apply locally (solo/host) or ask the host (guest) */
   act(a: Action): void {
     const g = this.state;
-    if (!g || this.animating > 0) return;
+    // nothing while the table animates, while a new state waits to be shown (a second click on the old buttons
+    // would act on the new state), or while the host has not answered a guest's last intent
+    if (!g || this.animating > 0 || g !== this.shown || (this.awaiting && Date.now() < this.awaiting)) return;
     sfx.play('click');
+    if (a.a !== 'give') this.tradeOpen = false;
     if (this.kind === 'guest') {
+      this.awaiting = Date.now() + 4000;
       this.room?.sendIntent(a);
       return;
     }
@@ -745,7 +904,21 @@ export class App {
   }
 
   leaveGame(): void {
+    this.saveGameNow(); // "Save and leave" means saved
+    this.session++;
     clearInterval(this.ticker);
+    clearTimeout(this.botTimer);
+    this.botTimer = undefined;
+    for (const t of this.awayTimers.values()) clearTimeout(t);
+    this.awayTimers.clear();
+    this.botSeats.clear();
+    this.awaiting = 0;
+    this.tradeOpen = false;
+    this.introOpen = false;
+    this.emoteOpen = false;
+    this.selected.clear();
+    this.zoomInput = null;
+    this.releasePtt();
     this.voice?.stop();
     this.voice = null;
     this.mic = 'off';
@@ -777,8 +950,14 @@ export class App {
       onResume: close,
       onSettings: () => {
         close();
-        const back = h('div', { class: 'modal-back' });
+        const back = h('div', { class: 'modal-back', 'data-esc': '1' });
         back.append(settingsScreen(this.profile.settings, (p) => this.changeSettings(p), () => back.remove()));
+        this.L.modal.append(back);
+      },
+      onHowTo: () => {
+        close();
+        const back = h('div', { class: 'modal-back', 'data-esc': '1' });
+        back.append(howToPlayScreen(() => back.remove()));
         this.L.modal.append(back);
       },
       onLeave: () => { close(); this.leaveGame(); },
@@ -790,25 +969,40 @@ export class App {
   private wireKeys(): void {
     // capture phase: runs before the table's own Esc handling, so Esc closes zoom first, then the pause menu
     addEventListener('keydown', (e) => {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (this.screen !== 'game') return;
+      // the settings screen is waiting for a push-to-talk key: it gets this key, not the game
+      if (document.documentElement.dataset.keyCapture) return;
+      const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range' || e.target instanceof HTMLTextAreaElement;
+      if (this.screen !== 'game') {
+        // Esc on a sub-screen of the menu goes back to the menu (not while a modal such as the save choice is up)
+        if (e.code === 'Escape' && !e.repeat && !this.L.modal.childElementCount && ['settings', 'account', 'join', 'howto'].includes(this.screen)) {
+          e.preventDefault();
+          this.showMenu();
+        }
+        return;
+      }
       if (e.code === 'Escape') {
+        if (e.repeat) return;
         const z = Number(opt(this.table, 'zoom')) || 0;
         if (z > 0) {
           opt(this.table, 'setZoom', 0);
+          if (this.zoomInput) this.zoomInput.value = '0';
           e.preventDefault();
           e.stopImmediatePropagation();
           return;
         }
-        if (this.emoteOpen) {
+        if (this.emoteOpen || this.tradeOpen) {
           this.emoteOpen = false;
+          this.tradeOpen = false;
           this.renderGame();
           return;
         }
-        const modal = this.L.modal.lastElementChild;
+        const modal = this.L.modal.lastElementChild as HTMLElement | null;
         if (modal) {
-          modal.remove();
-          this.paused = false;
+          // only menus close with Esc; a question that needs an answer (which save to keep) stays
+          if (modal.dataset.esc) {
+            modal.remove();
+            this.paused = false;
+          }
           return;
         }
         this.openPause();
@@ -816,23 +1010,36 @@ export class App {
       }
       if (typing) return;
       const ptt = this.profile.settings.pushToTalk;
-      if (ptt && e.code === ptt && this.voice && this.mic === 'live' && !this.pttDown) {
-        this.pttDown = true;
-        this.voice.setMuted(false);
+      if (ptt && e.code === ptt) {
+        if (this.voice && this.mic === 'live' && !this.pttDown) {
+          this.pttDown = true;
+          this.voice.setMuted(false);
+        }
         return;
       }
-      if (/^Digit[1-8]$/.test(e.code) && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (/^Digit[1-8]$/.test(e.code) && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !this.L.modal.childElementCount) {
         const em = EMOTES[Number(e.code.slice(5)) - 1];
         if (em) this.emote(em.e);
       }
     }, true);
     addEventListener('keyup', (e) => {
       const ptt = this.profile.settings.pushToTalk;
-      if (ptt && e.code === ptt && this.voice && this.pttDown) {
-        this.pttDown = false;
-        this.voice.setMuted(true);
-      }
+      if (ptt && e.code === ptt) this.releasePtt();
     });
+    // a talk key held while the window loses focus never sends its keyup: stop talking anyway
+    addEventListener('blur', () => this.releasePtt());
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      this.releasePtt();
+      this.saveGameNow();
+    });
+    addEventListener('pagehide', () => this.saveGameNow());
+  }
+
+  private releasePtt(): void {
+    if (!this.pttDown) return;
+    this.pttDown = false;
+    if (this.voice && this.profile.settings.pushToTalk) this.voice.setMuted(true);
   }
 
   private wireTable(): void {
@@ -848,10 +1055,11 @@ export class App {
     t.onDieClick = (i: number) => this.toggleDie(i);
   }
 
-  /** ~8/s: send your head look, keep the zoom slider in step with wheel zoom */
+  /** ~8/s: send your head look, keep the zoom slider in step with wheel zoom (in place, no HUD rebuild) */
   private startTicker(): void {
     clearInterval(this.ticker);
     this.ticker = setInterval(() => {
+      if (document.hidden) return;
       if (this.room) {
         try {
           const hd = this.table.myHead();
@@ -863,8 +1071,11 @@ export class App {
           /* table not ready */
         }
       }
-      const zi = this.L.hud.querySelector<HTMLInputElement>('.zoom input');
-      if (zi && document.activeElement !== zi) zi.value = String(Number(opt(this.table, 'zoom')) || 0);
+      const zi = this.zoomInput;
+      if (zi && document.activeElement !== zi) {
+        const v = String(Number(opt(this.table, 'zoom')) || 0);
+        if (zi.value !== v) zi.value = v;
+      }
     }, 125) as unknown as number;
   }
 
@@ -877,8 +1088,19 @@ export class App {
     this.startTicker();
     room.onMembers = () => {
       if (this.screen === 'lobby') this.renderLobby();
-      if (this.kind === 'host') this.broadcast();
-      if (this.screen === 'game' && this.shown) this.table.setSeats(this.seatLooks(this.shown), this.mySeat);
+      if (this.kind === 'host') {
+        this.watchAway();
+        this.broadcast();
+      }
+      if (this.screen === 'game' && this.shown) {
+        this.table.setSeats(this.seatLooks(this.shown), this.mySeat);
+        this.renderGame(); // "(away)" on chips
+      }
+    };
+    room.onReject = (error) => {
+      this.awaiting = 0;
+      sfx.play('error');
+      this.toast(error || 'The host could not do that.', 'error');
     };
     room.onPresence = (seat, p) => {
       const ts = this.tableSeatOfRoomSeat(seat);
@@ -908,12 +1130,68 @@ export class App {
     if (!g) return;
     const seat = this.lobby?.seatMap?.indexOf(roomSeat) ?? -1;
     if (seat < 0) return;
+    // they are clearly back: take their seat back from the bot
+    if (this.botSeats.delete(seat)) this.broadcast();
     const p = g.pending;
     const owner = p.kind === 'none' ? g.turn : p.kind === 'gameOver' ? -1 : p.player;
-    if (seat !== owner && act.a !== 'revealAgenda') return;
+    if (seat !== owner && act.a !== 'revealAgenda') {
+      this.room?.sendReject(roomSeat, 'Not your turn just now.');
+      return;
+    }
     const r = apply(g, seat, act);
-    if (!r.ok) return; // guests' stale clicks are simply ignored
+    if (!r.ok) {
+      this.room?.sendReject(roomSeat, r.error);
+      return;
+    }
     this.commit(r.state);
+  }
+
+  /** host: start a 20 s clock for each player who dropped; a bot plays their seat after it, until they are back */
+  private watchAway(): void {
+    const room = this.room;
+    const map = this.lobby?.seatMap;
+    if (this.kind !== 'host' || !room || !map || !this.state || this.state.pending.kind === 'gameOver') return;
+    const members = room.members();
+    let changed = false;
+    map.forEach((rs, gs) => {
+      if (rs === room.mySeat) return;
+      const m = members.find((x) => x.seat === rs);
+      const here = !!m && m.connected;
+      if (here) {
+        clearTimeout(this.awayTimers.get(rs));
+        this.awayTimers.delete(rs);
+        if (this.botSeats.delete(gs)) changed = true;
+      } else if (!this.awayTimers.has(rs) && !this.botSeats.has(gs)) {
+        this.awayTimers.set(rs, setTimeout(() => {
+          this.awayTimers.delete(rs);
+          if (this.kind !== 'host' || !this.state) return;
+          this.botSeats.add(gs);
+          this.toast(`${this.state.players[gs]?.name ?? 'A player'} is away: a bot plays for them until they are back.`);
+          this.broadcast();
+          this.renderGame();
+          this.driveBots();
+        }, AWAY_BOT_MS));
+      }
+    });
+    if (changed) this.broadcast();
+  }
+
+  /** host: if the seat that must act now is played by a bot, let it act (one step at a time, after animations) */
+  private driveBots(): void {
+    if (this.kind !== 'host' || !this.botSeats.size || this.botTimer) return;
+    this.botTimer = setTimeout(() => {
+      this.botTimer = undefined;
+      const g = this.state;
+      if (this.kind !== 'host' || !g || this.screen !== 'game' || g.pending.kind === 'gameOver') return;
+      if (this.animating > 0 || g !== this.shown) return this.driveBots();
+      const p = g.pending;
+      const seat = 'player' in p ? p.player : g.turn;
+      if (!this.botSeats.has(seat)) return;
+      let r = apply(g, seat, botAction(g, seat));
+      if (!r.ok && p.kind === 'none') r = apply(g, seat, { a: 'endTurn' });
+      if (r.ok) this.commit(r.state);
+      else console.warn('away bot is stuck', r.error);
+    }, FLAGS.fast ? 50 : 900);
   }
 
   private onRemoteState(g: GameState | null, lobby: LobbyState | null): void {
@@ -944,29 +1222,45 @@ export class App {
       return;
     }
     if (this.screen === 'over') return;
+    this.awaiting = 0;
     this.state = g;
     this.present(g);
   }
 
   private async micClick(): Promise<void> {
-    if (!this.room) return;
+    if (!this.room || this.micBusy) return; // a second click while the browser asks for the mic does nothing
     if (!this.voice) {
+      this.micBusy = true;
+      const room = this.room;
       try {
-        const v = new Voice(this.room);
+        const v = new Voice(room);
         v.onError = (msg) => this.toast(msg, 'error');
         v.onLevel = (seat, level) => {
           const ts = this.tableSeatOfRoomSeat(seat);
           if (ts >= 0) this.table.setSpeaking(ts, level);
         };
+        v.setMuted(!!this.profile.settings.pushToTalk); // before start: the mic never opens live by mistake
         await v.start();
+        if (this.room !== room) {
+          v.stop(); // left the table while the mic prompt was up
+          return;
+        }
         this.voice = v;
-        this.mic = 'live';
-        v.setMuted(!!this.profile.settings.pushToTalk);
+        this.pttDown = false;
         opt(v, 'setVolume', this.profile.settings.voice * this.profile.settings.master);
-        this.toast(this.profile.settings.pushToTalk ? 'Voice on: hold your talk key to speak.' : 'Voice on: you are live.');
+        if (v.micOn) {
+          this.mic = 'live';
+          this.toast(this.profile.settings.pushToTalk ? `Voice on: hold ${this.profile.settings.pushToTalk.replace(/^Key|^Digit/, '')} to speak.` : 'Voice on: you are live.');
+        } else this.mic = 'nomic'; // onError already said why; the call carries on listen-only
       } catch (e) {
         this.toast(`Microphone unavailable: ${(e as Error).message || 'permission denied'}`, 'error');
+      } finally {
+        this.micBusy = false;
       }
+    } else if (this.mic === 'nomic') {
+      this.voice.stop(); // hang up a listen-only call; the next click asks for the mic again
+      this.voice = null;
+      this.mic = 'off';
     } else if (this.mic === 'live') {
       this.mic = 'muted';
       this.voice.setMuted(true);

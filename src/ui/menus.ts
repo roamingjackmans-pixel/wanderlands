@@ -32,7 +32,7 @@ export interface MenuOpts {
   canContinue: boolean;
   syncText: string;
   totals: { runs: number; wins: number };
-  onSolo(): void; onHost(): void; onJoin(): void; onContinue(): void; onAvatar(): void; onSettings(): void; onAccount(): void;
+  onSolo(): void; onHost(): void; onJoin(): void; onContinue(): void; onAvatar(): void; onSettings(): void; onAccount(): void; onHowTo(): void;
 }
 
 export function mainMenu(o: MenuOpts): HTMLElement {
@@ -44,6 +44,7 @@ export function mainMenu(o: MenuOpts): HTMLElement {
       btn('Play solo', o.onSolo, { cls: o.canContinue ? '' : 'primary' }),
       btn('Host online game', o.onHost),
       btn('Join with a code', o.onJoin),
+      btn('How to play', o.onHowTo),
       btn('Your avatar', o.onAvatar),
       btn('Settings', o.onSettings),
       btn('Account', o.onAccount),
@@ -87,11 +88,15 @@ export function settingsScreen(s: Settings, change: (patch: Partial<Settings>) =
   pttBtn.addEventListener('click', () => {
     if (listening) return;
     listening = true;
+    // the app's own key handling (Esc, emotes, push to talk) stands aside while this is set
+    document.documentElement.dataset.keyCapture = '1';
     pttBtn.textContent = 'Press a key… (Esc = open mic)';
     const onKey = (e: KeyboardEvent): void => {
       e.preventDefault();
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       window.removeEventListener('keydown', onKey, true);
+      // keep the flag until this key is released so its keyup doesn't reach the game either
+      window.addEventListener('keyup', () => delete document.documentElement.dataset.keyCapture, { once: true, capture: true });
       listening = false;
       const code = e.code === 'Escape' ? null : e.code;
       change({ pushToTalk: code });
@@ -128,7 +133,7 @@ export function accountScreen(o: AccountOpts): HTMLElement {
   const msg = h('p', { class: 'muted', 'aria-live': 'polite' }, o.status);
   if (o.user) {
     return panel('Account',
-      h('p', null, `Signed in as ${o.user.name}${o.user.email ? ` (${o.user.email})` : ''}.`), msg,
+      h('p', null, `Signed in as ${o.user.name}${o.user.email ? ` (${o.user.email})` : ''}.`), (msg.classList.add('sync-line'), msg),
       h('p', { class: 'muted' }, 'One Shoallhell account works across all of these games. Your avatar, settings and totals sync to it.'),
       h('div', { class: 'row' }, btn('Sign out', () => void o.onSignOut().then(o.onBack)), btn('Back', o.onBack, { cls: 'primary' })));
   }
@@ -282,10 +287,11 @@ export function gameOverScreen(g: GameState, c: Content, rows: OverRow[], winner
     h('div', { class: 'row' }, btn('Back to the menu', onMenu, { cls: 'primary' }))));
 }
 
-export function pauseMenu(o: { onResume(): void; onSettings(): void; onLeave(): void; online: boolean }): HTMLElement {
-  return h('div', { class: 'modal-back' }, h('div', { class: 'panel wood pause', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused' },
+export function pauseMenu(o: { onResume(): void; onSettings(): void; onHowTo(): void; onLeave(): void; online: boolean }): HTMLElement {
+  return h('div', { class: 'modal-back', 'data-esc': '1' }, h('div', { class: 'panel wood pause', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused' },
     h('h2', { class: 'display' }, o.online ? 'Menu' : 'Paused'),
     btn('Resume', o.onResume, { cls: 'primary' }),
+    btn('How to play', o.onHowTo),
     btn('Settings', o.onSettings),
     btn(o.online ? 'Leave the table' : 'Save and leave', o.onLeave),
     h('p', { class: 'muted small' }, o.online ? 'The game carries on while this menu is open.' : 'Your game is saved after every action.')));
@@ -301,3 +307,54 @@ export function chooseSaveModal(local: { progress: number; updated: number }, cl
       btn(`Your account (${cloud.progress} games, ${when(cloud.updated)})`, () => done('cloud'), { cls: 'primary' }))));
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------
+// How to play: the rules (docs/DESIGN.md) in plain words.
+
+const HOWTO: [string, string[]][] = [
+  ['The idea', [
+    'You sit at a table with up to three friends (or alone). The map is a hand of face-down hex tiles. Wander it, take on encounters, finish quests and fight what lurks there.',
+    'Your secret agenda cards score influence. Reach your goal before one of the two rising factions reaches the end of its track.',
+  ]],
+  ['Your turn: 2 actions, in any mix', [
+    'Move up to 2 tiles: drag your piece or click a glowing tile. Mountains and marshes take both steps. Blighted tiles give you Wildmagic.',
+    'Explore: click a dark tile next to you to flip it.',
+    'Encounter: once a turn, draw a card from the tile’s deck (wild, town or crypt), if no awake enemy is there.',
+    'Quest: on a tile a quest asks for, open its next chapter.',
+    'Fight: an enemy on your tile, or one next door if your weapon is ranged.',
+    'Camp: heal 3. After camping you can give items and glimmer to wanderers on your tile.',
+    'Free, any time on your turn: drink a potion, equip an item, use a perk, reveal a faction agenda, end your turn.',
+  ]],
+  ['Rune dice', [
+    'You roll 3 dice. In a skill test, count the success faces against the difficulty. In a fight, a die hits if it lands on one of the enemy’s weak spots; you need as many hits as the enemy’s level.',
+    'Sigils you hold give rerolls: click dice to pick them, then reroll. Wound faces in a fight hurt you.',
+  ]],
+  ['Health and Wildmagic', [
+    'Damage and Wildmagic fill the same bar. When it is full you collapse: you lose your pack, heal, and wake at the start tile.',
+    'Ward on apparel and trinkets cancels some Wildmagic.',
+  ]],
+  ['Growing stronger', [
+    'Experience fills the pips under your health. When they fill, choose a new sigil (or a perk if you already hold it).',
+    'Town encounters can open the market: buy, sell, then leave. Your pack holds 3 items.',
+  ]],
+  ['The end of each round', [
+    'An omen card wakes some enemies; awake enemies attack or move toward the nearest wanderer.',
+    'Faction omens push that faction up its track. Power events fire as the factions rise.',
+  ]],
+  ['Winning', [
+    'Influence is the total of your agenda cards. Solo: reach 13. Rivals: everyone races for their own goal. Team: everyone pools influence toward one goal.',
+    'If a faction reaches the end of its track first, the game ends: only those at their goal win.',
+    'Revealing a faction agenda pledges you to that faction: its enemies leave you alone.',
+  ]],
+  ['Around the table', [
+    'Hold the right mouse button to look around; wheel or Z to zoom; Esc for the menu.',
+    'Keys 1 to 8 (or the Emotes button) to emote. Online, the mic button starts voice chat; you can set a push-to-talk key in Settings.',
+  ]],
+];
+
+export function howToPlayScreen(onBack: () => void): HTMLElement {
+  return h('div', { class: 'screen howto-screen' }, h('div', { class: 'panel wood howto' },
+    h('h1', { class: 'display' }, 'How to play'),
+    ...HOWTO.flatMap(([title, lines]) => [h('h2', null, title), h('ul', null, ...lines.map((l) => h('li', null, l)))]),
+    h('div', { class: 'row' }, btn('Back', onBack, { cls: 'primary' }))));
+}

@@ -30,6 +30,10 @@ export interface Profile {
   look: AvatarLook;
   settings: Settings;
   totals: { runs: number; wins: number };
+  /** the first-game tips were finished or dismissed */
+  tipsDone: boolean;
+  /** HUD panels folded away */
+  fold: { quests: boolean; log: boolean };
 }
 
 export const SPECIES: AvatarLook['species'][] = ['human', 'elf', 'orc', 'goblin', 'lizardfolk', 'mushroom'];
@@ -79,7 +83,10 @@ export function defaultSettings(reducedMotion = false): Settings {
 }
 
 export function defaultProfile(reducedMotion = false): Profile {
-  return { v: PROFILE_VERSION, updated: 0, created: false, look: randomLook(), settings: defaultSettings(reducedMotion), totals: { runs: 0, wins: 0 } };
+  return {
+    v: PROFILE_VERSION, updated: 0, created: false, look: randomLook(), settings: defaultSettings(reducedMotion), totals: { runs: 0, wins: 0 },
+    tipsDone: false, fold: { quests: false, log: false },
+  };
 }
 
 const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -90,8 +97,8 @@ export function migrateProfile(raw: unknown, reducedMotion = false): Profile {
   const base = defaultProfile(reducedMotion);
   if (!raw || typeof raw !== 'object') return base;
   const r = raw as Partial<Profile> & Record<string, unknown>;
-  const l = (r.look ?? {}) as Partial<AvatarLook>;
-  const s = (r.settings ?? {}) as Partial<Settings>;
+  const l = (r.look && typeof r.look === 'object' ? r.look : {}) as Partial<AvatarLook>;
+  const s = (r.settings && typeof r.settings === 'object' ? r.settings : {}) as Partial<Settings>;
   const species = oneOf(l.species, SPECIES, base.look.species);
   const look: AvatarLook = {
     name: typeof l.name === 'string' && l.name.trim() ? l.name.slice(0, 24) : base.look.name,
@@ -109,21 +116,25 @@ export function migrateProfile(raw: unknown, reducedMotion = false): Profile {
     master: num(s.master, base.settings.master, 0, 1),
     music: num(s.music, base.settings.music, 0, 1),
     voice: num(s.voice, base.settings.voice, 0, 1),
-    pushToTalk: typeof s.pushToTalk === 'string' ? s.pushToTalk : null,
+    pushToTalk: typeof s.pushToTalk === 'string' && s.pushToTalk && s.pushToTalk !== 'Escape' ? s.pushToTalk.slice(0, 32) : null,
     lookSensitivity: num(s.lookSensitivity, 1, 0.2, 3),
     invertPitch: !!s.invertPitch,
     quality: oneOf(s.quality, ['low', 'high'] as const, 'high'),
     reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : reducedMotion,
     textSize: oneOf(s.textSize, ['small', 'normal', 'large'] as const, 'normal'),
   };
-  const t = (r.totals ?? {}) as Partial<Profile['totals']>;
+  const t = (r.totals && typeof r.totals === 'object' ? r.totals : {}) as Partial<Profile['totals']>;
+  const f = (r.fold && typeof r.fold === 'object' ? r.fold : {}) as Partial<Profile['fold']>;
   return {
     v: PROFILE_VERSION,
     updated: num(r.updated, 0, 0),
-    created: typeof r.created === 'boolean' ? r.created : !!r.look,
+    created: typeof r.created === 'boolean' ? r.created : !!r.look && typeof r.look === 'object',
     look,
     settings,
     totals: { runs: Math.floor(num(t.runs, 0, 0)), wins: Math.floor(num(t.wins, 0, 0)) },
+    // a profile from before tips existed that has finished games has played before: don't teach it again
+    tipsDone: typeof r.tipsDone === 'boolean' ? r.tipsDone : num(t.runs, 0, 0) > 0,
+    fold: { quests: f.quests === true, log: f.log === true },
   };
 }
 

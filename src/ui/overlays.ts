@@ -36,7 +36,8 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
   const me = g.players[mySeat];
   const waiting = p.player !== mySeat ? h('p', { class: 'muted small' }, `${who(g, p.player)} is deciding…`) : null;
 
-  // Someone else's card: a small note at the top so the board stays visible (their dice still roll on the table).
+  // Someone else's card: a small plain note under the faction track so the board stays visible (their dice still
+  // roll on the table). The story is cut to two lines; the full text is in the tooltip.
   if (p.player !== mySeat && p.kind !== 'roll') {
     const what = p.kind === 'encounter' ? (c.encounters[p.card]?.title ?? 'an encounter')
       : p.kind === 'result' ? p.title
@@ -44,9 +45,9 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
       : p.kind === 'levelUp' ? 'growing stronger'
       : 'sorting their pack';
     const story = p.kind === 'encounter' ? c.encounters[p.card]?.text : p.kind === 'result' ? p.text : undefined;
-    return h('div', { class: 'overlay peek' }, h('div', { class: 'panel wood peek-panel', role: 'status' },
-      h('div', { class: 'small muted' }, `${who(g, p.player)} · ${what}`),
-      story ? h('p', { class: 'small story' }, story) : null));
+    return h('div', { class: 'overlay peek' }, h('div', { class: 'peek-panel', role: 'status', title: story ?? '' },
+      h('div', { class: 'peek-who' }, h('b', null, who(g, p.player)), ` · ${what}`),
+      story ? h('p', { class: 'peek-story' }, story) : null));
   }
 
   switch (p.kind) {

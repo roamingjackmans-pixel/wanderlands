@@ -7,6 +7,7 @@ import {
   testText, trackFrac, xpPips,
 } from '../src/ui/words';
 import { migrateProfile, randomLook, SKINS } from '../src/ui/profile';
+import { whereNote } from '../src/ui/hud';
 
 const names = {
   items: { lantern: { name: 'Moth Lantern' } },
@@ -161,5 +162,38 @@ describe('profile', () => {
       const l = randomLook(r);
       expect(SKINS[l.species]).toContain(l.skin);
     }
+  });
+});
+
+describe('quest objective place notes', () => {
+  const c = {
+    tiles: {
+      ash: { name: 'Ashford', tags: ['ashford'] },
+      lib: { name: 'The Drowned Library', tags: ['drowned-library'] },
+      w1: { name: 'Old Well', tags: ['well'] },
+      w2: { name: 'Salt Well', tags: ['well'] },
+    },
+  } as never;
+  const g = (up: string[]): GameState => ({ tiles: ['ash', 'lib', 'w1', 'w2'].map((tile) => ({ tile, faceUp: up.includes(tile) })) }) as never;
+  it('never names a place the objective already names', () => {
+    expect(whereNote('Attend the trial in Ashford', g([]), c, 'ashford')).toBe('not found yet');
+    expect(whereNote('Attend the trial in Ashford', g(['ash']), c, 'ashford')).toBe('');
+    expect(whereNote('Search the Drowned Library', g(['lib']), c, 'drowned-library')).toBe('');
+  });
+  it('says where to go when the text does not', () => {
+    expect(whereNote('Draw clean water', g(['w2']), c, 'well')).toBe('at Salt Well');
+    expect(whereNote('Draw clean water', g([]), c, 'well')).toBe('somewhere unexplored');
+  });
+});
+
+describe('profile tips and panels', () => {
+  it('new players get tips; old profiles with games played skip them; fold state survives', () => {
+    expect(migrateProfile(null).tipsDone).toBe(false);
+    expect(migrateProfile({ look: { name: 'A' }, totals: { runs: 3, wins: 0 } }).tipsDone).toBe(true);
+    const p = migrateProfile({ tipsDone: false, fold: { quests: true, log: 'x' }, totals: { runs: 3 } });
+    expect(p.tipsDone).toBe(false);
+    expect(p.fold).toEqual({ quests: true, log: false });
+    expect(migrateProfile({ settings: { pushToTalk: 'Escape' } }).settings.pushToTalk).toBeNull();
+    expect(migrateProfile({ look: 'bad', settings: 5, totals: 'x' }).created).toBe(false);
   });
 });

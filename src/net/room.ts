@@ -11,7 +11,8 @@
 //   host:msg   host -> all guests: {t:'members', list} | {t:'state', n, g, lobby} | {t:'pres', seat, p}
 //   rtc:signal {to: userId, data} -> {from: userId, data}, one member to one member:
 //              {t:'welcome', userId, seat} (host -> a guest that said hello) | {t:'state', n, g, lobby} (host -> a
-//              guest that came back) | {t:'sig', d} (voice offers, answers and ICE candidates, see voice.ts)
+//              guest that came back) | {t:'sig', d} (voice offers, answers and ICE candidates, see voice.ts) |
+//              {t:'reject', error} (host -> one guest: the rules refused that guest's intent)
 //
 // Seats are decided by the host: it sits at 0, guests take the lowest free chair and keep it (by account) for as long
 // as they don't press Leave, so a guest whose connection drops, or who refreshes and joins with the same code again,
@@ -67,7 +68,11 @@ type HostMsg =
   | { t: 'state'; n: number; g: GameState | null; lobby: unknown }
   | { t: 'pres'; seat: number; p: Presence };
 type GuestMsg = { t: 'hello'; name: string; look: AvatarLook } | { t: 'intent'; act: Action } | { t: 'pres'; p: Presence };
-type Signal = { t: 'welcome'; userId: string; seat: number } | { t: 'state'; n: number; g: GameState | null; lobby: unknown } | { t: 'sig'; d: unknown };
+type Signal =
+  | { t: 'welcome'; userId: string; seat: number }
+  | { t: 'state'; n: number; g: GameState | null; lobby: unknown }
+  | { t: 'sig'; d: unknown }
+  | { t: 'reject'; error: string };
 
 const HEAD_MS = 125; // head look at most ~8 times a second
 const MAX_SEATS = 4;
@@ -90,6 +95,8 @@ export class Room {
   onMembers?: () => void;
   /** the host's connection dropped (it has a few minutes to come back) / came back */
   onHostAway?: (away: boolean) => void;
+  /** guest: the host's rules refused your last intent (why, in plain words) */
+  onReject?: (error: string) => void;
 
   private socket: Socket;
   private opts: RoomOptions;
@@ -411,6 +418,7 @@ export class Room {
       this.welcomed = null;
       this.membersChanged();
     } else if (d.t === 'state' && !this.isHost) this.takeState(d.n, d.g, d.lobby);
+    else if (d.t === 'reject' && !this.isHost) this.onReject?.(String(d.error ?? '').slice(0, 200));
     else if (d.t === 'sig') {
       const seat = this.list.find((x) => x.userId === from)?.seat;
       if (seat === undefined) return;
@@ -458,7 +466,8 @@ export class Room {
     const { head, ...rest } = p;
     if (rest.emote || rest.look) this.sendPres(rest);
     if (!head) return;
-    this.pendingHead = head;
+    // three decimals is far finer than anyone can see and keeps each message small
+    this.pendingHead = { yaw: Math.round(head.yaw * 1000) / 1000, pitch: Math.round(head.pitch * 1000) / 1000 };
     const wait = HEAD_MS - (Date.now() - this.headAt);
     if (wait <= 0) this.flushHead();
     else if (!this.headTimer) this.headTimer = setTimeout(() => this.flushHead(), wait);
@@ -476,6 +485,17 @@ export class Room {
   private sendPres(p: Presence): void {
     if (this.isHost) this.emit('host:msg', { t: 'pres', seat: this.mySeat, p } satisfies HostMsg);
     else this.emit('guest:msg', { t: 'pres', p } satisfies GuestMsg);
+  }
+
+  /** host -> one guest (by seat): the rules refused their intent. On the host's own seat it goes to onReject. */
+  sendReject(seat: number, error: string): void {
+    if (!this.isHost) return;
+    if (seat === this.mySeat) {
+      queueMicrotask(() => this.onReject?.(error));
+      return;
+    }
+    const to = this.list.find((m) => m.seat === seat)?.userId;
+    if (to) this.signal(to, { t: 'reject', error });
   }
 
   /** voice signaling to one member (by seat); see voice.ts */
