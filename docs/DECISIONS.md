@@ -20,3 +20,10 @@
 - **D7 Desktop only**, look A (candlelit tavern). Hold right mouse to look; wheel or Z zooms onto the board.
 - **D8 Not in the FlashGames rotation** (a 90-minute board game doesn't fit 5- or 15-minute runs).
 - **D9 Ports** 5194 (Vite) / 4194 (preview); e2e uses 5195.
+- **D10 Goals as tuned by the bot sims**: solo 13, rivals 11/10/9/8, team 7 + 5 per player; finishing a quest draws
+  an agenda; hand limit 5. Each faction agenda drawn as the end-of-round omen gives that faction +1 power, so every
+  game ends. Bot sims: solo wins 46–63% in about 39–44 rounds (≈90 minutes for people). See docs/balance/report.md.
+- **D11 Dropped online players**: after 20 s away the host's bot plays their seat; it hands it back the moment they
+  return. Online play needs a Shoallhell account (the relay refuses connections without one).
+- **D12 Auto quality**: the table steps itself down (pixel ratio, then shadows and candle lights) if frames average
+  over 36 ms for about 3 s; it never steps back up during a session.
