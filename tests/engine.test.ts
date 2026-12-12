@@ -12,9 +12,11 @@ import {
   newGame, registerContent, runEffects, spaceGraph, teamInfluence, goalFor,
 } from '../src/core/engine';
 import { migrate, SAVE_VERSION } from '../src/core/save';
+import { spaceFeatures, spawnSpace } from '../src/core/spaces';
+import type { SpaceFeature } from '../src/core/spaces';
 import type { Action, GameMode, GameState, Hex, Pending, Pos } from '../src/core/types';
 import { FIX, fixtureContent } from './fixture';
-import { CAMP_HEAL, ENEMY_STEPS, MOVE_SPACES, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
+import { CAMP_HEAL, ENEMY_STEPS, MOVE_SPACES, SLOW_GROUND_COST, WILD_GROUND, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
 
 registerContent(FIX, fixtureContent());
 
@@ -44,6 +46,49 @@ const sortPos = (l: Pos[]) => l.map((x) => `${x.q},${x.r},${x.s}`).sort();
 function P(tile: string, s: number): Pos {
   const l = fixtureContent().campaign.layout.find((x) => x.tile === tile)!;
   return { q: l.hex.q, r: l.hex.r, s };
+}
+const FC = fixtureContent();
+const key3 = (p: Pos): string => `${p.q},${p.r},${p.s}`;
+const fromKey = (k: string): Pos => {
+  const [q, r, s] = k.split(',').map(Number) as [number, number, number];
+  return { q, r, s };
+};
+/** What is on a fixture space (from spaceFeatures, so tests never assume a layout). */
+function feat(p: Pos): SpaceFeature {
+  const l = FC.campaign.layout.find((x) => x.hex.q === p.q && x.hex.r === p.r)!;
+  return spaceFeatures(FC.tiles[l.tile]!)[p.s]!;
+}
+const faceUp = (g: GameState, p: Pos): boolean => !!g.tiles.find((t) => t.hex.q === p.q && t.hex.r === p.r)?.faceUp;
+const faceUpSpaces = (g: GameState): Pos[] => [...spaceGraph(g).keys()].map(fromKey).filter((p) => faceUp(g, p));
+const faceDownSpace = (g: GameState): Pos => [...spaceGraph(g).keys()].map(fromKey).find((p) => !faceUp(g, p))!;
+/** The space of a fixture tile holding this encounter icon. */
+function iconSpace(tile: string, icon: 'wild' | 'town' | 'crypt'): Pos {
+  return P(tile, spaceFeatures(FC.tiles[tile]!).findIndex((f) => f.icon === icon));
+}
+/** Two touching face-up spaces matching a test (throws if the fixture has none). */
+function touchingPair(g: GameState, test: (a: Pos, b: Pos) => boolean): [Pos, Pos] {
+  for (const a of faceUpSpaces(g)) for (const b of spaceGraph(g).get(key3(a))!) if (faceUp(g, b) && test(a, b)) return [a, b];
+  throw new Error('no such pair in the fixture');
+}
+/** The movement rule written out independently: cheapest cost to each face-up space (awake hostile enemies stop you). */
+function refReach(g: GameState, from: Pos, slow = SLOW_GROUND_COST): Map<string, number> {
+  const cost = new Map<string, number>([[key3(from), 0]]);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [k, c] of [...cost]) {
+      const here = fromKey(k);
+      if (c > 0 && g.enemies.some((e) => e.active && key3(e.hex) === k)) continue;
+      for (const n of spaceGraph(g).get(key3(here))!) {
+        if (!faceUp(g, n)) continue;
+        const nc = c + (feat(n).ground === 'slow' ? slow : 1);
+        if (nc < (cost.get(key3(n)) ?? Infinity)) {
+          cost.set(key3(n), nc);
+          changed = true;
+        }
+      }
+    }
+  }
+  return cost;
 }
 function roll(g: GameState): Extract<Pending, { kind: 'roll' }> {
   if (g.pending.kind !== 'roll') throw new Error('expected roll, got ' + g.pending.kind);
@@ -97,42 +142,70 @@ describe('turns and actions', () => {
     expect(g.players[0]!.damage).toBe(10 - CAMP_HEAL);
   });
 
-  it('moves up to MOVE_SPACES (3) spaces along the space graph, face-up tiles only', () => {
-    expect(MOVE_SPACES).toBe(3); // the expectations below are worked out for 3
-    let g = start(1, 'solo');
-    // start:0 is the centre of the start tile; tower, shrine and crater are still facedown
-    expect(sortPos(legalMoves(g, 0))).toEqual(sortPos([
-      P('start', 1), P('start', 2), P('start', 3), P('start', 4), P('grove', 2), P('grove', 0), P('grove', 1),
-      P('blight', 0), P('blight', 1), P('blight', 2), P('bog', 0),
-    ]));
-    expect(err(g, 0, { a: 'move', to: P('field', 1) })).toMatch(/reach/); // 4 spaces away
-    expect(err(g, 0, { a: 'move', to: P('crater', 0) })).toMatch(/reach/); // facedown
-    g = ok(g, 0, { a: 'move', to: P('grove', 0) });
-    expect(g.players[0]!.hex).toEqual(P('grove', 0));
-    expect(g.events).toContainEqual({ e: 'move', seat: 0, path: [P('start', 0), P('start', 1), P('grove', 2), P('grove', 0)] });
+  it('moves up to MOVE_SPACES spaces along the space graph: face-up only, slow ground costs 2', () => {
+    const g = start(1, 'solo');
+    let slowMatters = false;
+    for (const from of faceUpSpaces(g)) {
+      g.players[0]!.hex = from;
+      const want = [...refReach(g, from).entries()].filter(([k, c]) => c <= MOVE_SPACES && k !== key3(from)).map(([k]) => k);
+      expect(legalMoves(g, 0).map(key3).sort(), key3(from)).toEqual(want.sort());
+      const flat = [...refReach(g, from, 1).entries()].filter(([, c]) => c <= MOVE_SPACES).length;
+      if (flat !== want.length + 1) slowMatters = true;
+    }
+    expect(slowMatters).toBe(true); // the fixture has slow spaces that change what is reachable
+    // a move's path walks touching spaces and costs no more than MOVE_SPACES
+    let g2 = start(1, 'solo');
+    const far = [...refReach(g2, g2.players[0]!.hex).entries()].filter(([, c]) => c === MOVE_SPACES).map(([k]) => k)[0]!;
+    const to = fromKey(far);
+    g2 = ok(g2, 0, { a: 'move', to });
+    expect(g2.players[0]!.hex).toEqual(to);
+    const mv = g2.events.find((e) => e.e === 'move');
+    if (mv?.e !== 'move') throw new Error('no move event');
+    expect(mv.path[0]).toEqual(P('start', 0));
+    expect(mv.path.at(-1)).toEqual(to);
+    let cost = 0;
+    for (let i = 1; i < mv.path.length; i++) {
+      expect(spaceGraph(g2).get(key3(mv.path[i - 1]!))!.map(key3)).toContain(key3(mv.path[i]!));
+      cost += feat(mv.path[i]!).ground === 'slow' ? SLOW_GROUND_COST : 1;
+    }
+    expect(cost).toBeLessThanOrEqual(MOVE_SPACES);
+    const hidden = faceDownSpace(g);
+    expect(err(start(1, 'solo'), 0, { a: 'move', to: hidden })).toMatch(/reach/);
   });
 
-  it('entering a mountain or marsh space from another tile costs 2', () => {
+  it('entering a slow space costs 2', () => {
     const g = start(1, 'solo');
-    expect(legalMoves(g, 0)).toContainEqual(P('bog', 0)); // start:2 (1) + marsh (2) = 3
-    expect(legalMoves(g, 0)).not.toContainEqual(P('bog', 1)); // the marsh used up the move
-    g.players[0]!.hex = P('bog', 0);
-    expect(legalMoves(g, 0)).toContainEqual(P('peak', 2)); // bog:1 (1, same tile) + mountain (2) = 3
-    expect(legalMoves(g, 0)).not.toContainEqual(P('peak', 1));
-    g.players[0]!.hex = P('peak', 2);
-    expect(legalMoves(g, 0)).toContainEqual(P('peak', 1)); // inside a mountain tile, spaces cost 1
+    const [n, s] = touchingPair(g, (a, b) => feat(a).ground === 'normal' && feat(b).ground === 'slow');
+    expect(SLOW_GROUND_COST).toBe(2);
+    g.players[0]!.hex = n;
+    expect(refReach(g, n).get(key3(s))).toBe(2);
+    expect(legalMoves(g, 0)).toContainEqual(s);
   });
 
   it('an active hostile enemy stops you on its space (dormant ones do not)', () => {
     let g = start(1, 'solo');
-    g.enemies.push({ uid: 99, kind: 'rat', hex: P('start', 1), active: false });
-    expect(legalMoves(g, 0)).toContainEqual(P('grove', 2));
+    const from = g.players[0]!.hex;
+    // find a space next to us whose enemy cuts off somewhere we could otherwise reach
+    let wall: Pos | null = null;
+    let lost: Pos | null = null;
+    for (const n of spaceGraph(g).get(key3(from))!) {
+      g.enemies = [{ uid: 99, kind: 'rat', hex: n, active: true }];
+      const cut = legalMoves(start(1, 'solo'), 0).filter((m) => !legalMoves(g, 0).some((x) => key3(x) === key3(m)));
+      if (cut.length) {
+        wall = n;
+        lost = cut[0]!;
+        break;
+      }
+    }
+    expect(wall).not.toBeNull();
+    g.enemies = [{ uid: 99, kind: 'rat', hex: wall!, active: false }];
+    expect(legalMoves(g, 0)).toContainEqual(lost);
     g.enemies[0]!.active = true;
-    expect(legalMoves(g, 0)).toContainEqual(P('start', 1));
-    expect(legalMoves(g, 0)).not.toContainEqual(P('grove', 2));
-    expect(err(g, 0, { a: 'move', to: P('grove', 2) })).toMatch(/reach/);
-    g = ok(g, 0, { a: 'move', to: P('start', 1) });
-    expect(g.players[0]!.hex).toEqual(P('start', 1));
+    expect(legalMoves(g, 0)).toContainEqual(wall);
+    expect(legalMoves(g, 0)).not.toContainEqual(lost);
+    expect(err(g, 0, { a: 'move', to: lost! })).toMatch(/reach/);
+    g = ok(g, 0, { a: 'move', to: wall! });
+    expect(g.players[0]!.hex).toEqual(wall);
     expect(g.events.some((e) => e.e === 'dice')).toBe(false); // not blitz: no attack
   });
 
@@ -145,15 +218,19 @@ describe('turns and actions', () => {
     expect(g2.players[0]!.hex).toEqual(P('start', 1));
   });
 
-  it('entering a blighted tile from another tile gives wildmagic unless warded', () => {
-    let g = start(1, 'solo');
-    const g2 = ok(g, 0, { a: 'move', to: P('blight', 0) });
-    expect(g2.players[0]!.wild).toBe(1);
-    const g3 = ok(g2, 0, { a: 'move', to: P('blight', 2) }); // inside the same tile: nothing more
-    expect(g3.players[0]!.wild).toBe(1);
+  it('entering a wild-ground space gives 1 Wildmagic, less with ward', () => {
+    const g = start(1, 'solo');
+    const [n, w] = touchingPair(g, (a, b) => feat(a).ground !== 'wild' && feat(b).ground === 'wild' && feat(b).ground !== 'slow');
+    g.players[0]!.hex = n;
+    const g2 = ok(g, 0, { a: 'move', to: w });
+    expect(g2.players[0]!.wild).toBe(WILD_GROUND);
     g.players[0]!.equipped.apparel = 'cloak'; // ward 1
-    g = ok(g, 0, { a: 'move', to: P('blight', 0) });
-    expect(g.players[0]!.wild).toBe(0);
+    expect(ok(g, 0, { a: 'move', to: w }).players[0]!.wild).toBe(0);
+    // normal ground gives nothing
+    const [a, b] = touchingPair(g, (x, y) => feat(x).ground === 'normal' && feat(y).ground === 'normal');
+    const g3 = start(1, 'solo');
+    g3.players[0]!.hex = a;
+    expect(ok(g3, 0, { a: 'move', to: b }).players[0]!.wild).toBe(0);
   });
 
   it('the space graph is built once per layout', () => {
@@ -169,7 +246,7 @@ describe('turns and actions', () => {
     expect(err(g, 0, { a: 'explore', hex: h(2, -1) })).toMatch(/adjacent/);
     g = ok(g, 0, { a: 'explore', hex: h(1, -1) });
     expect(g.tiles.find((t) => t.tile === 'tower')!.faceUp).toBe(true);
-    expect(g.enemies).toEqual([{ uid: 1, kind: 'wolf', hex: P('tower', 2), active: false }]); // its last space
+    expect(g.enemies).toEqual([{ uid: 1, kind: 'wolf', hex: P('tower', spawnSpace(FC.tiles.tower!, 0)), active: false }]); // its lair
     expect(g.events).toContainEqual({ e: 'flip', hex: h(1, -1) });
   });
 
@@ -218,6 +295,50 @@ describe('encounters', () => {
     expect(availableActions(g, 0).camp).toBe(true);
   });
 
+  it('the shop action opens the market only on a shop space, once a turn with encounters', () => {
+    let g = start(1, 'solo');
+    const shopAt = P('start', spaceFeatures(FC.tiles.start!).findIndex((f) => f.shop));
+    expect(shopAt.s).toBeGreaterThanOrEqual(0);
+    expect(availableActions(g, 0).shop).toBe(false); // space 0 is the city, not the shop
+    expect(err(g, 0, { a: 'shop' })).toMatch(/no shop/);
+    g.players[0]!.hex = shopAt;
+    expect(availableActions(g, 0).shop).toBe(true);
+    expect(availableActions(g, 0).encounter).toEqual([]);
+    g.enemies.push({ uid: 9, kind: 'rat', hex: shopAt, active: true });
+    expect(availableActions(g, 0).shop).toBe(false);
+    expect(err(g, 0, { a: 'shop' })).toMatch(/enemy/);
+    g.enemies = [];
+    g = ok(g, 0, { a: 'shop' });
+    expect(g.pending).toEqual({ kind: 'shop', player: 0, interactions: 3 });
+    expect(g.actionsLeft).toBe(1);
+    g = ok(g, 0, { a: 'leaveShop' });
+    expect(availableActions(g, 0).shop).toBe(false);
+    expect(err(g, 0, { a: 'shop' })).toMatch(/per turn/);
+    g.players[0]!.hex = P('start', 0);
+    expect(availableActions(g, 0).encounter).toEqual([]); // the turn's visit is used
+  });
+
+  it('lairs: a revealed tile spawns each enemy dormant on its lair space', () => {
+    for (const l of FC.campaign.layout) {
+      const def = FC.tiles[l.tile]!;
+      if (!def.spawns?.length) continue;
+      const g = start(1, 'solo');
+      const t = g.tiles.find((x) => x.tile === l.tile)!;
+      if (t.faceUp) continue;
+      const by = g.tiles.find((x) => x.faceUp && Math.abs(x.hex.q - l.hex.q) + Math.abs(x.hex.r - l.hex.r) + Math.abs(x.hex.q + x.hex.r - l.hex.q - l.hex.r) === 2);
+      if (!by) continue;
+      g.players[0]!.hex = { ...by.hex, s: 0 };
+      const after = ok(g, 0, { a: 'explore', hex: l.hex });
+      const spawned = after.enemies.filter((e) => e.hex.q === l.hex.q && e.hex.r === l.hex.r);
+      expect(spawned.map((e) => e.kind), l.tile).toEqual(def.spawns);
+      spawned.forEach((e, i) => {
+        expect(e.active).toBe(false);
+        expect(e.hex.s).toBe(spawnSpace(def, i));
+        expect(feat(e.hex).lair).toBe(e.kind);
+      });
+    }
+  });
+
   it('cannot encounter with an active enemy on the space', () => {
     const g = start(1, 'solo');
     g.enemies.push({ uid: 9, kind: 'rat', hex: P('start', 0), active: true });
@@ -226,7 +347,7 @@ describe('encounters', () => {
 
   it('enforces requirements and forced options', () => {
     let g = start(1, 'solo');
-    g.players[0]!.hex = P('blight', 0);
+    g.players[0]!.hex = iconSpace('blight', 'crypt');
     g.decks.crypt = ['c1'];
     g.players[0]!.sigils.push('C');
     g = ok(g, 0, { a: 'encounter', deck: 'crypt' });
@@ -243,7 +364,7 @@ describe('encounters', () => {
   it('runs a skill test with rerolls from sigils and familiars', () => {
     let g = start(2);
     g.turn = 1; // the sage (sigil I)
-    g.players[1]!.hex = P('grove', 0);
+    g.players[1]!.hex = iconSpace('grove', 'wild');
     g.players[1]!.equipped.familiar = 'toad';
     g.decks.wild = ['w1'];
     g = ok(g, 1, { a: 'encounter', deck: 'wild' });
@@ -269,7 +390,7 @@ describe('encounters', () => {
 
   it('a failed test applies the fail effects', () => {
     let g = start(1, 'solo');
-    g.players[0]!.hex = P('grove', 0);
+    g.players[0]!.hex = iconSpace('grove', 'wild');
     g.decks.wild = ['w1'];
     g = ok(g, 0, { a: 'encounter', deck: 'wild' });
     g = ok(g, 0, { a: 'choose', option: 0 });
@@ -344,7 +465,7 @@ describe('fights', () => {
     g.players[0]!.equipped.apparel = 'cloak';
     g = ok(g, 0, { a: 'fight', enemy: 3 });
     expect(roll(g).need).toBe(3); // level 3 +1 armored, capped at 3 dice
-    roll(g).dice = [0, 3, 5]; // 1 crown hit, 2 wounds
+    roll(g).dice = [0, 3, 5]; // 2 head hits (of 3 needed), 2 wounds
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.enemies).toHaveLength(1);
     expect(g.players[0]!.damage).toBe(3); // (2 - 1 armor) * level 3
@@ -354,7 +475,7 @@ describe('fights', () => {
     let g = start(1, 'solo');
     g.enemies.push({ uid: 4, kind: 'ghost', hex: P('start', 0), active: true });
     g = ok(g, 0, { a: 'fight', enemy: 4 });
-    roll(g).dice = [4, 4, 3];
+    roll(g).dice = [0, 2, 3]; // head, arms+legs, legs (wound): none strike its body
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.players[0]!.wild).toBe(1);
     expect(g.players[0]!.damage).toBe(0);
@@ -389,7 +510,8 @@ describe('health and growth', () => {
     p.damage = 15;
     p.inventory = ['tonic', 'bow'];
     p.equipped.apparel = 'plate';
-    g = ok(g, 0, { a: 'move', to: P('blight', 0) });
+    const wildStep = legalMoves(g, 0).find((m) => feat(m).ground === 'wild')!; // 1 Wildmagic on arrival
+    g = ok(g, 0, { a: 'move', to: wildStep });
     const q = g.players[0]!;
     expect(isDefeated(q)).toBe(false);
     expect(q.inventory).toEqual([]);
@@ -448,7 +570,7 @@ describe('quests', () => {
   it('quest action opens the library card, steps advance, kills complete', () => {
     let g = start(1, 'solo');
     g = ok(g, 0, { a: 'explore', hex: h(0, -1) });
-    g = ok(g, 0, { a: 'move', to: P('shrine', 1) }); // start:4 → shrine:1; turn ends (solo): round 2
+    g = ok(g, 0, { a: 'move', to: legalMoves(g, 0).find((m) => m.q === 0 && m.r === -1)! }); // onto the shrine; turn ends (solo): round 2
     expect(availableActions(g, 0).quests).toEqual(['q1']);
     g = ok(g, 0, { a: 'quest', questId: 'q1' });
     expect(g.pending).toEqual({ kind: 'encounter', player: 0, card: 'q1card', questId: 'q1' });
@@ -470,26 +592,32 @@ describe('quests', () => {
 
 describe('end of round and factions', () => {
   it('the omen wakes only its kinds, which close in up to ENEMY_STEPS spaces, then attack', () => {
-    expect(ENEMY_STEPS).toBe(3); // the expectations below are worked out for 3
     let g = start(1, 'solo');
     g.decks.agendas = ['f0', 'f0', 'f0', 'f0'];
-    g.enemies.push({ uid: 7, kind: 'cultist', hex: P('field', 3), active: false }); // 6 spaces from start:0
-    g.enemies.push({ uid: 8, kind: 'rat', hex: P('field', 0), active: true }); // awake, but not named: stays put
-    g.enemies.push({ uid: 9, kind: 'rat', hex: P('grove', 1), active: false });
+    // a space 4–6 moves from the wanderer: three steps now, arrival next round
+    const spot = faceUpSpaces(g).find((s) => {
+      g.enemies = [{ uid: 7, kind: 'cultist', hex: s, active: false }];
+      const d = enemyTarget(g, 7)?.distance ?? 0;
+      return d > ENEMY_STEPS && d <= 2 * ENEMY_STEPS;
+    })!;
+    expect(spot).toBeTruthy();
+    const d0 = enemyTarget(g, 7)!.distance;
+    const far = faceUpSpaces(g).find((s) => key3(s) !== key3(spot) && key3(s) !== key3(g.players[0]!.hex))!;
+    g.enemies.push({ uid: 8, kind: 'rat', hex: far, active: true }); // awake, but not named: stays put
+    g.enemies.push({ uid: 9, kind: 'rat', hex: far, active: false });
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.round).toBe(2);
     expect(g.events).toContainEqual({ e: 'omen', agenda: 'f0', kinds: ['cultist'], activates: ['cultist'], acted: [7] });
-    const c = g.enemies.find((e) => e.uid === 7)!;
-    expect(c.active).toBe(true);
-    expect(c.hex).toEqual(P('grove', 1)); // 3 of the 6 spaces: field:0/2 → field:1 → grove:1
-    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(3);
-    expect(g.enemies.find((e) => e.uid === 8)!.hex).toEqual(P('field', 0));
+    expect(g.enemies.find((e) => e.uid === 7)!.active).toBe(true);
+    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(ENEMY_STEPS);
+    expect(enemyTarget(g, 7)!.distance).toBe(d0 - ENEMY_STEPS);
+    expect(g.enemies.find((e) => e.uid === 8)!.hex).toEqual(far);
     expect(g.enemies.find((e) => e.uid === 9)!.active).toBe(false);
     expect(g.events.some((e) => e.e === 'enemyMove' && e.uid !== 7)).toBe(false);
     expect(g.discards.agendas).toContain('f0');
     expect(g.power[0]).toBe(1); // a faction omen feeds its faction
     g = ok(g, 0, { a: 'endTurn' });
-    expect(g.enemies.find((e) => e.uid === 7)!.hex).toEqual(P('start', 0)); // not blitz: arrives without attacking
+    expect(g.enemies.find((e) => e.uid === 7)!.hex).toEqual(g.players[0]!.hex); // not blitz: arrives without attacking
     expect(g.events.some((e) => e.e === 'dice' || e.e === 'enemyAttack')).toBe(false);
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 7, seat: 0, ranged: false });
@@ -532,25 +660,34 @@ describe('end of round and factions', () => {
   it('ranged enemies attack from a touching space (closing in first if needed)', () => {
     let g = start(1, 'solo');
     g.decks.agendas = ['map', 'map'];
-    g.enemies.push({ uid: 3, kind: 'archer', hex: P('start', 1), active: false });
+    const near = spaceGraph(g).get(key3(g.players[0]!.hex))!.find((s) => faceUp(g, s))!;
+    g.enemies.push({ uid: 3, kind: 'archer', hex: near, active: false });
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: true });
-    expect(g.enemies[0]!.hex).toEqual(P('start', 1));
+    expect(g.enemies[0]!.hex).toEqual(near);
     // two spaces away: it steps to a touching space and shoots at once
-    g.players[0]!.hex = P('grove', 0);
+    const two = faceUpSpaces(g).find((s) => {
+      g.players[0]!.hex = s;
+      return enemyTarget(g, 3)?.distance === 2;
+    })!;
+    expect(two).toBeTruthy();
     g = ok(g, 0, { a: 'endTurn' });
-    expect(g.enemies[0]!.hex).toEqual(P('grove', 2));
     expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(1);
+    expect(enemyTarget(g, 3)!.distance).toBe(1);
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: true });
   });
 
   it('a blitz enemy several spaces away charges and attacks in the same activation', () => {
     let g = start(1, 'solo');
     g.decks.agendas = ['f1'];
-    g.enemies.push({ uid: 3, kind: 'wolf', hex: P('grove', 0), active: false }); // 3 spaces from start:0
+    const spot = faceUpSpaces(g).find((s) => {
+      g.enemies = [{ uid: 3, kind: 'wolf', hex: s, active: false }];
+      return enemyTarget(g, 3)?.distance === ENEMY_STEPS;
+    })!;
+    expect(spot).toBeTruthy();
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.enemies[0]!.hex).toEqual(P('start', 0));
-    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(3);
+    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(ENEMY_STEPS);
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: false });
   });
 

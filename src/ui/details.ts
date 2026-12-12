@@ -2,7 +2,10 @@
 // what their starting sigil does, what their trait unlocks in this campaign, and every piece of starting gear with
 // all its numbers. Also an item's own detail (hover a gear slot). Text is worked out from the content and the rules,
 // so it stays true when either changes.
-import type { AgendaDef, ItemDef, PerkDef, Sigil, TraitRule, WandererDef } from '../core/types';
+import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, TileDef, TraitRule, WandererDef } from '../core/types';
+import type { SpaceFeature } from '../core/spaces';
+import { ARMORED_EXTRA, DICE, SLOW_GROUND_COST, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
+import { bodyFigure, partsOf, partsText } from './body';
 import type { Content } from '../data';
 import { h, hex } from './dom';
 import { agendaRuleText, effectsText, plural, SIGIL_COLORS, sigilName } from './words';
@@ -102,7 +105,7 @@ export function itemLines(it: ItemDef): string[] {
     else if (it.sigils?.length) out.push(`In fights: 1 reroll for each of ${it.sigils.map(sigilName).join(' and ')} you hold (up to ${it.sigils.length}).`);
     else out.push('In fights: no rerolls from sigils.');
     if (it.ranged) out.push('Ranged: fight enemies on a tile next to yours, not just your own.');
-    if (it.bonusZones?.length) out.push(`Every die also counts as striking the ${it.bonusZones.join(' and ')}, so more dice land on weak spots.`);
+    if (it.bonusZones?.length) out.push(`Every die also strikes the ${partsText(it.bonusZones)}, so more dice land on a part the enemy can take.`);
   }
   if (it.armor) out.push(`Armor ${it.armor}: cancels ${plural(it.armor, 'wound')} in every fight and enemy attack.`);
   if (it.ward) out.push(`Ward ${it.ward}: each time you'd take Wildmagic, take ${it.ward} less${it.slot === 'trinket' ? ' (works from your pack)' : ''}.`);
@@ -163,6 +166,83 @@ export function wandererDetail(w: WandererDef, c: Content): HTMLElement {
         h('div', { class: 'small muted' }, equipped ? 'Equipped' : 'In your pack'), itemDetail(it)))));
 }
 
+/** What an enemy ability means in play. */
+export const ABILITY_TEXT: Record<EnemyAbility, { name: string; text: string }> = {
+  blitz: { name: 'Blitz', text: 'fights you the moment it moves onto your space, or you step onto its space.' },
+  ranged: { name: 'Ranged', text: 'attacks you from a touching space, not just its own.' },
+  armored: { name: 'Armored', text: `needs ${plural(ARMORED_EXTRA, 'more hit')} to defeat.` },
+  wild: { name: 'Wild', text: 'its wounds give you Wildmagic instead of damage.' },
+  loot: { name: 'Loot', text: 'drops an item when you defeat it.' },
+  flee: { name: 'Flee', text: 'if it survives your fight, it goes dormant again.' },
+};
+
+/** Hits needed to defeat it at this level (the engine's rule: level, +1 armored, never more than the dice). */
+export function hitsNeeded(def: EnemyDef, level: number): number {
+  return Math.min(DICE, level + (def.abilities.includes('armored') ? ARMORED_EXTRA : 0));
+}
+
+/** "Need 3 hits (level 2, +1 armored)" */
+export function needText(def: EnemyDef, level: number): string {
+  const n = hitsNeeded(def, level);
+  const raw = level + (def.abilities.includes('armored') ? ARMORED_EXTRA : 0);
+  return `Need ${plural(n, 'hit')} (level ${level}${def.abilities.includes('armored') ? `, +${ARMORED_EXTRA} armored` : ''}${raw > n ? `, at most ${DICE}` : ''})`;
+}
+
+/** The enemy's figure with the parts you can hit lit. */
+export function enemyFigure(def: EnemyDef, size = 56): HTMLElement {
+  return bodyFigure(partsOf(def.weak), { size, label: `You can hit its ${partsText(def.weak)}`, cls: 'enemy-fig' });
+}
+
+/** An enemy's card: level now, the parts you can hit, what each ability does, and its flavour. */
+export function enemyDetail(def: EnemyDef, level: number, c?: Content): HTMLElement {
+  const faction = def.side !== undefined ? c?.campaign.factions[def.side] : undefined;
+  const levelLine = def.level === 'X'
+    ? `Level X, now ${level}: rises with ${faction ? `the ${faction.name}’s` : 'its faction’s'} power (${X_BASE} + 1 for every ${X_STEP} power, at most ${X_MAX}).`
+    : `Level ${level}.`;
+  return h('div', { class: 'detail-enemy' },
+    h('div', { class: 'detail-title' }, h('b', { class: 'display' }, def.name), h('span', { class: 'muted small' }, ` · level ${level}`)),
+    h('div', { class: 'enemy-hit-row' }, enemyFigure(def, 64),
+      h('div', null,
+        h('p', { class: 'small' }, h('b', null, 'You can hit: '), partsText(def.weak)),
+        h('p', { class: 'small muted' }, 'A die counts only if its painted figure strikes one of these parts.'),
+        h('p', { class: 'small' }, needText(def, level), '.'))),
+    h('p', { class: 'small' }, levelLine, faction ? ` It leaves alone anyone pledged to the ${faction.name}.` : ''),
+    def.abilities.length
+      ? h('ul', { class: 'small' }, ...def.abilities.map((a) => h('li', null, h('b', null, `${ABILITY_TEXT[a].name}: `), ABILITY_TEXT[a].text)))
+      : h('p', { class: 'small muted' }, 'No special abilities: it attacks when an omen wakes it on your space.'),
+    def.text ? h('p', { class: 'small flavor' }, def.text) : null);
+}
+
+/** What is on one space, in plain words (City / Shop / Wild or Crypt encounters / Enemy lair: name). */
+export function spaceContents(f: SpaceFeature, c?: Content): string[] {
+  const out: string[] = [];
+  if (f.icon === 'town') out.push('City: town encounters');
+  else if (f.icon === 'wild') out.push('Wild encounters');
+  else if (f.icon === 'crypt') out.push('Crypt encounters');
+  if (f.shop) out.push('Shop: browse the market');
+  if (f.lair) out.push(`Enemy lair: ${c?.enemies[f.lair]?.name ?? f.lair}`);
+  return out;
+}
+
+/** A space's card: its tile, what is on it, and its ground. */
+export function spaceDetail(tile: TileDef, f: SpaceFeature | null, c?: Content): HTMLElement {
+  const lines = f ? spaceContents(f, c) : [];
+  return h('div', { class: 'detail-space' },
+    h('div', { class: 'detail-title' }, h('b', { class: 'display' }, tile.name), h('span', { class: 'muted small' }, ` · ${tile.terrain}`)),
+    lines.length ? h('ul', { class: 'small' }, ...lines.map((l) => h('li', null, l))) : h('p', { class: 'small muted' }, 'Nothing here.'),
+    f?.ground === 'slow' ? h('p', { class: 'small ground slow' }, `Slow ground: entering costs ${SLOW_GROUND_COST} movement`) : null,
+    f?.ground === 'wild' ? h('p', { class: 'small ground wild' }, `Wildmagic ground: entering gives ${WILD_GROUND} Wildmagic`) : null);
+}
+
+/** A whole tile's card (when only the tile under the mouse is known): each space's contents and ground. */
+export function tileDetail(tile: TileDef, fs: SpaceFeature[], c?: Content): HTMLElement {
+  return h('div', { class: 'detail-space' },
+    h('div', { class: 'detail-title' }, h('b', { class: 'display' }, tile.name), h('span', { class: 'muted small' }, ` · ${tile.terrain}`)),
+    h('ul', { class: 'small' }, ...fs.map((f, i) => h('li', null, `Space ${i + 1}: ${spaceContents(f, c).join(', ') || 'nothing'}`,
+      f.ground === 'slow' ? h('span', { class: 'ground slow' }, ` · slow ground (costs ${SLOW_GROUND_COST})`) : null,
+      f.ground === 'wild' ? h('span', { class: 'ground wild' }, ` · Wildmagic ground (+${WILD_GROUND})`) : null))));
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The hover popup: one floating box, placed beside whatever you point at (or focus with the keyboard), kept on screen.
 
@@ -185,6 +265,7 @@ function place(target: Element): void {
 }
 
 export function hideDetail(): void {
+  atMouse = null;
   tip?.remove();
   tip = null;
   owner = null;
@@ -209,8 +290,45 @@ export function withDetail<T extends HTMLElement>(el: T, build: () => HTMLElemen
   return el;
 }
 
+// A popup that follows the mouse (hover an enemy on the table): placed below-right of the pointer, kept on screen.
+let mouseX = 0;
+let mouseY = 0;
+let atMouse: unknown = null;
+
+function placeAtMouse(): void {
+  if (!tip) return;
+  const tw = tip.offsetWidth;
+  const th = tip.offsetHeight;
+  let x = mouseX + 18;
+  if (x + tw > innerWidth - 8) x = mouseX - 18 - tw;
+  let y = mouseY + 14;
+  if (y + th > innerHeight - 8) y = Math.max(8, mouseY - 14 - th);
+  tip.style.left = `${Math.round(Math.max(8, x))}px`;
+  tip.style.top = `${Math.round(Math.max(8, y))}px`;
+}
+
+/** Show `build()` floating by the mouse for `key` (the same key again just keeps it); null hides it. */
+export function detailAtMouse(key: unknown, build: (() => HTMLElement | null) | null): void {
+  if (!build || key === null) {
+    if (atMouse !== null) { hideDetail(); atMouse = null; }
+    return;
+  }
+  if (atMouse === key && tip) return;
+  const body = build();
+  if (!body) return;
+  hideDetail();
+  atMouse = key;
+  tip = h('div', { class: 'detail-tip panel parchment at-mouse', role: 'tooltip' }, body);
+  document.body.append(tip);
+  placeAtMouse();
+}
+
 // A popup whose card was re-rendered away (the HUD and lobby redraw often) must not linger.
 if (typeof window !== 'undefined') {
+  window.addEventListener('pointermove', (e) => {
+    mouseX = e.clientX; mouseY = e.clientY;
+    if (atMouse !== null && tip) placeAtMouse();
+  }, { passive: true });
   setInterval(() => { if (owner && !owner.isConnected) hideDetail(); }, 250);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideDetail(); });
 }

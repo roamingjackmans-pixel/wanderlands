@@ -8,6 +8,8 @@ import {
 } from '../src/ui/words';
 import { migrateProfile, randomLook, SKINS } from '../src/ui/profile';
 import { whereNote } from '../src/ui/hud';
+import { bodyMarkup, fightDieView, partsText } from '../src/ui/body';
+import { DIE_FACES } from '../src/data/balance';
 
 const names = {
   items: { lantern: { name: 'Moth Lantern' } },
@@ -195,5 +197,38 @@ describe('profile tips and panels', () => {
     expect(p.fold).toEqual({ quests: true, log: false, track: false });
     expect(migrateProfile({ settings: { pushToTalk: 'Escape' } }).settings.pushToTalk).toBeNull();
     expect(migrateProfile({ look: 'bad', settings: 5, totals: 'x' }).created).toBe(false);
+  });
+});
+
+describe('body-part hit markers', () => {
+  it('names parts in order', () => {
+    expect(partsText(['legs', 'head'])).toBe('head and legs');
+    expect(partsText(['arms', 'body', 'head'])).toBe('head, body and arms');
+    expect(partsText(['body'])).toBe('body');
+  });
+  it('draws lit parts filled and the rest as faint outline', () => {
+    const svg = bodyMarkup({ head: 'lit', legs: 'match' }, { size: 30, label: 'You can hit its head' });
+    expect(svg).toContain('class="part head lit"');
+    expect(svg).toContain('class="part legs match"');
+    expect(svg).toContain('class="part body off"');
+    expect(svg.match(/class="part arms off"/g)).toHaveLength(2); // two arms
+    expect(svg).toContain('aria-label="You can hit its head"');
+  });
+  it('a die hits when a struck part is one the enemy can take, or via the weapon', () => {
+    const face = { zones: ['head', 'body'], hit: false, wound: true } as DieFace;
+    expect(fightDieView(face, ['body'], []).good).toBe(true);
+    expect(fightDieView(face, ['body'], []).parts).toEqual({ head: 'lit', body: 'match' });
+    const miss = fightDieView(face, ['legs'], []);
+    expect(miss.good).toBe(false);
+    expect(miss.label).toContain('Miss');
+    const weapon = fightDieView(face, ['legs'], ['legs']);
+    expect(weapon.good && weapon.viaWeapon).toBe(true);
+    expect(weapon.label).toContain('weapon');
+  });
+  it('every part is struck by half the die faces', () => {
+    for (const z of ['head', 'body', 'arms', 'legs'] as const) expect(DIE_FACES.filter((f) => f.zones.includes(z))).toHaveLength(3);
+    expect(DIE_FACES).toHaveLength(6);
+    expect(DIE_FACES.filter((f) => f.hit)).toHaveLength(3);
+    expect(DIE_FACES.filter((f) => f.wound)).toHaveLength(2);
   });
 });

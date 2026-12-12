@@ -111,5 +111,66 @@ if (typeof location !== 'undefined' && (location.search.includes('scene-demo') |
     document.body.appendChild(canvas);
   }
   Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'block' });
-  startDemo(canvas);
+  const lineup = new URLSearchParams(location.search).get('lineup');
+  if (lineup) void startLineup(canvas, lineup); else startDemo(canvas);
+}
+
+/**
+ * Miniature gallery: /games/wanderlands/scene-demo.html?lineup=verdant (or alembic, hollow, wanderers; add &far for
+ * the simple far-view versions, &angle=0.6 to turn them). Every mini of that set stands in a row under studio light,
+ * named underneath, so each sculpt can be checked close up.
+ */
+export async function startLineup(canvas: HTMLCanvasElement, which: string): Promise<void> {
+  const THREE = await import('three');
+  const { contentFor } = await import('../data');
+  const { enemyMini, wandererMini, makeMiniMats } = await import('./minis');
+  const q = new URLSearchParams(location.search);
+  const hi = !q.has('far'), ang = Number(q.get('angle') ?? 0.35);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
+  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.shadowMap.enabled = true;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1612);
+  scene.add(new THREE.HemisphereLight(0xfff0dd, 0x403428, 1.6));
+  const key = new THREE.DirectionalLight(0xffe8c8, 2.6); key.position.set(-0.3, 0.8, 0.6); key.castShadow = true; scene.add(key);
+  const fill = new THREE.DirectionalLight(0x8ab0ff, 0.7); fill.position.set(0.6, 0.3, -0.4); scene.add(fill);
+  const M = makeMiniMats();
+  const c = contentFor(which === 'wanderers' ? 'verdant' : which);
+  const minis = which === 'wanderers'
+    ? Object.values(c.wanderers).map((w) => ({ name: w.name, g: wandererMini(w, hi), s: 1.2 }))
+    : c.campaign.enemies.map((e) => ({ name: `${e.name} [${e.weak.join(',')}]`, g: enemyMini(e, e.side !== undefined ? c.campaign.factions[e.side]!.color : 0x7a2418, hi), s: 1 }));
+  const from = Number(q.get('from') ?? 0), n = Number(q.get('n') ?? minis.length);
+  minis.splice(0, from); minis.splice(n);
+  const cols = Math.min(4, minis.length), rows = Math.ceil(minis.length / cols), gap = 0.11;
+  const labels = document.createElement('div');
+  Object.assign(labels.style, { position: 'fixed', inset: '0', pointerEvents: 'none', font: '12px Georgia, serif', color: '#f4e4c0' });
+  document.body.appendChild(labels);
+  let tris = 0;
+  minis.forEach((m, i) => {
+    const g = new THREE.Group();
+    const parts = [[m.g.body, M.skin], [m.g.glow, M.glow], [m.g.glass, M.glass]] as const;
+    for (const [geo, mat] of parts) if (geo) { const me = new THREE.Mesh(geo, mat); me.castShadow = me.receiveShadow = true; g.add(me); }
+    tris += m.g.tris;
+    g.scale.setScalar(m.s);
+    g.rotation.y = ang;
+    g.position.set(((i % cols) - (cols - 1) / 2) * gap, 0, (Math.floor(i / cols) - (rows - 1) / 2) * gap * 1.1);
+    g.userData.label = m.name + ` · ${m.g.tris} tris`;
+    scene.add(g);
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.9 }));
+  floor.receiveShadow = true; scene.add(floor);
+  const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.01, 10);
+  const span = Math.max(cols * gap, rows * gap * 1.1);
+  cam.position.set(0, span * 0.5, span * 1.05); cam.lookAt(0, 0.035, 0);
+  key.shadow.camera.left = key.shadow.camera.bottom = -0.4; key.shadow.camera.right = key.shadow.camera.top = 0.4; key.shadow.mapSize.set(2048, 2048);
+  renderer.render(scene, cam);
+  const v = new THREE.Vector3();
+  for (const o of scene.children) {
+    if (!o.userData.label) continue;
+    v.copy(o.position); v.z += 0.045; v.project(cam);
+    const d = document.createElement('div'); d.textContent = o.userData.label as string;
+    Object.assign(d.style, { position: 'absolute', left: `${(v.x * 0.5 + 0.5) * innerWidth}px`, top: `${(-v.y * 0.5 + 0.5) * innerHeight}px`, transform: 'translateX(-50%)', whiteSpace: 'nowrap', textShadow: '0 1px 2px #000' });
+    labels.appendChild(d);
+  }
+  (window as unknown as { __lineup: unknown }).__lineup = { tris, count: minis.length, render: () => renderer.render(scene, cam) };
 }

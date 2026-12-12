@@ -1,7 +1,7 @@
 // A greedy bot (simulations, tests, empty chairs). Deterministic: no randomness of its own.
 // It always returns an action; when nothing sensible is legal it ends the turn, so games never stall.
 import type { Action, Effect, EncounterOption, FactionSide, GameState, Hex, Pending, PlayerState, Pos } from './types';
-import { availableActions, choosableOptions, enemyLevel, getContent, iconHere, rollScore, spaceGraph } from './engine';
+import { availableActions, buyPrice, choosableOptions, enemyLevel, getContent, iconHere, rollScore, spaceGraph } from './engine';
 import { agendaPoints } from './score';
 import { distance, key, neighbors, same } from './hex';
 import { iconAt, posKey, samePos, spaceCount } from './spaces';
@@ -119,12 +119,8 @@ export function botAction(g: GameState, seat: number): Action {
         return { a: 'continue' };
       case 'shop': {
         if (pend.interactions >= B.SHOP_INTERACTIONS) {
-          const want = g.shopRow
-            .map((id) => c.items[id]!)
-            .filter((d) => d && d.cost <= p.glimmer)
-            .filter((d) => d.slot === 'potion' || d.slot === 'trinket' || !p.equipped[d.slot as 'weapon'])
-            .sort((a, b) => b.cost - a.cost)[0];
-          if (want) return { a: 'buy', item: want.id };
+          const want = shopWant(g, c, p);
+          if (want) return { a: 'buy', item: want };
         }
         return { a: 'leaveShop' };
       }
@@ -178,6 +174,8 @@ export function botAction(g: GameState, seat: number): Action {
     });
   if (fightable.length) return { a: 'fight', enemy: fightable[0]!.uid };
   if (av.encounter.length) return { a: 'encounter', deck: av.encounter[0]! };
+  // a market on our space and something useful we can afford
+  if (av.shop && shopWant(g, c, p)) return { a: 'shop' };
 
   const board = tileMap(g);
   const quest = questGoals(g, seat, board);
@@ -215,6 +213,16 @@ export function botAction(g: GameState, seat: number): Action {
   if (av.camp && p.damage > 0) return { a: 'camp' };
   if (av.move.length) return { a: 'move', to: av.move[(g.round + seat) % av.move.length]! };
   return { a: 'endTurn' };
+}
+
+/** The item the bot would buy from the shop row (most expensive useful one it can afford), or null. */
+function shopWant(g: GameState, c: Content, p: PlayerState): string | null {
+  const want = g.shopRow
+    .map((id) => c.items[id]!)
+    .filter((d) => d && buyPrice(g, p.seat, d.id) <= p.glimmer)
+    .filter((d) => d.slot === 'potion' || d.slot === 'trinket' || !p.equipped[d.slot as 'weapon'])
+    .sort((a, b) => b.cost - a.cost)[0];
+  return want?.id ?? null;
 }
 
 type Board = Map<string, GameState['tiles'][number]>;

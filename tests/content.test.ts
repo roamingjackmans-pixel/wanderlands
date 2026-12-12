@@ -8,7 +8,7 @@ import { CAMPAIGNS, contentFor, PERKS, TRAITS, WANDERERS } from '../src/data';
 import { ITEMS } from '../src/data/items';
 import { AGENDAS } from '../src/data/agendas';
 import { SHARED_ENCOUNTERS } from '../src/data/encounters';
-import { buildSpaceGraph, posKey, spaceCount } from '../src/core/spaces';
+import { buildSpaceGraph, posKey, spaceCount, spaceFeatures, spawnSpace } from '../src/core/spaces';
 
 const GENERIC_ENEMIES = ['beast', 'raider', 'horror', 'faction0', 'faction1'];
 
@@ -183,6 +183,22 @@ describe.each(CAMPAIGNS.map((c) => [c.id, c] as const))('campaign %s', (id, camp
       expect(t.icons.length, `${t.id} icons`).toBeLessThanOrEqual(n);
       if (t.icons.includes('town')) expect(n, `${t.id} is a town`).toBeGreaterThanOrEqual(4);
       if (t.tags.includes('start')) expect(n, 'start tile').toBe(5);
+    }
+  });
+
+  it('every space holds something (encounter, city, shop or lair); towns have a city and a shop; lairs match spawns', () => {
+    for (const t of campaign.tiles) {
+      const fs = spaceFeatures(t);
+      expect(fs, t.id).toHaveLength(spaceCount(t));
+      fs.forEach((f, s) => expect(!!(f.icon || f.shop || f.lair), `${t.id} space ${s} is empty`).toBe(true));
+      for (const icon of t.icons) expect(fs.some((f) => f.icon === icon), `${t.id} has its ${icon}`).toBe(true);
+      if (t.icons.includes('town')) expect(fs.some((f) => f.shop), `${t.id} has a shop`).toBe(true);
+      (t.spawns ?? []).forEach((kind, i) => {
+        const s = spawnSpace(t, i);
+        expect(s, `${t.id} lair ${i}`).toBeLessThan(fs.length);
+        expect(fs.some((f) => f.lair === kind), `${t.id} lair for ${kind}`).toBe(true);
+      });
+      if (t.tags.includes('start')) expect(fs.every((f) => f.ground === 'normal'), 'start tile ground').toBe(true);
     }
   });
 

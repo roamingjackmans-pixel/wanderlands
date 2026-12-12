@@ -35,6 +35,10 @@ export class Table {
   onPieceDrop?: (p: Pos) => void;
   /** Extra: the hex under the mouse (null when off the board). For UI tooltips. */
   onHover?: (h: Hex | null) => void;
+  /** The pointer moved onto an enemy token (its uid) or off it (null). For the enemy detail card. */
+  onEnemyHover?: (uid: number | null) => void;
+  private hoverEnemy: number | null = null;
+  private setEnemyHover(uid: number | null): void { if (uid !== this.hoverEnemy) { this.hoverEnemy = uid; this.onEnemyHover?.(uid); } }
 
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -262,7 +266,7 @@ export class Table {
     this.camFrom.copy(this.camera.position); this.camFromQ.copy(this.camera.quaternion);
     this.modeBlend = 0;
     this.mode = m;
-    this.hoverKey = ''; this.hoverHex = null; this.board.setHover(null, null, null);
+    this.hoverKey = ''; this.hoverHex = null; this.board.setHover(null, null, null); this.board.hoverSpace(null); this.setEnemyHover(null);
     if (this.dragging) { this.dragging = false; this.board.snapPiece(this.mySeat); }
     this.pressed = null; this.lookDrag = false;
     if (m !== 'table') { this.zoomT = 0; this.zoomV = 0; this.zoomTargetT.set(0, TABLE_Y, 0); }
@@ -460,6 +464,7 @@ export class Table {
       j.o.position.y = j.y0 + b * j.amp;
       j.o.rotation.z = (j.t < 1 ? Math.sin(j.t * Math.PI * 3) * j.amp * 3 : 0);
     }
+    this.board.setDetail(this.mode === 'table' && this.zoomV > 0.45);
     this.board.update(dt, t);
     this.dice.update(dt, t);
     if (this.mouseDirty) { this.mouseDirty = false; this.pick(); }
@@ -637,7 +642,7 @@ export class Table {
   }
 
   private pick(): void {
-    if (!this.mouseIn || this.mode !== 'table') { if (this.hoverKey) { this.hoverKey = ''; this.board.setHover(null, null, null); this.onHover?.(null); } return; }
+    if (!this.mouseIn || this.mode !== 'table') { if (this.hoverKey) { this.hoverKey = ''; this.board.setHover(null, null, null); this.board.hoverSpace(null); this.onHover?.(null); } this.setEnemyHover(null); return; }
     if (this.dragging) {
       this.ray.setFromCamera(this.mouse, this.camera);
       const p = this.board.pieceObj(this.mySeat);
@@ -665,9 +670,10 @@ export class Table {
       this.hoverKey = k;
       this.hoverHex = h.hex;
       this.board.setHover(h.kind === 'die' ? null : h.hex, h.kind === 'die' ? null : h.kind === 'space' ? 'tile' : h.kind, h.obj);
-      if (h.kind === 'space') this.board.hoverSpace(h.pos ?? null);
+      this.board.hoverSpace(h.kind === 'space' ? h.pos ?? null : null);
       if ((prevHex?.q !== h.hex?.q) || (prevHex?.r !== h.hex?.r)) this.onHover?.(h.hex);
     }
+    this.setEnemyHover(h.kind === 'enemy' ? h.uid ?? null : null);
     const canDrag = h.kind === 'piece' && h.seat === this.mySeat && this.dragEnabled;
     this.canvas.style.cursor = this.lookDrag ? 'grabbing' : canDrag ? 'grab' : h.kind && h.kind !== 'tile' ? 'pointer' : h.kind === 'tile' ? 'pointer' : 'default';
   }
@@ -710,7 +716,7 @@ export class Table {
       this.dragging = false;
       let dropped = false;
       const h = this.dragHex, sp = this.dragPos; this.dragHex = null; this.dragPos = null;
-      this.board.setHover(null, null, null); this.board.hoverSpace(null); this.hoverKey = '';
+      this.board.setHover(null, null, null); this.board.hoverSpace(null); this.hoverKey = ''; this.setEnemyHover(null);
       const me = this.board.game?.players.find((x) => x.seat === this.mySeat);
       if (sp && moved > 6 && me && posKey(me.hex) !== posKey(sp)) {
         dropped = true;

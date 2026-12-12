@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { FORE, UPPER, reach } from '../src/scene/avatar';
-import { HEX, SEAT_R, SIDE_TILT, hexToWorld, mergeStatic, nearestSpace, seatAngle, seatToWorld, setViewSeat, spaceToWorld, worldToHex } from '../src/scene/util';
-import { localSpaces, spaceCount } from '../src/core/spaces';
+import { HEX, SEAT_R, SIDE_TILT, hexToWorld, mergeStatic, nearestSpace, seatAngle, seatToWorld, setViewSeat, spaceToWorld, spaceUnder, worldToHex } from '../src/scene/util';
+import { localSpaces, regionAt, spaceCount } from '../src/core/spaces';
+import { regionMap } from '../src/scene/regions';
 
 describe('seat layout', () => {
   it('keeps you and the far seat opposite and pulls the side seats toward the far side', () => {
@@ -45,14 +46,25 @@ describe('hex maths', () => {
 });
 
 describe('spaces on the board', () => {
-  const SPOT_R = 0.16; // board.ts spot radius, hex units
   const defs = Array.from({ length: 40 }, (_, i) => ({ id: `tile-${i}` }));
-  it('spots sit inside their tile and never overlap', () => {
+  it('each space stands inside its own painted region, clear of the tile edge', () => {
     for (const d of defs) {
       const sp = localSpaces(d);
       expect(sp.length).toBe(spaceCount(d));
-      for (const a of sp) expect(Math.hypot(a.x, a.y) + SPOT_R).toBeLessThan(0.82); // the drawn tile's inradius
-      for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) expect(Math.hypot(sp[i]!.x - sp[j]!.x, sp[i]!.y - sp[j]!.y)).toBeGreaterThan(SPOT_R * 2.2);
+      sp.forEach((a, s) => {
+        expect(regionAt(d, a.x, a.y)).toBe(s);
+        expect(Math.hypot(a.x, a.y)).toBeLessThan(0.82); // the drawn tile's inradius
+      });
+    }
+  });
+  it('badges sit in their own region, away from the piece at its centre', () => {
+    for (const d of defs.slice(0, 12)) {
+      const m = regionMap(d, 0.95, 64);
+      m.badges.forEach((b, s) => {
+        expect(regionAt(d, b.x, b.y)).toBe(s);
+        const c = localSpaces(d)[s]!;
+        expect(Math.hypot(b.x - c.x, b.y - c.y)).toBeGreaterThan(0.15);
+      });
     }
   });
   it('world spot of a space is its tile centre plus the layout offset, and picking finds it again', () => {
@@ -70,6 +82,8 @@ describe('spaces on the board', () => {
         expect(v.z - c.z).toBeCloseTo(l.y * HEX, 9);
         const hit = nearestSpace(v.x + HEX * 0.05, v.z - HEX * 0.04, defOf)!;
         expect(hit.pos).toEqual({ q, r, s });
+        // clicks and drops pick the painted region under the pointer
+        expect(spaceUnder(v.x, v.z, defOf)).toEqual({ q, r, s });
       });
     }
     expect(nearestSpace(5, 5, defOf)).toBeNull();
@@ -112,5 +126,44 @@ describe('first-person arm reach', () => {
       expect(w.z).toBeCloseTo(dz, 4);
       expect(e.y).toBeLessThan(Math.max(dy, 0)); // elbow hangs below the shoulder
     }
+  });
+});
+
+describe('sculpted miniatures', async () => {
+  const { contentFor } = await import('../src/data');
+  const { enemyMini, wandererMini, recipeOf, weakMask } = await import('../src/scene/minis');
+  const camps = ['verdant', 'alembic', 'hollow'].map((id) => contentFor(id));
+  it('every campaign enemy has its own sculpt, within the triangle budgets, cached per kind', () => {
+    for (const c of camps) {
+      const seen = new Set<string>();
+      for (const e of c.campaign.enemies) {
+        const r = recipeOf(e);
+        expect(r, e.name).not.toBeNull();
+        expect(seen.has(r!), `${e.name} shares a sculpt`).toBe(false);
+        seen.add(r!);
+        const hi = enemyMini(e, 0x7a2418, true), lo = enemyMini(e, 0x7a2418, false);
+        expect(hi.tris, `${e.name} detailed`).toBeLessThanOrEqual(6000);
+        expect(lo.tris, `${e.name} far`).toBeLessThanOrEqual(1250);
+        expect(hi.body.attributes.color).toBeDefined();
+        expect(hi.glow, 'weak plate').not.toBeNull();
+        expect(enemyMini(e, 0x7a2418, true)).toBe(hi);
+        hi.body.computeBoundingBox();
+        const bb = hi.body.boundingBox!;
+        expect(bb.min.y).toBeGreaterThanOrEqual(-0.003);
+        expect(bb.max.y).toBeLessThan(0.11); // stays a small mini on its space
+      }
+    }
+  });
+  it('wanderers are sculpted from their look and stay within budget', () => {
+    for (const w of Object.values(camps[0]!.wanderers)) {
+      const hi = wandererMini(w, true), lo = wandererMini(w, false);
+      expect(hi.tris, w.name).toBeLessThanOrEqual(6000);
+      expect(lo.tris, w.name).toBeLessThanOrEqual(1000);
+      expect(hi.height).toBeGreaterThan(0.04);
+    }
+  });
+  it('weak masks map zones to plate cells', () => {
+    expect(weakMask(['head'])).toBe(1);
+    expect(weakMask(['head', 'body', 'arms', 'legs'])).toBe(15);
   });
 });

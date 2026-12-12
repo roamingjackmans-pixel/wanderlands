@@ -30,10 +30,10 @@ import type { Content } from '../data';
 import { contentFor } from '../data';
 import { rand, randInt, shuffle } from './rng';
 import { distance, key, neighbors, same } from './hex';
-import { buildSpaceGraph, iconAt, posKey, samePos, spaceCount, spawnSpace, tileOf } from './spaces';
-import type { SpaceGraph } from './spaces';
+import { buildSpaceGraph, iconAt, posKey, samePos, spaceCount, spaceFeatures, spawnSpace, tileOf } from './spaces';
+import type { SpaceFeature, SpaceGraph } from './spaces';
 
-export type { SpaceGraph } from './spaces';
+export type { SpaceFeature, SpaceGraph } from './spaces';
 import * as B from '../data/balance';
 import { SAVE_VERSION } from './save';
 import { goalFor, influence, teamInfluence } from './score';
@@ -385,7 +385,7 @@ function flip(g: GameState, h: Hex): void {
 
 /**
  * Spaces reachable with one move action: up to MOVE_SPACES along the space graph, face-up tiles only. Entering a
- * space on another tile of heavy terrain costs HEAVY_TERRAIN_COST. An active hostile enemy stops you on its space.
+ * space with slow ground costs SLOW_GROUND_COST. An active hostile enemy stops you on its space.
  */
 export function legalMoves(g: GameState, seat: number): Pos[] {
   return [...reach(g, seat).values()].map((r) => r.pos);
@@ -407,11 +407,8 @@ function reach(g: GameState, seat: number): Map<string, Reach> {
     for (const n of touching(g, cur.pos)) {
       const t = tileAt(g, n);
       if (!t || !t.faceUp) continue;
-      let step = 1;
-      if (n.q !== cur.pos.q || n.r !== cur.pos.r) {
-        const def = c.tiles[t.tile];
-        if (def && B.HEAVY_TERRAIN.includes(def.terrain)) step = B.HEAVY_TERRAIN_COST;
-      }
+      const def = c.tiles[t.tile];
+      const step = def && spaceFeatures(def)[n.s]?.ground === 'slow' ? B.SLOW_GROUND_COST : 1;
       const cost = cur.cost + step;
       if (cost > B.MOVE_SPACES) continue;
       const k = posKey(n);
@@ -460,6 +457,17 @@ export function fightable(g: GameState, seat: number): number[] {
     .map((e) => e.uid);
 }
 
+/** What is on a space (encounter icon, shop, lair, ground), or null if it is not a space of a known tile. */
+export function spaceFeature(g: GameState, at: Pos): SpaceFeature | null {
+  const def = tileDef(g, at);
+  return def ? (spaceFeatures(def)[at.s] ?? null) : null;
+}
+
+/** Can this wanderer open the market on their space right now (shop space, no awake hostile enemy, turn's visit unused)? */
+function canShop(g: GameState, p: PlayerState): boolean {
+  return !!spaceFeature(g, p.hex)?.shop && !g.usedEncounterThisTurn && hostileHere(g, p.hex, p).length === 0;
+}
+
 /** The encounter icon on the space a wanderer stands on (or null). */
 export function iconHere(g: GameState, seat: number): 'wild' | 'town' | 'crypt' | null {
   const p = g.players[seat];
@@ -474,10 +482,12 @@ export interface Available {
   quests: string[];
   fight: number[];
   camp: boolean;
+  /** a shop is on your space: {a:'shop'} opens the market (shares the once-a-turn limit with encounters) */
+  shop: boolean;
 }
 
 export function availableActions(g: GameState, seat: number): Available {
-  const none: Available = { move: [], explore: [], encounter: [], quests: [], fight: [], camp: false };
+  const none: Available = { move: [], explore: [], encounter: [], quests: [], fight: [], camp: false, shop: false };
   const p = g.players[seat];
   if (!p || g.pending.kind !== 'none' || g.turn !== seat || g.actionsLeft <= 0) return none;
   const safe = hostileHere(g, p.hex, p).length === 0;
@@ -491,6 +501,7 @@ export function availableActions(g: GameState, seat: number): Available {
     quests: questsHere(g, seat),
     fight: fightable(g, seat),
     camp: safe && g.campsThisTurn < B.CAMPS_PER_TURN,
+    shop: canShop(g, p),
   };
 }
 
@@ -1303,15 +1314,12 @@ function step(g: GameState, seat: number, act: Action): string | null {
       const to = { ...r.pos };
       p.hex = { ...to };
       ev(g, { e: 'move', seat, path: r.path.map((x) => ({ ...x })) });
-      // entering a blighted tile from another tile gives wildmagic
-      for (let i = 1; i < r.path.length; i++) {
-        const a = r.path[i - 1]!;
-        const b = r.path[i]!;
-        if (same(a, b)) continue;
-        const d = tileDef(g, b);
-        if (d && B.BLIGHT_TERRAIN.includes(d.terrain)) hurt(g, p, B.BLIGHT_WILD, true);
+      // each wild-ground space entered gives wildmagic (stop counting if it sent you back to the start)
+      for (const b of r.path.slice(1)) {
+        if (!samePos(p.hex, to)) break;
+        if (spaceFeature(g, b)?.ground === 'wild') hurt(g, p, B.WILD_GROUND, true);
       }
-      // blitz enemies strike as you arrive on their space (unless the blight already sent you back to the start)
+      // blitz enemies strike as you arrive on their space (unless the wildmagic already sent you back to the start)
       if (samePos(p.hex, to)) {
         for (const e of hostileHere(g, p.hex, p)) if (c.enemies[e.kind]?.abilities.includes('blitz')) enemyAttack(g, e, p);
       }
@@ -1327,7 +1335,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
       return null;
     }
     case 'encounter': {
-      if (g.usedEncounterThisTurn) return 'One encounter per turn.';
+      if (g.usedEncounterThisTurn) return 'One encounter or shop visit per turn.';
       if (iconHere(g, seat) !== act.deck) return 'There is nothing like that on your space.';
       if (hostileHere(g, p.hex, p).length) return 'An enemy blocks you.';
       const id = g.decks[act.deck].shift();
@@ -1335,6 +1343,16 @@ function step(g: GameState, seat: number, act: Action): string | null {
       g.actionsLeft--;
       g.usedEncounterThisTurn = true;
       g.pending = { kind: 'encounter', player: seat, card: id };
+      return null;
+    }
+    case 'shop': {
+      if (!spaceFeature(g, p.hex)?.shop) return 'There is no shop on your space.';
+      if (g.usedEncounterThisTurn) return 'One encounter or shop visit per turn.';
+      if (hostileHere(g, p.hex, p).length) return 'An enemy blocks you.';
+      g.actionsLeft--;
+      g.usedEncounterThisTurn = true;
+      g.pending = { kind: 'shop', player: seat, interactions: B.SHOP_INTERACTIONS };
+      log(g, seat, `${p.name} visits the market.`);
       return null;
     }
     case 'quest': {

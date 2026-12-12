@@ -19,6 +19,8 @@ import { btn, clear, h } from './ui/dom';
 import { avatarScreen } from './ui/avatar';
 import { EMOTES, renderHud, type Avail, type TradeView } from './ui/hud';
 import { introCard, renderPending } from './ui/overlays';
+import { detailAtMouse, enemyDetail, spaceDetail, tileDetail } from './ui/details';
+import { spaceFeatures } from './core/spaces';
 import {
   accountScreen, chooseSaveModal, gameOverScreen, howToPlayScreen, joinScreen, lobbyScreen, mainMenu, mobileNote, pauseMenu, settingsScreen,
   titleScreen, type LobbyPlayer, type OverRow,
@@ -933,6 +935,7 @@ export class App {
         sellPrice: (id) => safe(() => sellPrice(g, g.pending.kind === 'shop' ? g.pending.player : this.mySeat, id), 0),
         buyPrice: (id) => safe(() => buyPrice(g, g.pending.kind === 'shop' ? g.pending.player : this.mySeat, id), c.items[id]?.cost ?? 0),
         act: (a) => this.act(a), toggleDie: (i) => this.toggleDie(i),
+        enemyLevel: (k) => safe(() => enemyLevel(g, k), 1),
       });
     if (ov) this.L.overlay.append(ov);
   }
@@ -1193,6 +1196,43 @@ export class App {
       }
     };
     t.onDieClick = (i: number) => this.toggleDie(i);
+    // hover cards by the mouse: an enemy piece (onEnemyHover) wins over a space (onSpaceHover) over a whole tile
+    // (onHover gives only the hex; used until the board reports spaces). The board hooks are optional.
+    const tt = t as { onEnemyHover?: (uid: number | null) => void; onSpaceHover?: (p: Pos | null) => void; onHover?: (h: Hex | null) => void };
+    tt.onEnemyHover = (uid) => { this.hoverEnemy = uid; this.showHoverCard(); };
+    tt.onSpaceHover = (p) => { this.spaceHoverSeen = true; this.hoverSpace = p; this.showHoverCard(); };
+    const prevHover = tt.onHover;
+    tt.onHover = (hx) => { prevHover?.(hx); this.hoverHex = hx; this.showHoverCard(); };
+  }
+
+  private hoverEnemy: number | null = null;
+  private hoverSpace: Pos | null = null;
+  private hoverHex: Hex | null = null;
+  private spaceHoverSeen = false;
+
+  /** The floating card for whatever the mouse is over on the board (enemy, else space, else tile). */
+  private showHoverCard(): void {
+    const g = this.state;
+    if (!g || this.screen !== 'game') { detailAtMouse(null, null); return; }
+    const c = contentFor(g.campaign);
+    const e = this.hoverEnemy === null ? undefined : g.enemies.find((n) => n.uid === this.hoverEnemy);
+    const def = e ? c.enemies[e.kind] : undefined;
+    if (e && def) {
+      let lvl = 1;
+      try { lvl = enemyLevel(g, e.kind); } catch { /* unknown kind */ }
+      detailAtMouse(`enemy:${e.uid}:${lvl}`, () => enemyDetail(def, lvl, c));
+      return;
+    }
+    const at: Hex | null = this.hoverSpace ?? (this.spaceHoverSeen ? null : this.hoverHex);
+    const ts = at ? g.tiles.find((x) => x.hex.q === at.q && x.hex.r === at.r && x.faceUp) : undefined;
+    const tile = ts ? c.tiles[ts.tile] : undefined;
+    if (!at || !tile) { detailAtMouse(null, null); return; }
+    if (this.hoverSpace) {
+      const sp = this.hoverSpace;
+      detailAtMouse(`space:${sp.q},${sp.r},${sp.s}`, () => spaceDetail(tile, spaceFeatures(tile)[sp.s] ?? null, c));
+    } else {
+      detailAtMouse(`tile:${at.q},${at.r}`, () => tileDetail(tile, spaceFeatures(tile), c));
+    }
   }
 
   /** ~8/s: send your head look, keep the zoom slider in step with wheel zoom (in place, no HUD rebuild) */

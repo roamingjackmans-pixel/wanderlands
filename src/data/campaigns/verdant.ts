@@ -63,11 +63,11 @@ export const VERDANT: CampaignDef = {
       text: 'A market built inside a fallen iron bridge. Golem-wardens and druid-heralds glare at each other across the turnip stalls.',
     },
     {
-      id: 'verdant-rivetfield', name: 'Rivetfield', terrain: 'plains', icons: ['wild'], tags: ['rivetfield'], spawns: ['beast'],
+      id: 'verdant-rivetfield', name: 'Rivetfield', terrain: 'plains', icons: ['wild'], tags: ['rivetfield'], spawns: ['raider'],
       text: 'A meadow where the grass grows through a carpet of rusted rivets. Walking barefoot is a mistake made once.',
     },
     {
-      id: 'verdant-mossgate', name: 'Mossgate Hollow', terrain: 'forest', icons: ['wild'], tags: ['mossgate'], spawns: ['beast'],
+      id: 'verdant-mossgate', name: 'Mossgate Hollow', terrain: 'forest', icons: ['wild'], tags: ['mossgate'], spawns: ['raider'],
       text: 'A city gate so overgrown it has become a hill with opinions.',
     },
     {
@@ -119,7 +119,7 @@ export const VERDANT: CampaignDef = {
       text: 'Twelve tollbooths on one bridge, each run by a different scrap-reeve, each charging for the previous one.',
     },
     {
-      id: 'verdant-rustwaste', name: 'The Rustwaste', terrain: 'blighted', icons: ['wild'], tags: ['rustwaste'], spawns: ['raider'],
+      id: 'verdant-rustwaste', name: 'The Rustwaste', terrain: 'blighted', icons: ['wild'], tags: ['rustwaste'], spawns: ['raider', 'beast'],
       text: 'Red dust, red sky, red rain. The golems that wander in here come out a different colour, or not at all.',
     },
     {
@@ -159,11 +159,11 @@ export const VERDANT: CampaignDef = {
       text: 'A fen where the wildmagic pools like oil. The reeds hum in a key that makes your teeth itch.',
     },
     {
-      id: 'verdant-thornwall', name: 'The Thornwall', terrain: 'forest', icons: ['wild'], tags: ['thornwall'], spawns: ['faction1'],
+      id: 'verdant-thornwall', name: 'The Thornwall', terrain: 'forest', icons: ['wild'], tags: ['thornwall'], spawns: ['faction1', 'beast'],
       text: 'A hedge thirty feet high that moves a few yards every night, always towards the nearest road.',
     },
     {
-      id: 'verdant-colossus', name: 'The Fallen Colossus', terrain: 'ruins', icons: ['wild'], tags: ['colossus'], spawns: ['faction0'],
+      id: 'verdant-colossus', name: 'The Fallen Colossus', terrain: 'ruins', icons: ['wild'], tags: ['colossus'], spawns: ['faction0', 'raider'],
       text: 'A golem as tall as a hill, face-down in the mud since the Sundering. Its hand still twitches toward something.',
     },
     {
@@ -281,8 +281,8 @@ export const VERDANT: CampaignDef = {
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'flag', id: 'verdant-plans' }, { k: 'startQuest', id: 'verdant-q-bells' }, { k: 'questStep', id: 'verdant-main', step: 2 }],
           text: 'Your copy is good enough to make a Conclave archivist weep. The plans also mention a wyrm that "keeps the seed warm". Lovely.',
-          fail: [{ k: 'wild', n: 1 }, { k: 'questStep', id: 'verdant-main', step: 2 }],
-          failText: 'The ink is laced with wildmagic and climbs up your arm. You remember the important bit: a wyrm sleeps on the way in.',
+          fail: [{ k: 'wild', n: 1 }],
+          failText: 'The ink is laced with wildmagic and climbs up your arm, and the plans blur before you can read them. You will have to come back and try again.',
         },
         {
           label: 'Pocket the plans and run',
@@ -305,16 +305,16 @@ export const VERDANT: CampaignDef = {
           test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 1, n: 1 }, { k: 'questStep', id: 'verdant-main', step: 3 }],
           text: 'You hum something tuneless and kind. The eye closes. A tail the length of a street shifts aside to let you pass.',
-          fail: [{ k: 'damage', n: 3 }, { k: 'questStep', id: 'verdant-main', step: 3 }],
-          failText: 'It does not like your voice. It sneezes you twenty yards down the tunnel, which is, technically, progress.',
+          fail: [{ k: 'damage', n: 3 }],
+          failText: 'It does not like your voice. It sneezes you twenty yards back up the tunnel. The way down stays shut, for now.',
         },
         {
           label: 'Wedge a Conclave stasis-rune under its chin',
           test: { sigils: ['I', 'K'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 0, n: 1 }, { k: 'questStep', id: 'verdant-main', step: 3 }],
           text: 'The rune clicks. The wyrm goes stiff as a statue, mid-snore. The Conclave will want to hear about this.',
-          fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }, { k: 'questStep', id: 'verdant-main', step: 3 }],
-          failText: 'The rune half-works. The wyrm is frozen everywhere except its breath, which goes everywhere, including you.',
+          fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }],
+          failText: 'The rune half-works. The wyrm is frozen everywhere except its breath, which goes everywhere, including you. You stagger back out to try again later.',
         },
         {
           label: 'Tiptoe along its spine',
@@ -329,12 +329,12 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Throw the lever: restart the Engine',
-          effects: [{ k: 'power', side: 0, n: 3 }, { k: 'glimmer', n: 3 }, { k: 'flag', id: 'verdant-engine-lit' }, { k: 'questStep', id: 'verdant-main', step: 4 }],
+          effects: [{ k: 'power', side: 0, n: 2 }, { k: 'glimmer', n: 3 }, { k: 'flag', id: 'verdant-engine-lit' }, { k: 'questStep', id: 'verdant-main', step: 4 }],
           text: 'Furnaces roar awake one by one, all the way up to the surface. On every horizon, golems turn their heads toward Ninefold.',
         },
         {
           label: 'Crack the casing: let the seed grow',
-          effects: [{ k: 'power', side: 1, n: 3 }, { k: 'heal', n: 3 }, { k: 'flag', id: 'verdant-seed-free' }, { k: 'questStep', id: 'verdant-main', step: 4 }],
+          effects: [{ k: 'power', side: 1, n: 2 }, { k: 'heal', n: 3 }, { k: 'flag', id: 'verdant-seed-free' }, { k: 'questStep', id: 'verdant-main', step: 4 }],
           text: 'The brass splits. A green shoot climbs past you toward the sky at the speed of an angry horse. Ninefold will be a forest by spring.',
         },
         {
@@ -353,12 +353,12 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Stand under the Conclave banner',
-          effects: [{ k: 'power', side: 0, n: 2 }, { k: 'item', id: 'verdant-golem-plate' }, { k: 'questDone', id: 'verdant-main' }],
+          effects: [{ k: 'power', side: 0, n: 1 }, { k: 'item', id: 'verdant-golem-plate' }, { k: 'questDone', id: 'verdant-main' }],
           text: 'A surveyor straps a golem chest-plate on you in place of a medal. It is heavy, cold and, frankly, a little bit magnetic.',
         },
         {
           label: 'Plant a Court acorn in the market square',
-          effects: [{ k: 'power', side: 1, n: 2 }, { k: 'item', id: 'verdant-acorn-ward' }, { k: 'questDone', id: 'verdant-main' }],
+          effects: [{ k: 'power', side: 1, n: 1 }, { k: 'item', id: 'verdant-acorn-ward' }, { k: 'questDone', id: 'verdant-main' }],
           text: 'By the time you have finished speaking, the acorn is a sapling. By supper, it has evicted a cobbler, and the herald has hung one of its acorns around your neck.',
         },
         {
@@ -384,7 +384,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Read its rune-plate for its maker',
-          test: { sigils: ['I'], diff: 1 },
+          test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'glimmer', n: 2 }, { k: 'questStep', id: 'verdant-q-golem', step: 1 }],
           text: 'It was built at Saint-Anvil. A maker\'s bounty is still owed on it. It would also look rather nice in a garden.',
           fail: [{ k: 'questStep', id: 'verdant-q-golem', step: 1 }],
@@ -422,7 +422,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Ask what Pewter wants',
-          test: { sigils: ['C', 'S'], diff: 1 },
+          test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'perk' }, { k: 'questDone', id: 'verdant-q-golem' }],
           text: 'Pewter thinks for a very long time and says it wants to be a gardener. The Court is charmed. You learn something about choices.',
           fail: [{ k: 'power', side: 1, n: 1 }, { k: 'questDone', id: 'verdant-q-golem' }],
@@ -502,7 +502,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Tell the Court where the Conclave hid its monster',
-          effects: [{ k: 'power', side: 1, n: 2 }, { k: 'questDone', id: 'verdant-q-hydra' }],
+          effects: [{ k: 'power', side: 1, n: 1 }, { k: 'questDone', id: 'verdant-q-hydra' }],
           text: 'Within the hour, a dozen thornknights are hacking at it with pruning hooks and a great deal of smugness.',
         },
       ],
@@ -603,7 +603,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Ask why the apples are so important',
-          test: { sigils: ['I'], diff: 1 },
+          test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-rent', step: 1 }],
           text: 'Apples with teeth make compost with teeth, which keeps the landlady\'s cellar free of Scrap-Reeves. Ingenious and appalling.',
           fail: [{ k: 'questStep', id: 'verdant-q-rent', step: 1 }],
@@ -625,7 +625,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Lure them in with a sad song',
-          test: { sigils: ['C', 'S'], diff: 1 },
+          test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'questStep', id: 'verdant-q-rent', step: 2 }],
           text: 'Apples, it turns out, love a ballad. They roll into the sack weeping juice.',
           fail: [{ k: 'wild', n: 1 }, { k: 'questStep', id: 'verdant-q-rent', step: 2 }],
@@ -707,7 +707,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Ask for a warrant first',
-          test: { sigils: ['C'], diff: 1 },
+          test: { sigils: ['C'], diff: 2 },
           effects: [{ k: 'glimmer', n: 2 }, { k: 'questStep', id: 'verdant-q-heron', step: 1 }],
           text: 'The warrant is a fish with a stamp on it. It also counts as expenses.',
           fail: [{ k: 'questStep', id: 'verdant-q-heron', step: 1 }],
@@ -729,7 +729,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Fish it out with a long branch',
-          test: { sigils: ['A', 'K'], diff: 1 },
+          test: { sigils: ['A', 'K'], diff: 2 },
           effects: [{ k: 'questStep', id: 'verdant-q-heron', step: 2 }],
           text: 'A neat flick and the stone lands in your hand. The heron would approve, if herons approved of things.',
           fail: [{ k: 'damage', n: 1 }, { k: 'wild', n: 1 }, { k: 'questStep', id: 'verdant-q-heron', step: 2 }],
@@ -781,14 +781,14 @@ export const VERDANT: CampaignDef = {
         {
           label: 'Haul it to the Conclave',
           test: { sigils: ['M', 'G'], diff: 2 },
-          effects: [{ k: 'power', side: 0, n: 2 }, { k: 'xp', n: 2 }, { k: 'questDone', id: 'verdant-q-colossus' }],
+          effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'questDone', id: 'verdant-q-colossus' }],
           text: 'A week later, the Colossus stands up. Every Court druid in the land hears the creak.',
           fail: [{ k: 'damage', n: 2 }, { k: 'power', side: 0, n: 1 }, { k: 'questDone', id: 'verdant-q-colossus' }],
           failText: 'You drop it twice and the Conclave has to send a cart, but it gets there.',
         },
         {
           label: 'Bury it for the roots to drink',
-          effects: [{ k: 'power', side: 1, n: 2 }, { k: 'wild', n: 1 }, { k: 'questDone', id: 'verdant-q-colossus' }],
+          effects: [{ k: 'power', side: 1, n: 1 }, { k: 'wild', n: 1 }, { k: 'questDone', id: 'verdant-q-colossus' }],
           text: 'Roots wrap the core like fingers around a warm mug. Somewhere, a hedge grows forty feet.',
         },
         {
@@ -806,7 +806,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Stand very still',
-          test: { sigils: ['G'], diff: 1 },
+          test: { sigils: ['G'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'startQuest', id: 'verdant-q-moths' }],
           text: 'They lose interest and drift off toward Lanternbog. You follow the glow with your eyes.',
           fail: [{ k: 'wild', n: 1 }, { k: 'startQuest', id: 'verdant-q-moths' }],
@@ -855,7 +855,7 @@ export const VERDANT: CampaignDef = {
         {
           label: 'Let them "improve" your gear (2 glimmer)',
           req: { glimmer: 2 },
-          test: { sigils: ['K'], diff: 1 },
+          test: { sigils: ['K'], diff: 2 },
           effects: [{ k: 'glimmer', n: -2 }, { k: 'itemDraw' }],
           text: 'Somehow, you hand over two glimmer and a broken buckle and get back something better.',
           fail: [{ k: 'glimmer', n: -2 }],
@@ -886,7 +886,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Study the colossus drawing',
-          test: { sigils: ['I'], diff: 1 },
+          test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'startQuest', id: 'verdant-q-colossus' }],
           text: 'Now you know what the Fallen Colossus was reaching for.',
           fail: [{ k: 'wild', n: 1 }, { k: 'startQuest', id: 'verdant-q-colossus' }],
@@ -910,7 +910,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Tell it no, and take the lantern',
-          test: { sigils: ['A'], diff: 1 },
+          test: { sigils: ['A'], diff: 2 },
           effects: [{ k: 'itemDraw', slot: 'trinket' }],
           text: 'It is too slow to stop you. It does sigh, though.',
           fail: [{ k: 'damage', n: 2 }],

@@ -37,3 +37,44 @@ test('wanderer and gear details on hover', async ({ page }) => {
   await expect(tip).toContainText('sneaking');
   await page.screenshot({ path: 'test-results/details-sigil.png' });
 });
+
+// A fight shows the enemy's figure with the parts you can hit and each die's figure marked hit or miss; hovering the
+// header (or the enemy on the table) shows the enemy's card with what its abilities mean.
+test('fight panel body-part markers and enemy card', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('?fast&campaign=alembic');
+  await page.waitForFunction(() => !!(window as any).__wl?.app);
+  await page.evaluate(() => (window as any).__wl.app.startSoloLobby());
+  await page.locator('.wanderer').first().click();
+  await page.getByRole('button', { name: /^start/i }).first().click();
+  await page.waitForFunction(() => (window as any).__wl?.state()?.round === 1);
+  const begin = page.getByRole('button', { name: /begin/i });
+  if (await begin.count()) await begin.click();
+  const tips = page.getByRole('button', { name: /no more tips/i });
+  if (await tips.count()) await tips.click();
+  await page.evaluate(() => {
+    const app = (window as any).__wl.app;
+    const g = structuredClone(app.state);
+    g.events = [];
+    const kind = Object.keys(app.content.enemies)[0];
+    g.enemies.push({ uid: 99, kind, hex: structuredClone(g.players[0].hex), active: true });
+    g.pending = { kind: 'roll', player: 0, purpose: 'fight', dice: [0, 3, 5], rerolls: 1, enemy: 99, need: 1 };
+    app.commit(g);
+  });
+  const panel = page.locator('.roll-panel');
+  await expect(panel.locator('.can-hit')).toContainText('You can hit:');
+  await expect(panel.locator('.die .body-fig')).toHaveCount(3);
+  await expect(panel.locator('.fight-head .body-fig .part.lit').first()).toBeVisible();
+  await expect(panel).toContainText(/Need \d hits?/);
+  await panel.locator('.fight-head').hover();
+  const tip = page.locator('.detail-tip');
+  await expect(tip).toContainText('You can hit');
+  await expect(tip).toContainText('level');
+  await page.mouse.move(640, 300);
+  await page.evaluate(() => (window as any).__wl.table.onEnemyHover?.(99));
+  await expect(tip).toContainText('You can hit');
+  await page.evaluate(() => (window as any).__wl.table.onEnemyHover?.(null));
+  await page.screenshot({ path: 'test-results/details-fight.png' });
+  expect(errors).toEqual([]);
+});

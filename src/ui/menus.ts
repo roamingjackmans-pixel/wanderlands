@@ -5,7 +5,7 @@ import type { Content } from '../data';
 import { btn, h, hex } from './dom';
 import { keyLabel, type Settings } from './profile';
 import { sigilDetail, wandererDetail, withDetail } from './details';
-import { SOLO_GOAL } from '../data/balance';
+import { MOVE_SPACES, SLOW_GROUND_COST, SOLO_GOAL, WILD_GROUND } from '../data/balance';
 import {
   allowDeviceNames, chooseMic, chooseSpeaker, devices, inputPickSupported, onDevicesChange, outputPickSupported, refreshDevices,
 } from '../net/audioDevices';
@@ -362,17 +362,21 @@ const HOWTO: [string, string[]][] = [
     'Your secret agenda cards score influence. Reach your goal before one of the two rising factions reaches the end of its track.',
   ]],
   ['Your turn: 2 actions, in any mix', [
-    'Move up to 2 tiles: drag your piece or click a glowing tile. Mountains and marshes take both steps. Blighted tiles give you Wildmagic.',
+    `Move up to ${MOVE_SPACES} spaces: drag your piece or click a glowing spot. Every tile holds a few spaces, each with something on it (a city, wild or crypt encounters, a shop, or an enemy lair).`,
+    `Ground: a red-bordered space is slow (entering costs ${SLOW_GROUND_COST} movement); a green-bordered space is Wildmagic ground (entering gives ${WILD_GROUND} Wildmagic). Point at a space to see what is on it.`,
     'Explore: click a dark tile next to you to flip it.',
-    'Encounter: once a turn, draw a card from the tile’s deck (wild, town or crypt), if no awake enemy is there.',
+    'Encounter: once a turn, draw a card from the deck of the space you stand on (city, wild or crypt), if no awake enemy is there.',
+    'Visit the market: on a shop space, browse the shop (this uses your encounter for the turn).',
     'Quest: on a tile a quest asks for, open its next chapter.',
-    'Fight: an enemy on your tile, or one next door if your weapon is ranged.',
+    'Fight: an enemy on your space, or one on a touching space if your weapon is ranged.',
     'Camp: heal 3. After camping you can give items and glimmer to wanderers on your tile.',
     'Free, any time on your turn: drink a potion, equip an item, use a perk, reveal a faction agenda, end your turn.',
   ]],
   ['Rune dice', [
-    'You roll 3 dice. In a skill test, count the success faces against the difficulty. In a fight, a die hits if it lands on one of the enemy’s weak spots; you need as many hits as the enemy’s level.',
-    'Sigils you hold give rerolls: click dice to pick them, then reroll. Wound faces in a fight hurt you.',
+    'You roll 3 dice. Every face shows a little figure with the body parts it strikes painted blue; some faces also carry a gold star or a red claw slash.',
+    'Skill test: count the stars against the difficulty.',
+    'Fight: each enemy shows which body parts you can hit (point at it on the board). A die counts as a hit only if a part it strikes is one the enemy can take. You need as many hits as the enemy’s level (+1 if armored). Some weapons make every die strike an extra part.',
+    'Sigils you hold give rerolls: click dice to pick them, then reroll. Claw slashes in a fight wound you.',
   ]],
   ['Health and Wildmagic', [
     'Damage and Wildmagic fill the same bar. When it is full you collapse: you lose your pack, heal, and wake at the start tile.',
@@ -380,7 +384,7 @@ const HOWTO: [string, string[]][] = [
   ]],
   ['Growing stronger', [
     'Experience fills the pips under your health. When they fill, choose a new sigil (or a perk if you already hold it).',
-    'Town encounters can open the market: buy, sell, then leave. Your pack holds 3 items.',
+    'Shop spaces and some town encounters open the market: buy, sell, then leave. Your pack holds 3 items.',
   ]],
   ['The end of each round', [
     'An omen card wakes some enemies; awake enemies attack or move toward the nearest wanderer.',

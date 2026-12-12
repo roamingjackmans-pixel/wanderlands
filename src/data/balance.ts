@@ -1,17 +1,20 @@
 // Every tuned number the rules use. Change numbers here, never in src/core.
-import type { DieFace, GameMode, Terrain } from '../core/types';
+import type { DieFace, GameMode } from '../core/types';
 
 /**
- * The rune die: six faces. Three faces are skill-test successes (`hit`), two faces wound you in a fight.
- * Fight hits come from zones instead: a face hits when any of its zones is one of the enemy's weak zones.
+ * The rune die: six faces, each a little standing figure with the body parts it strikes painted in. Every part is
+ * struck by three faces (half the die); a face strikes one, two or three parts. Three faces are skill-test
+ * successes (`hit`, a star) and two wound you in a fight (a claw slash).
+ * Fight hits come from parts: a face hits when any of its parts is one the enemy can take (its `weak` zones).
+ * Per die: an enemy open in 1 part is hit 3/6, in 2 parts 4/6 or 5/6, in 3 parts 6/6.
  */
 export const DIE_FACES: DieFace[] = [
   { zones: ['head'], hit: true, wound: false },
-  { zones: ['body'], hit: true, wound: false },
+  { zones: ['body', 'arms'], hit: true, wound: false },
   { zones: ['arms', 'legs'], hit: true, wound: false },
   { zones: ['legs'], hit: false, wound: true },
-  { zones: ['arms'], hit: false, wound: false },
-  { zones: ['head', 'body'], hit: false, wound: true },
+  { zones: ['head', 'body', 'arms'], hit: false, wound: false },
+  { zones: ['head', 'body', 'legs'], hit: false, wound: true },
 ];
 
 export const DICE = 3;
@@ -19,12 +22,10 @@ export const MAX_HP = 16;
 export const ACTIONS_PER_TURN = 2;
 /** Spaces a wanderer may move with one move action (along the space graph, src/core/spaces.ts). */
 export const MOVE_SPACES = 3;
-/** Terrain whose spaces cost HEAVY_TERRAIN_COST to enter from another tile. */
-export const HEAVY_TERRAIN: Terrain[] = ['mountain', 'marsh'];
-export const HEAVY_TERRAIN_COST = 2;
-/** Terrain that gives wildmagic when entered (unless warded). */
-export const BLIGHT_TERRAIN: Terrain[] = ['blighted'];
-export const BLIGHT_WILD = 1;
+/** Entering a space with slow ground (red border; spaceFeatures in src/core/spaces.ts) costs this much movement. */
+export const SLOW_GROUND_COST = 2;
+/** Entering a space with wild ground (green border) gives this much Wildmagic (ward and traits reduce it). */
+export const WILD_GROUND = 1;
 export const CAMP_HEAL = 3;
 export const CAMPS_PER_TURN = 2;
 export const ENCOUNTERS_PER_TURN = 1;
@@ -55,7 +56,7 @@ export const WOUND_DAMAGE_PER_LEVEL = 1;
 /** Enemy attack (activation or blitz ambush): dice = level × this + ENEMY_ATTACK_EXTRA_DICE; each wound = 1 damage. */
 export const ENEMY_ATTACK_DICE_PER_LEVEL = 1;
 /** ...plus this many dice on every enemy attack. */
-export const ENEMY_ATTACK_EXTRA_DICE = 1;
+export const ENEMY_ATTACK_EXTRA_DICE = 0;
 /** Spaces an activated enemy moves toward its target (it stops on reaching a wanderer; blitz enemies attack then). */
 export const ENEMY_STEPS = 3;
 

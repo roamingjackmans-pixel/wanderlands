@@ -2,23 +2,25 @@
 // wanderer miniatures, enemy tokens, the faction power track, a hover label and floating damage numbers.
 import * as THREE from 'three';
 import type { AvatarLook, EnemyDef, FactionSide, GameEvent, GameState, Hex, Pos, SpaceIcon, Terrain, TileDef, WandererDef } from '../core/types';
-import { buildSpaceGraph, iconAt, localSpaces, posKey, samePos, type SpaceGraph } from '../core/spaces';
+import { buildSpaceGraph, localSpaces, posKey, regionAt, samePos, type SpaceGraph } from '../core/spaces';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Content } from '../data';
 import {
   BOARD_K, HEX, TABLE_Y, canvasTex, clamp, damp, disposeMerged, easeOut, geo, hash, hexStr, hexToWorld, lerp, mat, mergeStatic, mesh, nearestSpace,
-  rimMaterial, seatAngle, smooth, spaceToWorld, type Anim,
+  rimMaterial, seatAngle, smooth, spaceToWorld, spaceUnder, type Anim,
 } from './util';
+import { hexTopGeometry, highlightMaterial, paintTileTop, regionMap, regionTexture, setTopUvs } from './regions';
+import { disposeMinis, enemyMini, isBoss, makeMiniMats, wandererMini, type MiniGeo, type MiniMats } from './minis';
 
 const key = (h: Hex): string => `${h.q},${h.r}`;
 const TILE_R = HEX * 0.95, TILE_H = 0.016;
 /** Pieces and enemy tokens: each sits on one space (3–6 per tile), so they are small; zoom in for a close look. */
 const PIECE_S = BOARD_K * 0.42, ENEMY_S = BOARD_K * 0.4;
+const EMPTY = new THREE.BufferGeometry();
 /** Several pieces on one space fan out this far (world units). */
 const SPREAD = 0.0115;
 /** A space's painted spot: radius in hex units (spaces.ts) and in props-local units (the props group is scaled BOARD_K). */
 export const SPOT_R = 0.16;
-const SPOT_L = SPOT_R * 0.1;
 /** Props are shrunk to this and kept off the spots. */
 const PROP_K = 0.45;
 /** Enemy token base radius (model units) – the edge it tips over on. */
@@ -68,30 +70,6 @@ function backTex(): THREE.CanvasTexture {
     c.fillStyle = 'rgba(200,170,100,0.9)'; c.beginPath(); c.arc(128, 125, 6, 0, Math.PI * 2); c.fill();
   });
 }
-function iconTex(i: SpaceIcon): THREE.CanvasTexture {
-  return canvasTex(128, 128, (c) => {
-    const bg = i === 'town' ? '#d8b25a' : i === 'wild' ? '#6aa04a' : '#7a6aa0';
-    c.fillStyle = '#20140a'; c.beginPath(); c.arc(64, 64, 62, 0, Math.PI * 2); c.fill();
-    c.fillStyle = bg; c.beginPath(); c.arc(64, 64, 54, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#20140a';
-    c.beginPath();
-    if (i === 'town') { c.moveTo(30, 60); c.lineTo(64, 30); c.lineTo(98, 60); c.lineTo(88, 60); c.lineTo(88, 96); c.lineTo(40, 96); c.lineTo(40, 60); c.closePath(); c.fill(); c.fillStyle = bg; c.fillRect(56, 72, 16, 24); }
-    else if (i === 'wild') { c.ellipse(64, 76, 18, 15, 0, 0, Math.PI * 2); c.fill(); for (const [x, y] of [[40, 54], [54, 40], [74, 40], [88, 54]]) { c.beginPath(); c.ellipse(x!, y!, 8, 10, 0, 0, Math.PI * 2); c.fill(); } }
-    else { c.arc(64, 58, 26, Math.PI, 0); c.lineTo(84, 84); c.lineTo(44, 84); c.closePath(); c.fill(); c.fillStyle = bg; c.beginPath(); c.arc(54, 60, 7, 0, Math.PI * 2); c.arc(74, 60, 7, 0, Math.PI * 2); c.fill(); c.fillRect(52, 76, 4, 8); c.fillRect(62, 76, 4, 8); c.fillRect(72, 76, 4, 8); }
-  });
-}
-
-/** A carved, painted round spot: a dark groove with a pale worn inside. */
-function spotTex(): THREE.CanvasTexture {
-  return canvasTex(64, 64, (c) => {
-    const g = c.createRadialGradient(32, 32, 6, 32, 32, 30);
-    g.addColorStop(0, 'rgba(245,228,186,0.42)'); g.addColorStop(0.72, 'rgba(225,200,150,0.5)'); g.addColorStop(0.8, 'rgba(30,18,8,0.85)');
-    g.addColorStop(0.93, 'rgba(30,18,8,0.85)'); g.addColorStop(1, 'rgba(30,18,8,0)');
-    c.fillStyle = g; c.beginPath(); c.arc(32, 32, 31, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = 'rgba(255,240,200,0.35)'; c.lineWidth = 1.5; c.beginPath(); c.arc(32, 32, 20, 0, Math.PI * 2); c.stroke();
-  });
-}
-
 function glowTex(): THREE.CanvasTexture {
   return canvasTex(64, 64, (c) => {
     const g = c.createRadialGradient(32, 32, 4, 32, 32, 32);
@@ -100,13 +78,16 @@ function glowTex(): THREE.CanvasTexture {
   });
 }
 
-interface TileObj { root: THREE.Group; flip: THREE.Group; props: THREE.Group; hex: Hex; terrain: Terrain | null; faceUp: boolean; id: string; anim: boolean }
-interface PieceObj { root: THREE.Group; seat: number; hex: Pos; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number; mine: boolean; own: THREE.Material[]; hold: boolean }
+interface TileObj { root: THREE.Group; flip: THREE.Group; props: THREE.Group; hex: Hex; terrain: Terrain | null; faceUp: boolean; id: string; anim: boolean; hl: THREE.Mesh | null; body: THREE.Mesh | null }
+/** A mini's meshes (body / glow / glass) and how to get its geometry at either detail level. */
+interface MiniSlot { meshes: [THREE.Mesh, THREE.Mesh, THREE.Mesh]; get: (hi: boolean) => MiniGeo; hi: boolean }
+interface PieceObj { root: THREE.Group; seat: number; hex: Pos; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number; mine: boolean; own: THREE.Material[]; hold: boolean; mini: MiniSlot }
 /** An enemy token. `tip` tips the whole token over its base edge (dormant: lying on its side); `shown` is the
  *  activity being drawn (it can lag the state while an omen waits to play); `mats` are this token's own materials (dimmed). */
 interface EnemyObj {
   root: THREE.Group; tip: THREE.Group; figure: THREE.Group; uid: number; hex: Pos; active: boolean; shown: boolean; anim: boolean; kind: string; dim: number;
-  hold: boolean; dying: boolean; glow: THREE.Mesh; glowT: number; mats: { m: THREE.MeshStandardMaterial; c: THREE.Color; e: number }[]; lastDim: number;
+  hold: boolean; dying: boolean; glow: THREE.Mesh; glowT: number; mats: { m: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial; c: THREE.Color }[]; lastDim: number;
+  mini: MiniSlot; br: number;
 }
 
 export class Board {
@@ -121,8 +102,6 @@ export class Board {
   private terrainMats = new Map<string, THREE.Material[]>();
   private backMat: THREE.MeshStandardMaterial;
   private sideMat = mat(0x3a2a1a, { rough: 0.8 });
-  private spotMat = new THREE.MeshStandardMaterial({ map: spotTex(), roughness: 0.7, transparent: true, depthWrite: false });
-  private spotRings: THREE.Mesh[] = [];
   /** Highlighted spaces / tiles (for drag snapping and clicks). */
   readonly moveSet = new Set<string>();
   readonly exploreSet = new Set<string>();
@@ -131,7 +110,6 @@ export class Board {
   private settled: GameEvent[] | null = null;
   private glowMat: THREE.MeshBasicMaterial | null = null;
   private spark: THREE.Sprite | null = null;
-  private iconMats = new Map<SpaceIcon, THREE.MeshStandardMaterial>();
   private rings: THREE.Mesh[] = [];
   private ringMove: THREE.MeshBasicMaterial;
   private ringExplore: THREE.MeshBasicMaterial;
@@ -194,9 +172,24 @@ export class Board {
     }
     return m;
   }
-  private iconMat(i: SpaceIcon): THREE.MeshStandardMaterial {
-    let m = this.iconMats.get(i);
-    if (!m) { m = new THREE.MeshStandardMaterial({ map: iconTex(i), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.15, emissiveMap: null, transparent: true }); this.iconMats.set(i, m); }
+  /** A face-up tile's own painted top: terrain, region borders, slow / wild bands, emblem badges (cached per tile). */
+  private tileMats = new Map<string, THREE.Material[]>();
+  /** Give a tile its painted top (once it shows face up). */
+  private paintTop(o: TileObj): void {
+    const def = this.content?.tiles[o.id];
+    if (o.body && def) o.body.material = this.tileMat(def);
+  }
+  private tileMat(def: TileDef): THREE.Material[] {
+    const k = `${def.id}|${def.terrain}|${def.spaces ?? ''}`;
+    let m = this.tileMats.get(k);
+    if (!m) {
+      const base = this.terrainMat(def.terrain)[1] as THREE.MeshStandardMaterial;
+      const top = base.clone();
+      top.map = paintTileTop(def, base.map!.image as HTMLCanvasElement, TILE_R / HEX, this.content?.enemies);
+      if (def.terrain === 'blighted') top.emissiveMap = base.map; // the blight glows, the painted lines don't
+      m = [this.sideMat, top, this.backMat];
+      this.tileMats.set(k, m);
+    }
     return m;
   }
 
@@ -205,7 +198,7 @@ export class Board {
     const root = new THREE.Group(); hexToWorld(ts.hex, root.position, TABLE_Y);
     const flip = new THREE.Group(); flip.position.y = TILE_H / 2; root.add(flip);
     const props = new THREE.Group(); props.position.y = TILE_H / 2; props.scale.setScalar(BOARD_K); flip.add(props);
-    const o: TileObj = { root, flip, props, hex: ts.hex, terrain: null, faceUp: ts.faceUp, id: ts.tile, anim: false };
+    const o: TileObj = { root, flip, props, hex: ts.hex, terrain: null, faceUp: ts.faceUp, id: ts.tile, anim: false, hl: null, body: null };
     root.userData.hex = ts.hex;
     this.tileGroup.add(root);
     this.dressTile(o);
@@ -221,12 +214,16 @@ export class Board {
     o.terrain = terrain;
     disposeMerged(o.props);
     o.flip.clear(); o.props.clear(); o.flip.add(o.props);
-    const body = mesh(geo('b:tile', () => new THREE.CylinderGeometry(TILE_R, TILE_R, TILE_H, 6)), this.terrainMat(terrain), 0, 0, 0, o.flip, false);
+    const tileG = geo('b:tile', () => { const g = new THREE.CylinderGeometry(TILE_R, TILE_R, TILE_H, 6); setTopUvs(g, TILE_R, (y) => y > 0); return g; });
+    // face-down tiles keep the plain terrain top until they turn up (painting regions costs a few ms a tile)
+    const body = mesh(tileG, def && o.faceUp ? this.tileMat(def) : this.terrainMat(terrain), 0, 0, 0, o.flip, false);
+    o.body = body;
     body.userData.hex = o.hex;
     const P = o.props, h = (n: number) => hash(o.hex.q * 7 + 13, o.hex.r * 11 + 5, n);
     // spaces (hex units) — props keep clear of them, out toward the tile edges
     const sdef = def ?? { id: o.id };
-    const spots = localSpaces(sdef);
+    // props keep off the piece spots and the emblem badges
+    const spots = [...localSpaces(sdef), ...regionMap(sdef, TILE_R / HEX, 64).badges];
     const at = (n: number, keep = 0.3): [number, number] => {
       let bx = 0, by = 0, bd = -1;
       for (let k = 0; k < 16; k++) {
@@ -300,13 +297,7 @@ export class Board {
     }
     // props are decoration: small, so the spots and the pieces on them read first
     for (const c of P.children) { c.scale.multiplyScalar(PROP_K); c.position.y *= PROP_K; }
-    // the spaces: carved round spots; the tile's icons (town / wild / crypt) sit on its first spaces
-    spots.forEach((s, i) => {
-      const ic = def ? iconAt(def, i) : null;
-      const d = mesh(geo('b:spot', () => new THREE.CircleGeometry(SPOT_L, 24).rotateX(-Math.PI / 2)), ic ? this.iconMat(ic) : this.spotMat,
-        s.x * 0.1, 0.0012 + i * 0.00002, s.y * 0.1, P, false);
-      d.userData.hex = o.hex;
-    });
+    // the spaces themselves are painted on the tile top (regions, borders, badges)
     // one draw call per material per tile instead of one per prop (props cast no shadow: too small to read)
     o.props.traverse((m) => { m.castShadow = false; });
     const vis = o.props.visible; o.props.visible = true;
@@ -315,120 +306,74 @@ export class Board {
   }
 
   // ------------------------------------------------------------------------------------------------- pieces
+  /** Sculpted minis share three materials (made on first use: needs a DOM canvas). */
+  private miniMats: MiniMats | null = null;
+  /** Detailed minis when zoomed in close; simple ones from the seated view. */
+  private detail = false;
+  private mm(): MiniMats { return (this.miniMats ??= makeMiniMats()); }
+  private miniSlot(root: THREE.Object3D, get: (hi: boolean) => MiniGeo, mats: [THREE.Material, THREE.Material, THREE.Material]): MiniSlot {
+    const g = get(this.detail);
+    const ms = [g.body, g.glow, g.glass].map((x, i) => {
+      const m = new THREE.Mesh(x ?? EMPTY, mats[i]!);
+      m.visible = !!x; m.castShadow = i === 0; m.receiveShadow = i === 0;
+      root.add(m);
+      return m;
+    }) as [THREE.Mesh, THREE.Mesh, THREE.Mesh];
+    ms[2].renderOrder = 2;
+    return { meshes: ms, get, hi: this.detail };
+  }
+  private applyDetail(s: MiniSlot): void {
+    if (s.hi === this.detail) return;
+    s.hi = this.detail;
+    const g = s.get(this.detail);
+    [g.body, g.glow, g.glass].forEach((x, i) => { const m = s.meshes[i]!; m.geometry = x ?? EMPTY; m.visible = !!x; });
+  }
+  /** Table: switch every mini to its detailed (zoomed in) or simple (seated view) geometry. */
+  setDetail(hi: boolean): void {
+    if (hi === this.detail) return;
+    this.detail = hi;
+    for (const p of this.pieces.values()) this.applyDetail(p.mini);
+    for (const e of this.enemies.values()) this.applyDetail(e.mini);
+  }
   private buildPiece(seat: number, w: WandererDef | undefined, tint: number): PieceObj {
     const root = new THREE.Group(); root.scale.setScalar(PIECE_S);
-    const look = w?.look ?? { color: 0xa0a0a0, hat: 'none', body: 'robe' };
-    const c = mat(look.color, { rough: 0.55 }), dark = mat(0x1e1812, { rough: 0.6 });
-    mesh(geo('b:pBase', () => new THREE.CylinderGeometry(0.03, 0.033, 0.008, 20)), dark, 0, 0.004, 0, root);
-    const ring = mesh(geo('b:pRing', () => new THREE.TorusGeometry(0.031, 0.0055, 6, 24).rotateX(Math.PI / 2)), mat(tint, { emissive: tint, ei: 0.75, rough: 0.4 }), 0, 0.008, 0, root, false);
-    const body = look.body;
-    const bodyG = body === 'robe' || body === 'cloak' ? geo('b:pRobe', () => new THREE.ConeGeometry(0.018, 0.05, 12)) : geo('b:pBody', () => new THREE.CapsuleGeometry(0.012, 0.024, 4, 10));
-    mesh(bodyG, body === 'plate' ? mat(look.color, { metal: 0.7, rough: 0.35 }) : c, 0, 0.034, 0, root);
-    mesh(geo('b:pHead', () => new THREE.SphereGeometry(0.011, 12, 10)), mat(0xe0b890), 0, 0.066, 0, root);
-    mesh(geo('b:pArm', () => new THREE.CapsuleGeometry(0.004, 0.018, 3, 6)), c, 0.014, 0.04, 0.004, root, false).rotation.z = 0.3;
-    mesh(geo('b:pStaff', () => new THREE.CylinderGeometry(0.0015, 0.0015, 0.07, 4)), mat(0x6a4a2a), 0.02, 0.04, 0.006, root, false);
-    if (body === 'cloak') mesh(geo('b:pCloak', () => new THREE.ConeGeometry(0.02, 0.045, 12, 1, true, Math.PI / 2, Math.PI)), mat(look.color, { side: THREE.DoubleSide }), 0, 0.034, -0.003, root, false);
-    switch (look.hat) {
-      case 'wizard': mesh(geo('b:pWiz', () => new THREE.ConeGeometry(0.012, 0.03, 10)), mat(0x3a2a6a), 0, 0.087, 0, root, false); mesh(geo('b:pBrim', () => new THREE.CylinderGeometry(0.018, 0.018, 0.002, 12)), mat(0x3a2a6a), 0, 0.073, 0, root, false); break;
-      case 'hood': mesh(geo('b:pHood', () => new THREE.SphereGeometry(0.013, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6)), c, 0, 0.068, -0.002, root, false); break;
-      case 'horned': for (const s of [-1, 1]) mesh(geo('b:pHorn', () => new THREE.ConeGeometry(0.003, 0.014, 5)), mat(0xece0c0), s * 0.011, 0.077, 0, root, false).rotation.z = -s * 0.7; break;
-      case 'crown': mesh(geo('b:pCrown', () => new THREE.CylinderGeometry(0.009, 0.009, 0.007, 8, 1, true)), mat(0xe0b040, { metal: 0.8, rough: 0.3, side: THREE.DoubleSide }), 0, 0.077, 0, root, false); break;
-      case 'mask': mesh(geo('b:pMask', () => new THREE.SphereGeometry(0.0115, 10, 8, -Math.PI / 2, Math.PI, 0.3, 2)), mat(0xeee6da, { side: THREE.DoubleSide }), 0, 0.066, 0.001, root, false); break;
-      case 'flowers': mesh(geo('b:pWreath', () => new THREE.TorusGeometry(0.01, 0.0025, 4, 10).rotateX(Math.PI / 2)), mat(0xff9ac0), 0, 0.074, 0, root, false); break;
-      default: break;
-    }
-    root.traverse((m) => { m.userData.piece = seat; });
+    const M = this.mm();
+    const mine = seat === this.mySeat;
     // your own piece: a soft rim light in your token colour so it stands out among the others
     const own: THREE.Material[] = [];
-    const mine = seat === this.mySeat;
-    if (mine) {
-      const swap = new Map<THREE.Material, THREE.Material>();
-      root.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || m === ring || Array.isArray(m.material)) return;
-        const base = m.material as THREE.MeshStandardMaterial;
-        if (!base.isMeshStandardMaterial) return;
-        let r = swap.get(base);
-        if (!r) { r = rimMaterial(base, tint, 0.55); swap.set(base, r); own.push(r); }
-        m.material = r;
-      });
-    }
+    const skin = mine ? rimMaterial(M.skin, tint, 0.55) : M.skin;
+    if (mine) own.push(skin);
+    const mini = this.miniSlot(root, (hi) => wandererMini(w, hi), [skin, M.glow, M.glass]);
+    // the painted base ring in the player's token colour
+    const ring = mesh(geo('b:pRing2', () => new THREE.TorusGeometry(0.0303, 0.0028, 6, 32).rotateX(Math.PI / 2)), mat(tint, { emissive: tint, ei: 0.75, rough: 0.4 }), 0, 0.0036, 0, root, false);
+    root.traverse((m) => { m.userData.piece = seat; });
     this.pieceGroup.add(root);
-    return { root, seat, hex: { q: 0, r: 0, s: 0 }, anim: false, ring, wanderer: w?.id ?? '', tint, mine, own, hold: false };
+    return { root, seat, hex: { q: 0, r: 0, s: 0 }, anim: false, ring, wanderer: w?.id ?? '', tint, mine, own, hold: false, mini };
   }
 
   // ------------------------------------------------------------------------------------------------- enemies
-  private blobMats = new Map<number, THREE.MeshStandardMaterial>();
-  private blobMat(col: number): THREE.MeshStandardMaterial {
-    let m = this.blobMats.get(col);
-    if (!m) { m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.15, transparent: true, opacity: 0.85, emissive: col, emissiveIntensity: 0.2 }); this.blobMats.set(col, m); }
-    return m;
-  }
   private buildEnemy(e: { uid: number; kind: string }, def: EnemyDef | undefined): EnemyObj {
     const root = new THREE.Group(); root.scale.setScalar(ENEMY_S);
-    const col = def?.look.color ?? 0x8a3a3a;
     // a glow under the token while it acts (omen); its own material so each can fade on its own
     this.glowMat ??= new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xff7a3a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const boss = isBoss(def);
     const glow = new THREE.Mesh(geo('b:eGlow', () => new THREE.PlaneGeometry(0.16, 0.16).rotateX(-Math.PI / 2)), this.glowMat.clone());
     glow.position.y = 0.0015; glow.visible = false; glow.renderOrder = 3; root.add(glow);
+    if (boss) glow.scale.setScalar(1.3);
     const tip = new THREE.Group(); root.add(tip);
-    mesh(geo('b:eBase', () => new THREE.CylinderGeometry(0.034, E_BASE, 0.01, 6)), mat(0x3a1010, { rough: 0.5 }), 0, 0.005, 0, tip);
-    mesh(geo('b:eRim', () => new THREE.TorusGeometry(0.034, 0.0045, 4, 6).rotateX(Math.PI / 2)), mat(0xe04a30, { emissive: 0xc02a14, ei: 1.1 }), 0, 0.01, 0, tip, false);
-    const fig = new THREE.Group(); fig.position.y = 0.01; tip.add(fig);
-    const m = mat(col, { rough: 0.55, flat: true }), eye = mat(0xffe060, { emissive: 0xffc020, ei: 1.2 });
-    const eyes = (y: number, z: number, x = 0.007) => { for (const s of [-1, 1]) mesh(geo('b:eEye', () => new THREE.SphereGeometry(0.003, 6, 4)), eye, s * x, y, z, fig, false); };
-    switch (def?.look.body ?? 'beast') {
-      case 'beast':
-        mesh(geo('b:bBody', () => new THREE.SphereGeometry(0.02, 10, 8).scale(1, 0.8, 1.4)), m, 0, 0.024, 0, fig);
-        mesh(geo('b:bHead', () => new THREE.SphereGeometry(0.013, 10, 8)), m, 0, 0.034, 0.026, fig);
-        for (const s of [-1, 1]) { mesh(geo('b:bHorn', () => new THREE.ConeGeometry(0.003, 0.014, 5)), mat(0xe8dcc0), s * 0.008, 0.048, 0.026, fig, false).rotation.z = -s * 0.5; for (const f of [-1, 1]) mesh(geo('b:bLeg', () => new THREE.CylinderGeometry(0.003, 0.003, 0.014, 4)), m, s * 0.011, 0.007, f * 0.014, fig, false); }
-        eyes(0.037, 0.037, 0.006);
-        break;
-      case 'humanoid':
-        mesh(geo('b:hBody', () => new THREE.CapsuleGeometry(0.012, 0.026, 4, 8)), m, 0, 0.03, 0, fig);
-        mesh(geo('b:hHead', () => new THREE.SphereGeometry(0.01, 10, 8)), m, 0, 0.058, 0, fig);
-        mesh(geo('b:hBlade', () => new THREE.BoxGeometry(0.002, 0.04, 0.005)), mat(0xc8c8d0, { metal: 0.8, rough: 0.3 }), 0.017, 0.04, 0.006, fig, false).rotation.z = -0.3;
-        eyes(0.06, 0.009, 0.004);
-        break;
-      case 'blob':
-        mesh(geo('b:blob', () => new THREE.SphereGeometry(0.024, 14, 10).scale(1, 0.75, 1)), this.blobMat(col), 0, 0.017, 0, fig);
-        eyes(0.026, 0.02, 0.008);
-        break;
-      case 'flyer':
-        mesh(geo('b:fBody', () => new THREE.SphereGeometry(0.011, 10, 8).scale(1, 1, 1.4)), m, 0, 0.045, 0, fig);
-        for (const s of [-1, 1]) { const w = mesh(geo('b:fWing', () => new THREE.BoxGeometry(0.03, 0.002, 0.018)), m, s * 0.022, 0.05, 0, fig); w.rotation.z = s * 0.45; }
-        mesh(geo('b:fPost', () => new THREE.CylinderGeometry(0.0015, 0.0015, 0.035, 4)), mat(0x2a2a2a), 0, 0.02, 0, fig, false);
-        eyes(0.048, 0.013, 0.004);
-        break;
-      case 'golem':
-        mesh(geo('b:gBody', () => new THREE.BoxGeometry(0.03, 0.028, 0.02)), m, 0, 0.026, 0, fig);
-        mesh(geo('b:gHead', () => new THREE.BoxGeometry(0.016, 0.014, 0.014)), m, 0, 0.048, 0.002, fig);
-        for (const s of [-1, 1]) mesh(geo('b:gArm', () => new THREE.BoxGeometry(0.009, 0.026, 0.01)), m, s * 0.021, 0.022, 0, fig);
-        mesh(geo('b:gRune', () => new THREE.CircleGeometry(0.005, 8)), mat(0x7ad0ff, { emissive: 0x3ab0ff, ei: 1.5 }), 0, 0.028, 0.0105, fig, false);
-        eyes(0.05, 0.0095, 0.004);
-        break;
-      case 'undead':
-        mesh(geo('b:uRibs', () => new THREE.CylinderGeometry(0.009, 0.012, 0.03, 6)), mat(0xd8d0b8, { flat: true }), 0, 0.025, 0, fig);
-        mesh(geo('b:uSkull', () => new THREE.SphereGeometry(0.012, 10, 8)), mat(0xe8e0c8), 0, 0.05, 0, fig);
-        mesh(geo('b:uShroud', () => new THREE.ConeGeometry(0.02, 0.04, 8, 1, true)), mat(col, { side: THREE.DoubleSide }), 0, 0.022, -0.002, fig, false);
-        for (const s of [-1, 1]) mesh(geo('b:uEye', () => new THREE.SphereGeometry(0.0035, 6, 4)), mat(0x40ffb0, { emissive: 0x20ff80, ei: 1.6 }), s * 0.005, 0.052, 0.01, fig, false);
-        break;
-    }
-    root.traverse((o) => { o.userData.enemy = e.uid; });
+    const fig = new THREE.Group(); tip.add(fig);
+    // base rim: the faction's colour, gold for bosses, else a dark red
+    const fc = def?.side !== undefined ? this.content?.campaign.factions[def.side]?.color : undefined;
+    const rim = fc ?? (boss ? 0xb08a3a : 0x7a2418);
     // own materials so a dormant token can dim without dimming every other one of its kind
-    const mats: EnemyObj['mats'] = [];
-    const swap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
-    tip.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || Array.isArray(m.material)) return;
-      const base = m.material as THREE.MeshStandardMaterial;
-      if (!base.isMeshStandardMaterial) return;
-      let r = swap.get(base);
-      if (!r) { r = base.clone(); swap.set(base, r); mats.push({ m: r, c: base.color.clone(), e: base.emissiveIntensity }); }
-      m.material = r;
-    });
+    const M = this.mm();
+    const own = [M.skin.clone(), M.glow.clone(), M.glass.clone()] as const;
+    const mats: EnemyObj['mats'] = own.map((m) => ({ m, c: m.color.clone() }));
+    const mini = this.miniSlot(fig, (hi) => enemyMini(def, rim, hi), [own[0], own[1], own[2]]);
+    root.traverse((o) => { o.userData.enemy = e.uid; });
     this.enemyGroup.add(root);
-    return { root, tip, figure: fig, uid: e.uid, hex: { q: 0, r: 0, s: 0 }, active: false, shown: false, anim: false, kind: e.kind, dim: 0, hold: false, dying: false, glow, glowT: 0, mats, lastDim: -1 };
+    const br = mini.get(this.detail).radius;
+    return { root, tip, figure: fig, uid: e.uid, hex: { q: 0, r: 0, s: 0 }, active: false, shown: false, anim: false, kind: e.kind, dim: 0, hold: false, dying: false, glow, glowT: 0, mats, lastDim: -1, mini, br };
   }
 
   // ------------------------------------------------------------------------------------------------- track
@@ -571,6 +516,7 @@ export class Board {
       else if (o.id !== ts.tile) { o.id = ts.tile; o.terrain = null; this.dressTile(o); }
       if (held.flips.has(k)) continue;
       if (!o.anim && o.faceUp !== ts.faceUp) { o.flip.rotation.z = ts.faceUp ? 0 : Math.PI; o.props.visible = ts.faceUp; }
+      if (ts.faceUp && !o.faceUp) this.paintTop(o);
       o.faceUp = ts.faceUp;
     }
     for (const [k, o] of this.tiles) if (!seen.has(k)) { disposeMerged(o.root); this.tileGroup.remove(o.root); this.tiles.delete(k); }
@@ -624,7 +570,7 @@ export class Board {
     }
     for (const t of this.tiles.values()) {
       const ts = g.tiles.find((x) => x.hex.q === t.hex.q && x.hex.r === t.hex.r);
-      if (ts && !t.anim && t.faceUp !== ts.faceUp) { t.faceUp = ts.faceUp; t.flip.rotation.z = ts.faceUp ? 0 : Math.PI; t.props.visible = ts.faceUp; }
+      if (ts && !t.anim && t.faceUp !== ts.faceUp) { if (ts.faceUp) this.paintTop(t); t.faceUp = ts.faceUp; t.flip.rotation.z = ts.faceUp ? 0 : Math.PI; t.props.visible = ts.faceUp; }
     }
     for (const o of this.enemies.values()) if (!o.anim && o.root.scale.x < ENEMY_S * 0.5 && !o.dying) o.root.scale.setScalar(ENEMY_S);
     this.placeAll();
@@ -656,10 +602,13 @@ export class Board {
     if (!def) return hexToWorld(p, out, TILE_TOP);
     return spaceToWorld(p, def, out, TILE_TOP);
   }
-  /** The face-up space nearest to world (x, z), optionally only highlighted ones. */
+  /** The face-up space whose painted region is under world (x, z) (d = 0); with `onlyHighlighted`, a highlighted
+   *  region under it, else the nearest highlighted space (d = its distance) for forgiving drops. */
   spaceAt(x: number, z: number, onlyHighlighted = false): { pos: Pos; d: number } | null {
-    return nearestSpace(x, z, (h) => (this.tiles.get(key(h))?.faceUp ? this.defAt(h) : undefined),
-      onlyHighlighted ? (p) => this.moveSet.has(posKey(p)) : undefined);
+    const under = spaceUnder(x, z, (h) => (this.tiles.get(key(h))?.faceUp ? this.defAt(h) : undefined));
+    if (under && (!onlyHighlighted || this.moveSet.has(posKey(under)))) return { pos: under, d: 0 };
+    if (!onlyHighlighted) return null;
+    return nearestSpace(x, z, (h) => (this.tiles.get(key(h))?.faceUp ? this.defAt(h) : undefined), (p) => this.moveSet.has(posKey(p)));
   }
 
   /** Who stands on a space, in a stable order: wanderers by seat, then enemies by uid. */
@@ -733,26 +682,44 @@ export class Board {
       i++;
     }
     for (; i < this.rings.length; i++) this.rings[i]!.visible = false;
-    i = 0;
+    // reachable spaces: the whole region is tinted gold with a glowing edge (one overlay per tile, bits per region)
+    for (const t of this.tiles.values()) { const u = this.hlUniforms(t, false); if (u) u.uBits.value = 0; }
     for (const p of move) {
-      let r = this.spotRings[i];
-      if (!r) {
-        r = new THREE.Mesh(geo('b:spotRing', () => new THREE.RingGeometry(SPOT_R * HEX * 1.08, SPOT_R * HEX * 1.55, 28).rotateX(-Math.PI / 2)), this.ringMove);
-        r.renderOrder = 2; this.group.add(r); this.spotRings.push(r);
-      }
-      r.visible = true;
-      this.spotPos(p, r.position); r.position.y = TILE_TOP + 0.0025;
-      r.userData.pos = p;
-      i++;
+      const t = this.tiles.get(key(p));
+      const u = t && this.hlUniforms(t, true);
+      if (u) u.uBits.value += 2 ** p.s;
     }
-    for (; i < this.spotRings.length; i++) this.spotRings[i]!.visible = false;
+    for (const t of this.tiles.values()) this.showHl(t);
   }
-
-  /** Show the hover ring on a space (dragging / pointing at a spot). */
+  private hlTiles: TileObj[] = [];
+  /** A tile's highlight overlay uniforms (made on demand: `make`). */
+  private hlUniforms(t: TileObj, make: boolean): { uBits: { value: number }; uHover: { value: number }; uOp: { value: number } } | null {
+    if (!t.hl) {
+      const def = this.defAt(t.hex);
+      if (!make || !def) return null;
+      const m = highlightMaterial(regionTexture(def, TILE_R / HEX));
+      t.hl = new THREE.Mesh(geo('b:hlTop', () => hexTopGeometry(TILE_R)), m);
+      t.hl.renderOrder = 2; t.hl.visible = false;
+      hexToWorld(t.hex, t.hl.position, TILE_TOP + 0.0012);
+      this.group.add(t.hl); this.hlTiles.push(t);
+    }
+    return (t.hl.material as THREE.ShaderMaterial).uniforms as unknown as { uBits: { value: number }; uHover: { value: number }; uOp: { value: number } };
+  }
+  private showHl(t: TileObj): void {
+    if (!t.hl) return;
+    const u = (t.hl.material as THREE.ShaderMaterial).uniforms;
+    t.hl.visible = t.faceUp && (u.uBits!.value > 0 || u.uHover!.value >= 0);
+  }
+  private hovered: Pos | null = null;
+  /** Light up the region under the pointer / the dragged piece (null: none). */
   hoverSpace(p: Pos | null): void {
-    if (!p) { this.hoverRing.visible = false; return; }
-    this.hoverRing.visible = true;
-    this.spotPos(p, this.hoverRing.position); this.hoverRing.position.y = TILE_TOP + 0.003;
+    if (this.hovered && p && samePos(this.hovered, p)) return;
+    if (this.hovered) { const t = this.tiles.get(key(this.hovered)); const u = t && this.hlUniforms(t, false); if (u && t) { u.uHover.value = -1; this.showHl(t); } }
+    this.hovered = p;
+    if (!p) return;
+    const t = this.tiles.get(key(p));
+    const u = t && this.hlUniforms(t, true);
+    if (u && t) { u.uHover.value = p.s; this.showHl(t); }
   }
 
   setHover(h: Hex | null, kind: 'tile' | 'piece' | 'enemy' | null, target: THREE.Object3D | null): void {
@@ -810,6 +777,7 @@ export class Board {
     if (!o) return Promise.resolve();
     const dur = this.reduced ? 0.45 : 0.8;
     o.anim = true; o.props.visible = true;
+    this.paintTop(o);
     o.flip.rotation.z = Math.PI;
     let t = 0;
     return new Promise((res) => {
@@ -980,7 +948,8 @@ export class Board {
     const a = k * (Math.PI / 2 - 0.08);
     o.tip.rotation.z = a;
     // rotate about the base edge at x = -E_BASE (it stays on the tile), then centre the lying figure on its spot
-    o.tip.position.set(-E_BASE + E_BASE * Math.cos(a) + k * 0.028, E_BASE * Math.sin(a) * 0.98, 0);
+    const r = o.br;
+    o.tip.position.set(-r + r * Math.cos(a) + k * 0.028 * (r / E_BASE), r * Math.sin(a) * 0.98, 0);
   }
 
   setPower(side: FactionSide, to: number): void { this.markerTarget[side] = to; }
@@ -992,10 +961,10 @@ export class Board {
       const target = e.shown ? 0 : 1;
       if (Math.abs(e.dim - target) > 0.0005) e.dim = Math.abs(e.dim - target) < 0.002 ? target : lerp(e.dim, target, damp(this.reduced ? 9 : 5, dt));
       if (!(e.anim && e.dying)) this.tipTo(e, smooth(e.dim));
-      e.figure.position.y = 0.01 + (1 - e.dim) * (Math.sin(t * 2 + e.uid) * 0.0015);
+      if (!this.reduced && e.dim < 0.01 && e.shown) e.figure.rotation.y = Math.sin(t * 0.7 + e.uid) * 0.12; // a slow look around while active
       if (Math.abs(e.dim - e.lastDim) > 0.002) {
         e.lastDim = e.dim;
-        for (const x of e.mats) { x.m.color.copy(x.c).multiplyScalar(1 - 0.5 * e.dim); x.m.emissiveIntensity = x.e * (1 - 0.75 * e.dim); }
+        for (const x of e.mats) { x.m.color.copy(x.c).multiplyScalar(1 - 0.5 * e.dim); }
       }
       if (e.glowT > 0) {
         e.glowT = Math.max(0, e.glowT - dt / (this.reduced ? 1.0 : 1.6));
@@ -1013,6 +982,7 @@ export class Board {
     // highlight pulse
     const pulse = 0.55 + Math.sin(t * 3) * 0.25;
     this.ringMove.opacity = pulse; this.ringExplore.opacity = pulse;
+    for (const tl of this.hlTiles) if (tl.hl?.visible) (tl.hl.material as THREE.ShaderMaterial).uniforms.uOp!.value = 0.55 + pulse * 0.45;
     const tp = this.game && this.game.pending.kind !== 'gameOver' ? this.pieces.get(this.game.turn) : undefined;
     this.turnGlow.visible = !!tp;
     if (tp) {
@@ -1037,7 +1007,11 @@ export class Board {
   }
   dispose(): void {
     for (const p of this.pieces.values()) this.dropPiece(p);
-    for (const m of this.blobMats.values()) m.dispose();
+    disposeMinis();
+    for (const m of this.tileMats.values()) { const t = m[1] as THREE.MeshStandardMaterial; t.map?.dispose(); t.dispose(); }
+    this.tileMats.clear();
+    for (const t of this.hlTiles) if (t.hl) { const m = t.hl.material as THREE.ShaderMaterial; (m.uniforms.uMap!.value as THREE.Texture).dispose(); m.dispose(); }
+    if (this.miniMats) { for (const m of [this.miniMats.skin, this.miniMats.glow, this.miniMats.glass]) m.dispose(); for (const t of this.miniMats.textures) t.dispose(); this.miniMats = null; }
     for (const g of this.trackGeo) g.dispose();
     this.trackTex?.dispose();
   }

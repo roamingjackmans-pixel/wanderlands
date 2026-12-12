@@ -30,6 +30,8 @@ export interface Avail {
   quests: string[];
   fight: number[];
   camp: boolean;
+  /** a shop is on your space: Visit the market */
+  shop?: boolean;
 }
 
 export interface HudCtx {
@@ -271,6 +273,7 @@ export function renderHud(x: HudCtx): HTMLElement {
         const def = e ? c.enemies[e.kind] : null;
         return btn(`Fight ${def?.name ?? 'enemy'}${e ? ` (level ${x.enemyLevel(e.kind)})` : ''}`, () => x.act({ a: 'fight', enemy: uid }), { disabled: out, cls: 'danger' });
       }),
+      a.shop ? btn('Visit the market', () => x.act({ a: 'shop' }), { disabled: out, title: 'Browse the shop on this space (uses your encounter for the turn)' }) : null,
       a.camp ? btn('Camp', () => x.act({ a: 'camp' }), { disabled: out, title: 'Rest: recover health and trade with wanderers here' }) : null,
       x.trade ? btn('Trade', () => x.setTrade(!x.trade!.open), { cls: x.trade.open ? 'on' : '', title: 'Give items or glimmer to a wanderer on your tile (free while camping)' }) : null,
       btn('End turn', () => x.act({ a: 'endTurn' }), { cls: out ? 'primary' : '' }),

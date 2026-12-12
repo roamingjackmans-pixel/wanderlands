@@ -6,7 +6,7 @@
   monster, story and piece of art is original, in a post-apocalyptic fantasy world (the Sundering).
 - **D2 Stats are the seven sigils**: Might, Agility, Grit, Insight, Charm, Knack, Spark. Radiation is **Wildmagic**
   (owner's pick). Money is **glimmer**.
-- **D3 Rune dice.** Three d6 with zones (crown, heart, hands, feet), hit stars and wound fangs. Tests count hits;
+- **D3 Rune dice.** Three d6 with body parts (head, body, arms, legs; drawn as a figure, D14), hit stars and wound claws. Tests count hits;
   fights count faces landing on the enemy's weak zones. Matching sigils grant rerolls. The rules roll the dice with
   the seeded RNG; the table animates the throw to land on those faces.
 - **D4 Modes.** Solo (empty chairs, goal 11). Online the host picks Rivals (first to their own goal) or Team (pooled
@@ -35,3 +35,7 @@
   else). An invite is a pop-up with Join; the Friends screen (main menu) has your friend code, add by code,
   requests, who's online and where, and Join for a friend already at a table. `?join=CODE` joins a table from a
   link (invites from other games open here that way).
+- **D14 Body-part hit markers** (owner's request, 2026-12-11): every die face is a small standing figure with the parts
+  it strikes painted in (own art: a plain peg figure drawn from src/ui/body.ts, a gold star, a red claw slash); every
+  enemy shows the parts you can hit, and a die counts only if it strikes one of them. The same figure is used on the
+  3D dice, the fight panel and the enemy cards. Faces rebalanced so each part is struck by 3 of 6 faces.

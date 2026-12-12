@@ -14,21 +14,36 @@ the values below are the current ones. Bot balance results: `docs/balance/report
 - Both factions start at 0 power.
 
 ## Spaces
-Every hex tile holds **3–6 spaces** (`src/core/spaces.ts`; a tile's `spaces` sets it, otherwise it is picked from the
-tile id). Town tiles have at least 4, the start tile 5. A tile's icon sits on its **first space** (space 0); its
-enemies appear on its **last spaces**. Spaces touch inside a tile by its layout (3: all touch; 4: a ring; 5–6: a centre
-touching a ring), and across each tile edge the closest pair of spaces touch (often a second pair too). Wanderers and
-enemies always stand on a space.
+Every hex tile is carved into **3–6 spaces** (`src/core/spaces.ts`; a tile's `spaces` sets the count, otherwise it is
+picked from the tile id): irregular regions with curving borders, unique to each tile and the same in every game. Town
+tiles have at least 4 spaces, the start tile 5. Two spaces **touch** when their regions share a border, inside a tile
+or across a tile edge. Wanderers and enemies always stand on a space.
+
+**What is on a space** (`spaceFeatures`). Every space holds something:
+- an **encounter**: a city (town deck), wild or crypt. A tile's icons fill its first spaces (space 0 first);
+- a **shop** (a market): a town tile's city is followed by its shop space;
+- an **enemy lair**: each enemy the tile spawns gets a lair, on the last free spaces; some lairs share a space with an
+  encounter or shop (an enemy guarding it);
+- any space still empty gets the tile's main encounter.
+
+**Ground** (the border colour):
+- **slow** (red): entering it costs 2 movement;
+- **wild** (green): entering it gives 1 Wildmagic (ward and traits reduce it);
+- normal: nothing.
+The tile's terrain sets the odds: mountains and marshes are mostly slow, blighted land and craters mostly wild. City,
+shop and start-tile spaces are always normal ground.
 
 ## A turn
 **2 actions**, in any mix, repeats allowed. When the actions run out the turn passes by itself.
-- **Move**: up to **3 spaces** along touching spaces, face-up tiles only. Entering a space on another tile whose
-  terrain is mountain or marsh costs **2** of the 3. You may step onto a space with an awake hostile enemy, but you
-  stop there (you can't pass through it). Each time you enter a blighted tile from another tile you take 1 Wildmagic
-  (ward cancels it). **Blitz** enemies attack as soon as you arrive on their space.
-- **Explore**: flip a hidden tile next to the tile you stand on (from any of its spaces). Its enemies appear dormant.
-- **Encounter**: stand on the space holding the icon (town / wild / crypt), with no awake hostile enemy on that space.
-  Once per turn. Draws the top card of that deck.
+- **Move**: up to **3 movement** along touching spaces, face-up tiles only. Each space costs 1, or 2 if its ground is
+  slow. You may step onto a space with an awake hostile enemy, but you stop there (you can't pass through it). Every
+  wild-ground space you enter gives 1 Wildmagic. **Blitz** enemies attack as soon as you arrive on their space.
+- **Explore**: flip a hidden tile next to the tile you stand on (from any of its spaces). Its enemies appear dormant on
+  their lairs.
+- **Encounter**: stand on the space holding that deck's icon, with no awake hostile enemy on that space. Draws the top
+  card of that deck.
+- **Shop**: stand on a shop space with no awake hostile enemy on it. Opens the market (3 interactions, as below).
+- **One visit a turn**: an encounter and a shop visit share one limit: one of them per turn.
 - **Quest**: anywhere on a tile whose tag matches the current step of an open quest; opens that quest's library card.
 - **Fight**: any enemy on your space (a dormant one wakes up), or an awake enemy on a touching space if your weapon is
   ranged.
@@ -45,23 +60,30 @@ straight to the shop, and one that chains to another card goes straight to that 
 unless marked keep (then they go to the bottom of their deck).
 
 ## Rune dice
-3 dice. Each die has six faces:
+3 dice. Each face shows a little standing figure (head, body, arms, legs as separate shapes): the **body parts that
+face strikes** are painted blue, the rest are a faint outline. A gold **star** in the corner marks a skill-test
+success; a red **claw slash** marks a wound. Every part is struck by 3 of the 6 faces.
 
-| Face | Zones | Test success | Wound |
+| Face | Strikes | Star (test success) | Claw (wound) |
 |---|---|---|---|
-| 0 | crown | yes | |
-| 1 | heart | yes | |
-| 2 | hands + feet | yes | |
-| 3 | feet | | yes |
-| 4 | hands | | |
-| 5 | crown + heart | | yes |
+| 0 | head | yes | |
+| 1 | body + arms | yes | |
+| 2 | arms + legs | yes | |
+| 3 | legs | | yes |
+| 4 | head + body + arms | | |
+| 5 | head + body + legs | | yes |
+
+Each enemy shows the **body parts you can hit** (its `weak` zones: on its hover card and in the fight panel). Chance a
+die hits: open in 1 part 3/6; in 2 parts 4/6 (head+body, body+arms) or 5/6 (the rest); in 3 parts 6/6. So a level-1
+enemy open in 2 parts almost always falls to 3 dice (96–99.5% before rerolls); a level-3 enemy open in 1 part needs all
+three dice (12.5% before rerolls).
 
 - **Skill test**: success = number of success faces ≥ the difficulty. Rerolls: one per tested sigil you hold, +1 if your
   familiar helps with one of those sigils, +1 per reroll perk of a tested sigil. Each reroll lets you reroll any dice
   you pick.
-- **Fight**: a die hits if any of its zones (plus your weapon's bonus zones) is one of the enemy's weak zones. Hits
-  needed = enemy level, +1 if armored, never more than 3. Rerolls: one per weapon sigil you hold, plus matching
-  reroll perks. When you accept the roll:
+- **Fight**: a die hits if any part it strikes (plus your weapon's bonus parts: "every die also strikes the body") is one
+  the enemy can take. Hits needed = enemy level, +1 if armored, never more than 3. Rerolls: one per weapon sigil you
+  hold, plus matching reroll perks. When you accept the roll:
   - you take (wound faces − armor − ignore-wound perks) × enemy level damage (Wildmagic instead if the enemy is
     `wild`);
   - if you scored enough hits the enemy dies, and you gain XP equal to its level and +1 kill. `loot` enemies drop an
@@ -85,7 +107,7 @@ unless marked keep (then they go to the bottom of their deck).
      and attack at their next activation.
   4. The omen goes to the agenda discard. If it was a faction agenda, that faction gains **+1 power**.
 - **Blitz** enemies also attack a wanderer who moves onto their space (see Move).
-- **Enemy attack**: 1 die per enemy level, +1. Each wound face does 1 damage (armor and ignore-wound perks cancel wounds;
+- **Enemy attack**: 1 die per enemy level. Each wound face does 1 damage (armor and ignore-wound perks cancel wounds;
   `wild` enemies give Wildmagic instead).
 - When the agenda deck runs out, the discard is reshuffled and the faction with less power gains +1 (both if tied).
   If no omen can be drawn at all (every agenda card is in someone's hand), the trailing faction gains +1 the same way,
@@ -113,7 +135,7 @@ Ward (on apparel and trinkets) cancels that much of each Wildmagic gain.
   - **effect** perks: used once, for free.
 
 ## Shop
-Opened by town encounters. 3 interactions:
+Opened by a shop space (the Shop action) or by town encounters. 3 interactions:
 - **buy**: pay the item's cost; the row refills from the deck;
 - **sell**: get the cost − 1 (never below 0);
 - **leave**.

@@ -1,7 +1,9 @@
 // Cards over the table for whatever the game is waiting on: encounters, dice rolls, results, the shop, level ups,
 // discards. Built from GameState.pending; only the named player gets live buttons, everyone else sees it read-only.
-import { agendaDetail, itemDetail, itemLines, withDetail } from './details';
-import type { Action, DieFace, GameState, Sigil } from '../core/types';
+import { ABILITY_TEXT, agendaDetail, enemyDetail, enemyFigure, itemDetail, itemLines, needText, withDetail } from './details';
+import type { Action, DieFace, GameState, Sigil, Zone } from '../core/types';
+import { WOUND_DAMAGE_PER_LEVEL } from '../data/balance';
+import { bodyFigure, fightDieView, partsOf, partsText, type DieView } from './body';
 import type { Content } from '../data';
 import { btn, h } from './dom';
 import { sigilBadge } from './menus';
@@ -20,6 +22,8 @@ export interface OverlayCtx {
   busy: boolean;
   act(a: Action): void;
   toggleDie(i: number): void;
+  /** an enemy kind's level right now (X levels follow faction power) */
+  enemyLevel?(kind: string): number;
 }
 
 function who(g: GameState, seat: number): string {
@@ -79,44 +83,8 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
     case 'result':
       return card('result', h('h2', { class: 'display' }, p.title), h('p', { class: 'story' }, p.text),
         mine ? btn('Continue', () => x.act({ a: 'continue' }), { cls: 'primary' }) : waiting);
-    case 'roll': {
-      let weak: string[] = [];
-      let bonus: string[] = [];
-      let title = 'Skill test';
-      if (p.purpose === 'fight') {
-        const e = g.enemies.find((n) => n.uid === p.enemy);
-        const def = e ? c.enemies[e.kind] : null;
-        weak = def?.weak ?? [];
-        const wpn = g.players[p.player]?.equipped.weapon;
-        bonus = (wpn && c.items[wpn]?.bonusZones) || [];
-        title = `Fight: ${def?.name ?? 'enemy'}`;
-      } else if (p.card !== undefined && p.option !== undefined) {
-        const opt = c.encounters[p.card]?.options[p.option];
-        if (opt?.test) title = `Test: ${opt.test.sigils.map(sigilName).join(' or ')}`;
-      }
-      const cnt = countRoll(p.dice, x.faces, p.purpose, weak as never, bonus as never);
-      if (x.score !== null) cnt.got = x.score;
-      const word = p.purpose === 'fight' ? 'Hits' : 'Successes';
-      return h('div', { class: 'overlay roll' }, h('div', { class: 'panel wood roll-panel', role: 'dialog', 'aria-modal': 'false', 'aria-label': title },
-        h('h3', { class: 'display' }, title),
-        h('div', { class: `tally ${cnt.got >= p.need ? 'pass' : 'short'}` }, `${word}: ${cnt.got} / ${p.need} needed`,
-          p.purpose === 'fight' ? h('span', { class: 'small muted' }, ` · Wounds: ${cnt.wounds}`) : null),
-        p.purpose === 'fight' && weak.length ? h('p', { class: 'small muted' }, `Weak spots: ${weak.join(', ')}`) : null,
-        h('div', { class: 'dice-chips' }, ...p.dice.map((f, i) => {
-          const face = x.faces[f];
-          const good = face ? (p.purpose === 'test' ? face.hit : face.zones.some((z) => weak.includes(z) || bonus.includes(z))) : false;
-          return h('button', {
-            type: 'button', class: `die ${good ? 'good' : ''} ${face?.wound && p.purpose === 'fight' ? 'wound' : ''} ${x.selected.has(i) ? 'sel' : ''}`,
-            disabled: !mine || p.rerolls <= 0, 'aria-pressed': String(x.selected.has(i)),
-            title: face ? `${face.zones.join(', ')}${face.hit ? ' · success' : ''}${face.wound ? ' · wound' : ''}` : '',
-            onclick: () => x.toggleDie(i),
-          }, good ? '✦' : '·', face?.wound && p.purpose === 'fight' ? h('small', null, '⚔') : null);
-        })),
-        mine ? h('div', { class: 'row' },
-          btn(`Reroll selected (${p.rerolls} left)`, () => x.act({ a: 'reroll', dice: [...x.selected] }), { disabled: p.rerolls <= 0 || x.selected.size === 0 }),
-          btn('Accept', () => x.act({ a: 'acceptRoll' }), { cls: 'primary' })) : waiting,
-        mine && p.rerolls > 0 ? h('p', { class: 'small muted' }, 'Click dice on the table or here to pick them for a reroll.') : null));
-    }
+    case 'roll':
+      return rollPanel(x, p, mine, waiting);
     case 'shop': {
       const buyer = g.players[p.player];
       const sellable = buyer ? buyer.inventory : [];
@@ -159,6 +127,82 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
     }
   }
   return null;
+}
+
+type RollPending = Extract<GameState['pending'], { kind: 'roll' }>;
+
+function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLElement | null): HTMLElement {
+  const { g, c } = x;
+  const fight = p.purpose === 'fight';
+  let weak: Zone[] = [];
+  let bonus: Zone[] = [];
+  let title = 'Skill test';
+  let head: HTMLElement | null = null;
+  let level = 1;
+  let wild = false;
+  if (fight) {
+    const e = g.enemies.find((n) => n.uid === p.enemy);
+    const def = e ? c.enemies[e.kind] : undefined;
+    weak = def?.weak ?? [];
+    const wpn = g.players[p.player]?.equipped.weapon;
+    bonus = (wpn && c.items[wpn]?.bonusZones) || [];
+    level = def ? (x.enemyLevel?.(def.id) ?? (typeof def.level === 'number' ? def.level : 1)) : 1;
+    wild = !!def?.abilities.includes('wild');
+    title = `Fight: ${def?.name ?? 'enemy'}`;
+    if (def) {
+      head = withDetail(h('div', { class: 'fight-head', tabindex: 0, 'aria-label': `${def.name}: hover for details` },
+        enemyFigure(def, 64),
+        h('div', { class: 'fight-info' },
+          h('h3', { class: 'display' }, def.name, h('span', { class: 'lvl' }, ` level ${level}`)),
+          h('div', { class: 'can-hit' }, 'You can hit: ', h('b', null, partsText(weak))),
+          h('div', { class: 'small' }, needText(def, level)),
+          bonus.length ? h('div', { class: 'small weapon-note' }, `Your weapon: every die also strikes the ${partsText(bonus)}`) : null,
+          def.abilities.length ? h('div', { class: 'abil-row' }, ...def.abilities.map((a) => h('span', { class: 'abil', title: ABILITY_TEXT[a].text }, ABILITY_TEXT[a].name))) : null)),
+      () => enemyDetail(def, level, c));
+    }
+  } else if (p.card !== undefined && p.option !== undefined) {
+    const opt = c.encounters[p.card]?.options[p.option];
+    if (opt?.test) title = `Test: ${opt.test.sigils.map(sigilName).join(' or ')}`;
+  }
+  const cnt = countRoll(p.dice, x.faces, p.purpose, weak, bonus);
+  if (x.score !== null) cnt.got = x.score;
+  const dmg = level * WOUND_DAMAGE_PER_LEVEL;
+  const chips = p.dice.map((f, i) => {
+    const face = x.faces[f];
+    if (!face) return null;
+    const v: DieView = fight ? fightDieView(face, weak, bonus)
+      : { parts: partsOf(face.zones), good: face.hit, viaWeapon: false, wound: false, star: face.hit, label: face.hit ? 'Success (star)' : 'No star' };
+    return h('button', {
+      type: 'button', class: `die ${fight ? 'fight' : 'test'} ${v.good ? 'good' : ''} ${v.wound ? 'wound' : ''} ${x.selected.has(i) ? 'sel' : ''}`,
+      disabled: !mine || p.rerolls <= 0, 'aria-pressed': String(x.selected.has(i)), 'aria-label': `Die ${i + 1}: ${v.label}`, title: v.label,
+      onclick: () => x.toggleDie(i),
+    },
+      fight ? bodyFigure(v.parts, { size: 54 }) : h('span', { class: `star-big ${v.star ? 'on' : ''}` }, v.star ? '★' : '·'),
+      fight && v.wound ? h('span', { class: 'claw', 'aria-hidden': 'true' }, clawSvg()) : null,
+      h('span', { class: 'die-tag' }, fight ? (v.good ? (v.viaWeapon ? 'HIT · weapon' : 'HIT') : 'miss') : (v.star ? 'star' : '—')));
+  });
+  const word = fight ? 'Hits' : 'Stars';
+  return h('div', { class: 'overlay roll' }, h('div', { class: `panel wood roll-panel ${fight ? 'fight' : 'test'}`, role: 'dialog', 'aria-modal': 'false', 'aria-label': title },
+    head ?? h('h3', { class: 'display' }, title),
+    h('div', { class: `tally ${cnt.got >= p.need ? 'pass' : 'short'}` }, `${word}: ${cnt.got} / ${p.need} needed`,
+      fight ? h('span', { class: 'wounds' }, ` · Wounds: ${cnt.wounds}`, cnt.wounds ? h('span', { class: 'small muted' }, ` (×${dmg} ${wild ? 'Wildmagic' : 'damage'} each, less armor)`) : null) : null),
+    !fight ? h('p', { class: 'small muted' }, 'Each star is a success.') : null,
+    h('div', { class: 'dice-chips' }, ...chips),
+    fight ? h('p', { class: 'small muted key' }, h('i', { class: 'k match' }), 'part it can take (a hit) ', h('i', { class: 'k lit' }), 'struck, no good ',
+      bonus.length ? [h('i', { class: 'k bonus' }), 'weapon '] : null) : null,
+    mine ? h('div', { class: 'row' },
+      btn(`Reroll selected (${p.rerolls} left)`, () => x.act({ a: 'reroll', dice: [...x.selected] }), { disabled: p.rerolls <= 0 || x.selected.size === 0 }),
+      btn('Accept', () => x.act({ a: 'acceptRoll' }), { cls: 'primary' })) : waiting,
+    mine && p.rerolls > 0 ? h('p', { class: 'small muted' }, 'Click dice on the table or here to pick them for a reroll.') : null));
+}
+
+/** The red claw slash (wound mark), same as on the dice. */
+function clawSvg(): SVGSVGElement {
+  const span = document.createElement('span');
+  span.innerHTML = '<svg viewBox="0 0 30 30" width="18" height="18" aria-hidden="true" fill="none" stroke-linecap="round">'
+    + [['#4a0406', 5.5], ['#e02424', 3.2]].map(([col, w]) => [-1, 0, 1].map((i) => { const o = i * 6; return `<path d="M${22 + o} 4 Q${15 + o * 0.5} 14 ${8 + o} 26" stroke="${col}" stroke-width="${w}"/>`; }).join('')).join('')
+    + '</svg>';
+  return span.firstChild as SVGSVGElement;
 }
 
 /** The campaign intro, read once at the start of a new game. */

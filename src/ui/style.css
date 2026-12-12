@@ -298,16 +298,37 @@ button.tag { cursor: pointer; min-height: 30px; }
 .oeff.fail { color: #8a2c22; }
 .oneed { color: #8a2c22; font-style: italic; }
 .overlay.roll { align-items: flex-end; padding-bottom: 110px; }
-.roll-panel { max-width: 440px; text-align: center; }
+.roll-panel { max-width: 480px; text-align: center; }
+.fight-head { display: flex; gap: 12px; align-items: center; text-align: left; padding: 6px 8px; margin-bottom: 6px; border-radius: 10px; background: rgba(0,0,0,.18); }
+.fight-head .body-wrap { background: #f1e3c2; border-radius: 10px; padding: 4px; border: 2px solid var(--brass-lo); display: inline-flex; }
+.fight-head h3 { margin: 0 0 2px; }
+.fight-head .lvl { font: 600 .7em var(--sans); color: var(--muted); }
+.can-hit { font-size: 1.02em; }
+.can-hit b { color: #7fb4ff; }
+.weapon-note { color: #6fd6cc; }
+.abil-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+.abil { font-size: .75em; padding: 1px 7px; border-radius: 9px; background: rgba(201,162,39,.2); border: 1px solid var(--brass-lo); cursor: help; }
 .tally { font: 700 1.2em var(--sans); }
+.tally .wounds { color: #ff9b8a; }
 .tally.pass { color: var(--good); }
 .tally.short { color: #ff9b8a; }
-.dice-chips { display: flex; gap: 10px; justify-content: center; margin: 10px 0; }
-.die { width: 56px; height: 56px; border-radius: 10px; border: 2px solid var(--brass-lo); background: #f1e3c2; color: var(--ink); font: 700 1.5em var(--display); cursor: pointer; position: relative; }
-.die.good { background: #fff3b0; border-color: var(--brass); }
-.die.wound small { position: absolute; top: 2px; right: 4px; font-size: .5em; color: var(--red); }
+.dice-chips { display: flex; gap: 10px; justify-content: center; margin: 10px 0 4px; }
+.die { width: 78px; height: 90px; border-radius: 10px; border: 2px solid var(--brass-lo); background: #f1e3c2; color: var(--ink); font: 700 1.5em var(--display); cursor: pointer; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px; }
+.die .body-wrap { display: inline-flex; }
+.die.good { background: #fff3b0; border-color: var(--brass-hi); box-shadow: 0 0 10px rgba(240,207,90,.55); }
+.die .die-tag { font: 700 11px var(--sans); letter-spacing: .04em; color: #7a6650; }
+.die.good .die-tag { color: #6b4600; }
+.die .claw { position: absolute; top: 3px; left: 4px; line-height: 0; }
+.die .star-big { font-size: 1.5em; color: #b9a88a; line-height: 1; }
+.die .star-big.on { color: #e0a210; text-shadow: 0 1px 0 #6a4304; }
 .die.sel { box-shadow: 0 0 0 3px #5fb0ff; transform: translateY(-3px); }
 .die:disabled { cursor: default; }
+.roll-panel .key { display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 2px 0 6px; }
+.roll-panel .key .k { width: 11px; height: 11px; border-radius: 3px; display: inline-block; margin-left: 6px; }
+.k.match { background: #f0b419; border: 1px solid #7a4f00; } .k.lit { background: #1f6fe0; border: 1px solid #0d3a80; } .k.bonus { background: #17a398; border: 1px solid #0b5c55; }
+.enemy-hit-row { display: flex; gap: 10px; align-items: center; }
+.enemy-hit-row .body-wrap { background: #f8eed6; border-radius: 8px; border: 1px solid rgba(90,68,48,.35); padding: 2px; display: inline-flex; flex: none; }
+.detail-enemy ul li b { color: #5a3a10; }
 .shop-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
 .shop-row .item { padding: 10px; display: flex; flex-direction: column; gap: 4px; }
 .shop-row .item p { flex: 1; }
@@ -408,3 +429,7 @@ button.tag { cursor: pointer; min-height: 30px; }
 .omen-card .omen-line { margin-top: 4px; }
 @keyframes omen-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .omen-card { animation: none; } }
+.tally .wounds .small { display: block; font-weight: 400; }
+.detail-tip .ground.slow { color: #b02a1e; font-weight: 600; }
+.detail-tip .ground.wild { color: #1f8a3c; font-weight: 600; }
+.detail-tip:has(.detail-space) { width: auto; max-width: 320px; }

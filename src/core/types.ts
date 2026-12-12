@@ -397,6 +397,7 @@ export type Action =
   | { a: 'move'; to: Pos } // up to 2 spaces (path checked by the engine)
   | { a: 'explore'; hex: Hex } // flip an adjacent facedown tile
   | { a: 'encounter'; deck: 'wild' | 'town' | 'crypt' }
+  | { a: 'shop' } // open the market on a shop space (one encounter or shop visit per turn)
   | { a: 'quest'; questId: string } // quest action at your tile
   | { a: 'fight'; enemy: number }
   | { a: 'camp' } // recover, trade-ready

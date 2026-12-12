@@ -14,7 +14,8 @@ apply(g: GameState, seat: number, act: Action): { ok: true; state: GameState } |
   // (wake, then attack or move up to ENEMY_STEPS toward their target); events omen → enemyMove/enemyAttack/dice; round++.
 // Positions: wanderers and enemies stand on a space, Pos = { q, r, s } (tile hex + space index; src/core/spaces.ts).
 legalMoves(g, seat): Pos[]            // spaces one move action reaches (≤ MOVE_SPACES along the space graph, face-up only,
-                                      // mountain/marsh space on another tile costs HEAVY_TERRAIN_COST, awake enemies stop you)
+                                      // a slow-ground space costs SLOW_GROUND_COST, awake enemies stop you)
+spaceFeature(g, p: Pos): SpaceFeature | null    // what is on a space: { icon, shop, lair, ground } (spaces.ts spaceFeatures)
 explorable(g, seat): Hex[]            // facedown tiles next to the tile you stand on
 spaceGraph(g): SpaceGraph             // Map<posKey, Pos[]>: which spaces touch (whole board); cached per layout
 fightable(g, seat): number[]          // enemy uids: on your space (dormant too), or awake on a touching space with a ranged weapon
@@ -23,8 +24,9 @@ isSpace(g, p: Pos): boolean           // p is a real space of a board tile
 enemyTarget(g, uid): { seat, distance } | null  // who that enemy goes for at its next activation (nearest, then least HP left)
 omenClassOf(g, kind): string          // the omen class an enemy kind answers to (EnemyDef.omenClass ?? kind)
 buyPrice(g, seat, item): number; sellPrice(g, seat, item): number   // market prices after traits
-availableActions(g, seat): { move: Pos[], explore: Hex[], encounter: ('wild'|'town'|'crypt')[], quests: string[], fight: number[], camp: boolean }
-  // encounter: only the icon on your space; move/explore/fight as above
+availableActions(g, seat): { move: Pos[], explore: Hex[], encounter: ('wild'|'town'|'crypt')[], quests: string[], fight: number[], camp: boolean, shop: boolean }
+  // encounter: only the icon on your space; shop: a shop on your space → send { a: 'shop' } (opens the market).
+  // An encounter and a shop visit share one limit per turn (usedEncounterThisTurn).
 influence(g, seat): number            // current points from that player's agenda hand (rules in types AgendaRule)
 teamInfluence(g): number; goalFor(g): number   // rivals/solo: per-player goal; team: pooled goal
 enemyLevel(g, enemyKind): number
@@ -55,11 +57,12 @@ class Table {
   settleEvents(): void                // show the last setGame state as is, skipping its events (fast mode / timeouts)
   rollDice(faces: number[], seat: number, rerolled?: number[]): Promise<void>  // throw + settle on these faces
   setDiceSelectable(on: boolean): void; onDieClick?: (index: number) => void
-  setHighlights(move: Pos[], explore: Hex[]): void  // gold rings on reachable spaces, blue rings round flippable tiles
-  onSpaceClick?: (p: Pos) => void     // a spot on a face-up tile (or a piece standing on a highlighted spot) was clicked
-  onHexClick?: (h: Hex) => void       // a tile was clicked off its spots (face-down tiles: explore), or your piece
+  setHighlights(move: Pos[], explore: Hex[]): void  // reachable regions tinted gold with a glowing edge; blue rings round flippable tiles
+  onSpaceClick?: (p: Pos) => void     // a space's painted region on a face-up tile (or a piece standing on a highlighted one) was clicked
+  onHexClick?: (h: Hex) => void       // a face-down tile was clicked (explore), or your piece
                                       // was dropped on a highlighted face-down tile
   onEnemyClick?: (uid: number) => void
+  onEnemyHover?: (uid: number | null) => void  // pointer moved onto an enemy token (its uid) or off it (null): enemy card
   onPieceDrop?: (p: Pos) => void      // you dragged your own piece; it snaps to the nearest highlighted space (your turn only)
   setDragEnabled(on: boolean): void
   emote(seat: number, e: Emote): void // body animation; never moves board pieces (smack shakes cups/candles only)
@@ -72,12 +75,20 @@ class Table {
 }
 ```
 Input: left mouse picks/drags; hold right mouse to look (yaw ±100°, pitch limited). `window.__wl.table`.
-Board: each face-up tile shows its 3–6 spaces as carved spots (positions from `src/core/spaces.ts` × HEX, same axial
-layout as `hexToWorld`); its town/wild/crypt icons sit on its first spots; props are small and kept off the spots.
-Face-down tiles show no spots. Pieces and enemy tokens are sized for one spot; several on a space fan out. Enemies stand
-upright while active and lie on their side (dimmer) while dormant. A new state's events hold whatever they animate
-(moving pieces/enemies, flips, deaths, spawns, enemies an omen wakes) until `playEvents` or `settleEvents` shows it.
-Helpers in `src/scene/util.ts`: `spaceToWorld(pos, tileDef, out)`, `nearestSpace(x, z, defOf, ok?)`.
+Board: each face-up tile's top is painted per tile (`src/scene/regions.ts`): its terrain, the curvy cream borders of its
+3–6 regions (`regionAt` from `src/core/spaces.ts`), a red band inside slow regions and a green band inside wild ones,
+and round emblem badges for what each space holds (city, shop, wild, crypt, enemy lair with the lair enemy's class
+symbol; two side by side when a space holds two). Pieces stand at the region centres (`localSpaces` × HEX); props are
+small and kept off centres and badges. Clicks and drops pick the region under the pointer (`spaceUnder`). Face-down
+tiles show their rune back. Several pieces on a space fan out. A new state's events hold whatever they animate (moving
+pieces/enemies, flips, deaths, spawns, enemies an omen wakes) until `playEvents` or `settleEvents` shows it.
+Miniatures (`src/scene/minis.ts`): every enemy kind and wanderer is a procedurally sculpted mini (swept / lathed /
+noise-deformed parts, vertex-painted, merged), built once per kind and detail level and cached; three shared materials
+(skin with a bump map, unlit glow + atlas, glass). Detailed versions (≤ 6k triangles) while zoomed in (zoom > ~0.45),
+simple ones (≤ ~1.2k) from the seat. Each enemy base has a faction / gold (boss) / dark red rim and a small bronze plate
+on its front: a body silhouette with its weak zones lit. Enemies stand upright while active and lie on their side
+(dimmer) while dormant. Gallery: `scene-demo.html?lineup=verdant|alembic|hollow|wanderers` (`&far`, `&from=4&n=4`).
+Helpers in `src/scene/util.ts`: `spaceToWorld(pos, tileDef, out)`, `spaceUnder(x, z, defOf)`, `nearestSpace(x, z, defOf, ok?)`.
 
 ## Menus and HUD: `src/ui/*` + `src/app.ts` + `src/main.ts`
 

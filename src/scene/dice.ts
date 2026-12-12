@@ -1,55 +1,63 @@
-// Three rune dice: canvas-painted faces (zone icons, a star for a hit, a fang for a wound) and a scripted throw that
-// tumbles along an arc, bounces twice and settles on the required face.
+// Three rune dice: canvas-painted faces (a little standing figure with the body parts that face strikes painted in,
+// a gold star for a skill-test success, a red claw slash for a wound) and a scripted throw that tumbles along an
+// arc, bounces twice and settles on the required face.
 import * as THREE from 'three';
-import type { DieFace, Zone } from '../core/types';
+import type { DieFace } from '../core/types';
 import { DIE_FACES } from '../data/balance';
+import { BODY_COLORS, BODY_PATHS, ZONES } from '../ui/body';
 import { TABLE_Y, canvasTex, clamp, easeOut, lerp, seatToWorld } from './util';
 
 export const DIE = 0.044;
 
-function drawZone(c: CanvasRenderingContext2D, z: Zone, x: number, y: number, s: number): void {
+/** The body figure (src/ui/body.ts paths) at (x, y) top-left, scaled from its 100-unit box. */
+function drawFigure(c: CanvasRenderingContext2D, f: DieFace, x: number, y: number, s: number): void {
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100);
-  c.fillStyle = '#3a1d0c'; c.strokeStyle = '#3a1d0c'; c.lineWidth = 8; c.lineJoin = 'round';
-  c.beginPath();
-  if (z === 'head') {
-    c.moveTo(-40, 25); c.lineTo(-45, -25); c.lineTo(-20, 0); c.lineTo(0, -35); c.lineTo(20, 0); c.lineTo(45, -25); c.lineTo(40, 25); c.closePath(); c.fill();
-  } else if (z === 'body') {
-    c.moveTo(0, 35); c.bezierCurveTo(-60, -5, -30, -50, 0, -18); c.bezierCurveTo(30, -50, 60, -5, 0, 35); c.fill();
-  } else if (z === 'arms') {
-    c.moveTo(-28, 38); c.lineTo(-30, -5);
-    for (let i = 0; i < 4; i++) { const fx = -24 + i * 15; c.lineTo(fx, -38 + Math.abs(i - 1.5) * 6); c.lineTo(fx + 10, -38 + Math.abs(i - 1.5) * 6); c.lineTo(fx + 10, -5); }
-    c.lineTo(36, -12); c.lineTo(42, -2); c.lineTo(28, 38); c.closePath(); c.fill();
-  } else {
-    c.ellipse(-6, 8, 22, 30, 0.2, 0, Math.PI * 2); c.fill();
-    for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(-24 + i * 14 + 6, -32 + Math.abs(i - 1.5) * 4, 7, 0, Math.PI * 2); c.fill(); }
+  c.lineJoin = 'round';
+  for (const z of ZONES) {
+    const lit = f.zones.includes(z);
+    for (const d of BODY_PATHS[z]) {
+      const p = new Path2D(d);
+      if (lit) {
+        c.fillStyle = BODY_COLORS.lit; c.fill(p);
+        c.strokeStyle = BODY_COLORS.litEdge; c.lineWidth = 3.2; c.stroke(p);
+      } else {
+        c.fillStyle = 'rgba(90,60,30,0.10)'; c.fill(p);
+        c.strokeStyle = 'rgba(90,60,30,0.55)'; c.lineWidth = 2.4; c.stroke(p);
+      }
+    }
   }
   c.restore();
 }
 function drawStar(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  c.fillStyle = '#c8901a'; c.strokeStyle = '#5a3a08'; c.lineWidth = 3; c.beginPath();
+  c.fillStyle = '#f2b51c'; c.strokeStyle = '#6a4304'; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
   c.closePath(); c.fill(); c.stroke();
 }
-function drawFang(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  c.fillStyle = '#9a1c1c'; c.beginPath();
-  c.moveTo(x - r, y - r * 0.8); c.quadraticCurveTo(x, y - r * 0.3, x + r, y - r * 0.8); c.quadraticCurveTo(x + r * 0.2, y, x, y + r); c.quadraticCurveTo(x - r * 0.2, y, x - r, y - r * 0.8); c.fill();
+/** Three curved claw rakes, top-right to bottom-left: a dark edge under a bright red stroke. */
+function drawClaw(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  c.save(); c.translate(x, y); c.lineCap = 'round';
+  for (const [w, col] of [[r * 0.42, '#4a0406'], [r * 0.26, '#e02424']] as const) {
+    c.lineWidth = w; c.strokeStyle = col;
+    for (let i = -1; i <= 1; i++) {
+      const o = i * r * 0.55;
+      c.beginPath(); c.moveTo(r * 0.75 + o, -r * 0.95); c.quadraticCurveTo(o * 0.5 + r * 0.15, -r * 0.15, -r * 0.75 + o, r * 0.95); c.stroke();
+    }
+  }
+  c.restore();
 }
 
 function drawFace(c: CanvasRenderingContext2D, f: DieFace): void {
-  {
-    const gr = c.createRadialGradient(64, 64, 10, 64, 64, 90); gr.addColorStop(0, '#efe2c4'); gr.addColorStop(1, '#c9b48c');
-    c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
-    c.strokeStyle = 'rgba(80,50,20,0.55)'; c.lineWidth = 5; c.strokeRect(6, 6, 116, 116);
-    const n = f.zones.length;
-    f.zones.forEach((z, i) => drawZone(c, z, n === 1 ? 64 : 42 + i * 44, n === 1 ? 62 : 58 + (i % 2 ? 6 : -6), n === 1 ? 62 : 40));
-    if (f.hit) drawStar(c, 104, 104, 15);
-    if (f.wound) drawFang(c, 24, 104, 13);
-  }
+  const gr = c.createRadialGradient(64, 64, 10, 64, 64, 90); gr.addColorStop(0, '#f4e8cc'); gr.addColorStop(1, '#cdb890');
+  c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
+  c.strokeStyle = 'rgba(80,50,20,0.55)'; c.lineWidth = 5; c.strokeRect(6, 6, 116, 116);
+  drawFigure(c, f, 9, 9, 110);
+  if (f.hit) drawStar(c, 103, 26, 17);
+  if (f.wound) drawClaw(c, 25, 27, 15);
 }
 export function faceTexture(f: DieFace): THREE.CanvasTexture { return canvasTex(128, 128, (c) => drawFace(c, f)); }
-/** All six faces in one 3×2 atlas so a die is one draw call (was six). */
+/** All six faces in one 3×2 atlas so a die is one draw call (was six); 256 px a face so it stays crisp zoomed in. */
 function atlasTexture(faces: DieFace[]): THREE.CanvasTexture {
-  return canvasTex(384, 256, (c) => faces.forEach((f, i) => { c.save(); c.translate((i % 3) * 128, Math.floor(i / 3) * 128); drawFace(c, f); c.restore(); }));
+  return canvasTex(768, 512, (c) => faces.forEach((f, i) => { c.save(); c.translate((i % 3) * 256, Math.floor(i / 3) * 256); c.scale(2, 2); drawFace(c, f); c.restore(); }));
 }
 
 // BoxGeometry material order: +x, -x, +y, -y, +z, -z. Face i lives on side i. Rotation that brings side i up:

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Hex, Pos, TileDef } from '../core/types';
-import { localSpaces, spaceWorld } from '../core/spaces';
+import { localSpaces, regionAt, spaceWorld } from '../core/spaces';
 
 /** Table felt surface height (world y). */
 export const TABLE_Y = 0.8;
@@ -207,3 +207,13 @@ export const reducedMotion = (): boolean =>
 
 /** A tiny tween runner: every animation in the scene is a function of time that returns true when finished. */
 export type Anim = (dt: number) => boolean;
+
+/** The space whose painted region lies under world (x, z) (null off the board / on a tile `defOf` skips). */
+export function spaceUnder(x: number, z: number, defOf: (h: Hex) => SpaceDef | undefined): Pos | null {
+  const h = worldToHex(x, z);
+  const def = defOf(h);
+  if (!def) return null;
+  const cx = HEX * SQ3 * (h.q + h.r / 2), cz = HEX * 1.5 * h.r;
+  const s = regionAt(def, (x - cx) / HEX, (z - cz) / HEX);
+  return s < 0 ? null : { q: h.q, r: h.r, s };
+}
