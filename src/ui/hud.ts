@@ -191,6 +191,7 @@ export function renderHud(x: HudCtx): HTMLElement {
     h('div', { class: `turn ${myTurn ? 'mine' : ''}`, 'aria-live': 'polite' },
       myTurn ? 'Your turn' : `${nameOf(g, c, g.turn)}’s turn`,
       h('span', { class: 'muted small' }, ` · Round ${g.round}`),
+      g.players.length > 1 ? h('span', { class: 'muted small first-player', title: 'Starts each round. Passes left each time the agenda deck runs out.' }, ` · First: ${nameOf(g, c, g.first)}`) : null,
       myTurn ? h('span', { class: 'actions-left' }, `Actions left: ${live.actionsLeft}`) : null,
       myTurn && live.moveLeft > 0 ? h('span', { class: 'move-left' }, ` · Movement left: ${live.moveLeft}`) : null,
       h('button', { type: 'button', class: 'fold-toggle', 'aria-expanded': String(tOpen), 'aria-label': tOpen ? 'Collapse the faction track' : 'Expand the faction track', title: tOpen ? 'Collapse' : 'Expand: influence and the faction track', onclick: () => x.toggleFold('track') }, tOpen ? '▴' : '▾')),

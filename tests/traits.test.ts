@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply, buyPrice, newGame, sellPrice, spaceGraph } from '../src/core/engine';
-import { MAX_HP } from '../src/data/balance';
+import { MAX_HP, STARTER_SELL } from '../src/data/balance';
 import { TRAITS, WANDERERS, contentFor } from '../src/data';
 import { traitRuleText, wandererDetail } from '../src/ui/details';
 
@@ -25,6 +25,10 @@ describe('trait rules', () => {
     expect(buyPrice(g, 2, item.id)).toBe(item.cost);
     expect(sellPrice(g, 1, item.id)).toBe(item.cost);
     expect(sellPrice(g, 2, item.id)).toBe(item.cost - 1);
+    // starting gear is worth a couple of glimmer to anyone
+    const starter = Object.values(c.items).find((i) => i.tags?.includes('starter'))!;
+    expect(sellPrice(g, 1, starter.id)).toBe(STARTER_SELL);
+    expect(sellPrice(g, 2, starter.id)).toBe(STARTER_SELL);
   });
 
   it('Glimmer-nose finds glimmer when revealing a tile', () => {

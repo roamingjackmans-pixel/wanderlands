@@ -212,6 +212,7 @@ export function sellPrice(g: GameState, seat: number, item: string): number {
   const d = C(g).items[item];
   const p = g.players[seat];
   if (!d || !p) return 0;
+  if (d.tags?.includes('starter')) return B.STARTER_SELL;
   return traitRules(g, p).some((r) => r.k === 'sellFull') ? d.cost : Math.max(0, d.cost - B.SELL_LOSS);
 }
 
@@ -251,6 +252,8 @@ export function newGame(opts: SetupOptions): GameState {
     mode: opts.mode,
     round: 1,
     turn: 0,
+    first: 0,
+    rotateFirst: false,
     actionsLeft: B.ACTIONS_PER_TURN,
     moveLeft: 0,
     turnStride: 0,
@@ -370,6 +373,7 @@ function drawAgenda(g: GameState): string | null {
   if (!g.decks.agendas.length && g.discards.agendas.length) {
     g.decks.agendas = shuffle(g, g.discards.agendas);
     g.discards.agendas = [];
+    g.rotateFirst = true; // the deck has gone round: the first player passes left when this round ends
     // the deck ran out: the trailing faction (both if tied) gains ground
     const [a, b] = g.power;
     log(g, g.turn, 'The agenda deck is reshuffled; the trailing faction gathers strength.');
@@ -573,7 +577,7 @@ export function spaceFeature(g: GameState, at: Pos): SpaceFeature | null {
 
 /** Can this wanderer open the market on their space right now (shop space, no awake hostile enemy, turn's visit unused)? */
 function canShop(g: GameState, p: PlayerState): boolean {
-  return !!spaceFeature(g, p.hex)?.shop && !g.usedEncounterThisTurn && blockersHere(g, p.hex, p).length === 0;
+  return !!spaceFeature(g, p.hex)?.shop && blockersHere(g, p.hex, p).length === 0;
 }
 
 /** The encounter icon on the space a wanderer stands on (or null). */
@@ -605,7 +609,7 @@ export function availableActions(g: GameState, seat: number): Available {
   const safe = blockersHere(g, p.hex, p).length === 0;
   const encounter: ('wild' | 'town' | 'crypt')[] = [];
   const icon = iconHere(g, seat);
-  if (safe && g.usedEncounterThisTurn === false && icon && g.decks[icon].length) encounter.push(icon);
+  if (safe && icon && g.decks[icon].length) encounter.push(icon); // as often as you have actions (owner's rule)
   return {
     move: legalMoves(g, seat),
     explore: explorable(g, seat),
@@ -1223,8 +1227,20 @@ const plural = (name: string): string => (/^the /i.test(name) || /s$/.test(name)
 // Turn flow
 
 function endTurn(g: GameState): void {
-  g.turn = (g.turn + 1) % g.players.length;
-  if (g.turn === 0) endOfRound(g);
+  const n = g.players.length;
+  g.turn = (g.turn + 1) % n;
+  if (g.turn === g.first) {
+    endOfRound(g);
+    // the agenda deck ran out this round: the first player passes to the left
+    if (g.rotateFirst && (g.pending as Pending).kind !== 'gameOver') {
+      g.rotateFirst = false;
+      if (n > 1) {
+        g.first = (g.first + 1) % n;
+        g.turn = g.first;
+        log(g, g.first, `The agenda deck has gone round: ${pname(g, g.first)} goes first now.`);
+      }
+    }
+  }
   g.actionsLeft = B.ACTIONS_PER_TURN;
   g.moveLeft = 0;
   g.turnStride = 0;
@@ -1240,6 +1256,7 @@ function endOfRound(g: GameState): void {
     // every agenda card is in someone's hand: the clock still ticks, as if the deck had been reshuffled
     const [a, b] = g.power;
     log(g, g.turn, 'No omen can be drawn; the trailing faction gathers strength.');
+    g.rotateFirst = true;
     if (a <= b) addPower(g, 0, B.RESHUFFLE_POWER, g.turn);
     if (b <= a && (g.pending as Pending).kind !== 'gameOver') addPower(g, 1, B.RESHUFFLE_POWER, g.turn);
     if ((g.pending as Pending).kind === 'gameOver') return;
@@ -1553,7 +1570,6 @@ function step(g: GameState, seat: number, act: Action): string | null {
       return null;
     }
     case 'encounter': {
-      if (g.usedEncounterThisTurn) return 'One encounter or shop visit per turn.';
       if (iconHere(g, seat) !== act.deck) return 'There is nothing like that on your space.';
       if (blockersHere(g, p.hex, p).length) return 'An enemy blocks you: fight it or move away.';
       const id = g.decks[act.deck].shift();
@@ -1565,7 +1581,6 @@ function step(g: GameState, seat: number, act: Action): string | null {
     }
     case 'shop': {
       if (!spaceFeature(g, p.hex)?.shop) return 'There is no shop on your space.';
-      if (g.usedEncounterThisTurn) return 'One encounter or shop visit per turn.';
       if (blockersHere(g, p.hex, p).length) return 'An enemy blocks you: fight it or move away.';
       g.actionsLeft--;
       g.usedEncounterThisTurn = true;

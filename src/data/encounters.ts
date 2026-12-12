@@ -194,7 +194,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     id: 't-street-preacher', deck: 'town', title: 'The Street Preacher',
     text: 'A preacher on a barrel shouts that the Sundering was a punishment, and the next one is due on Thursday.',
     options: [
-      { label: 'Heckle', flavor: 'You cup your hands around your mouth and wait for a pause in the sermon.', test: { sigils: ['C', 'I'], diff: 1 }, effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 1 }], text: 'The crowd laughs and tosses you coins.', fail: [{ k: 'damage', n: 1 }], failText: 'The crowd throws vegetables. At you.' },
+      { label: 'Heckle', flavor: 'You cup your hands around your mouth and wait for a pause in the sermon.', test: { sigils: ['C', 'I'], diff: 1 }, effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 2 }], text: 'The crowd laughs and tosses you coins.', fail: [{ k: 'damage', n: 1 }], failText: 'The crowd throws vegetables. At you.' },
       { label: 'Listen to the whole sermon', flavor: 'You stand at the back and give the preacher your full attention.', effects: [{ k: 'cleanse', n: 1 }, { k: 'endTurn' }], text: 'Long. Surprisingly soothing.' },
       { label: 'Ask what happens on Thursday', flavor: 'You raise your hand politely and ask what exactly is planned for Thursday.', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }], text: 'He has no idea, but he lets slip who pays him.', fail: [], failText: 'He tells you Thursday is coming, and that is all he will say.' },
     ],

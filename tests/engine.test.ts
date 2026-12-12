@@ -371,8 +371,11 @@ describe('encounters', () => {
     expect(g.players[0]!.damage).toBe(3);
     g = ok(g, 0, { a: 'continue' });
     expect(g.decks.town).toEqual(['t2', 't1']); // keep: back to the bottom
-    expect(availableActions(g, 0).encounter).toEqual([]);
-    expect(err(g, 0, { a: 'encounter', deck: 'town' })).toMatch(/One encounter/);
+    // the second action may take the same space's encounter again
+    expect(availableActions(g, 0).encounter).toEqual(['town']);
+    g = ok(g, 0, { a: 'encounter', deck: 'town' });
+    expect(g.pending).toMatchObject({ kind: 'encounter', card: 't2' });
+    expect(g.actionsLeft).toBe(0);
   });
 
   it('encounters only on the space holding the icon', () => {
@@ -388,7 +391,7 @@ describe('encounters', () => {
     expect(availableActions(g, 0).camp).toBe(true);
   });
 
-  it('the shop action opens the market only on a shop space, once a turn with encounters', () => {
+  it('the shop action opens the market only on a shop space, as often as you have actions', () => {
     let g = start(1, 'solo');
     const shopAt = P('start', spaceFeatures(FC.tiles.start!).findIndex((f) => f.shop));
     expect(shopAt.s).toBeGreaterThanOrEqual(0);
@@ -405,10 +408,9 @@ describe('encounters', () => {
     expect(g.pending).toEqual({ kind: 'shop', player: 0, interactions: 3 });
     expect(g.actionsLeft).toBe(1);
     g = ok(g, 0, { a: 'leaveShop' });
-    expect(availableActions(g, 0).shop).toBe(false);
-    expect(err(g, 0, { a: 'shop' })).toMatch(/per turn/);
+    expect(availableActions(g, 0).shop).toBe(true); // the second action can visit again
     g.players[0]!.hex = P('start', 0);
-    expect(availableActions(g, 0).encounter).toEqual([]); // the turn's visit is used
+    expect(availableActions(g, 0).encounter).toEqual(['town']);
   });
 
   it('lairs: a revealed tile spawns each enemy dormant on its lair space', () => {
@@ -1198,13 +1200,37 @@ describe('enemy attacks are fights', () => {
     expect(g.turn).toBe(0);
   });
 
+  it('the first player passes left after a round in which the agenda deck ran out', () => {
+    let g = start(2);
+    g.enemies = [];
+    g = ok(g, 0, { a: 'endTurn' });
+    g = ok(g, 1, { a: 'endTurn' });
+    expect(g.first).toBe(0); // the deck has cards: nothing changes
+    expect(g.turn).toBe(0);
+    g.decks.agendas = [];
+    g.discards.agendas = ['f0', 'f0'];
+    g = ok(g, 0, { a: 'endTurn' });
+    g = ok(g, 1, { a: 'endTurn' }); // the omen draw reshuffles the deck
+    expect(g.first).toBe(1);
+    expect(g.turn).toBe(1);
+    expect(g.rotateFirst).toBe(false);
+    g = ok(g, 1, { a: 'endTurn' });
+    expect(g.turn).toBe(0);
+    const round = g.round;
+    g = ok(g, 0, { a: 'endTurn' }); // back to the first player: a new round
+    expect(g.round).toBe(round + 1);
+    expect(g.turn).toBe(1);
+  });
+
   it('a version 4 save has nobody Well Rested', () => {
     const old = JSON.parse(JSON.stringify(start(2)));
     old.version = 4;
     for (const p of old.players) { delete p.rested; delete p.agendasOwed; }
+    delete old.first; delete old.rotateFirst;
     const back = migrate(JSON.stringify(old))!;
     expect(back.version).toBe(SAVE_VERSION);
     expect(back.players.every((p) => p.rested === false && p.agendasOwed === 0)).toBe(true);
+    expect(back.first).toBe(0);
   });
 
   it('a version 2 save gains an empty attack queue', () => {

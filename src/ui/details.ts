@@ -5,7 +5,7 @@
 import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, Terrain, TileDef, TraitRule, WandererDef } from '../core/types';
 import type { SpaceFeature } from '../core/spaces';
 import { hitsToKill } from '../core/dice';
-import { ARMORED_EXTRA, DICE, DIE_FACES, SLOW_GROUND_COST, SWIFT_STEPS, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
+import { ARMORED_EXTRA, DICE, DIE_FACES, SLOW_GROUND_COST, STARTER_SELL, SWIFT_STEPS, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
 import { bodyFigure, partsOf, partsText } from './body';
 import type { Content } from '../data';
 import { h, hex } from './dom';
@@ -140,7 +140,7 @@ export function itemLines(it: ItemDef): string[] {
   if (it.slot === 'potion' && it.use?.length) out.push(`Drink (free, on your turn): ${effectsText(it.use)}. Used up.`);
   if (it.stride) out.push(`While you carry it, each move action gives ${it.stride} movement instead of 2.`);
   if (it.slot === 'trinket' && !it.ward && !it.stride) out.push('Carried in your pack. Some story choices need it.');
-  out.push(it.cost > 0 ? `Worth ${it.cost} glimmer (sells for ${Math.max(0, it.cost - 1)}).` : 'Starting gear: sells for nothing.');
+  out.push(it.cost > 0 ? `Worth ${it.cost} glimmer (sells for ${Math.max(0, it.cost - 1)}).` : `Starting gear: sells for ${STARTER_SELL} glimmer.`);
   return out;
 }
 

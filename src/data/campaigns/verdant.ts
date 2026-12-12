@@ -947,6 +947,15 @@ export const VERDANT: CampaignDef = {
           effects: [{ k: 'glimmer', n: -1 }, { k: 'reveal', tag: 'marshcourt' }, { k: 'startQuest', id: 'verdant-q-heron' }],
           text: 'It eats the fish and taps a beak at your map. The way to the Heron Court is suddenly obvious.',
         },
+        {
+          label: 'Pluck a feather while it glares',
+          flavor: 'You hold the heron\'s stare and ease a hand toward its tail.',
+          test: { sigils: ['A'], diff: 2 },
+          effects: [{ k: 'itemDraw', slot: 'trinket' }],
+          text: 'A court feather, still faintly official. A passing tinker trades you a trinket for it, no questions asked.',
+          fail: [{ k: 'damage', n: 1 }],
+          failText: 'The heron overrules you. With its beak.',
+        },
       ],
     },
     {

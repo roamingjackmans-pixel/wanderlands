@@ -500,6 +500,7 @@ const campaignDeck: EncounterCard[] = [
       { label: 'Browse the stalls', flavor: 'You step carefully between gleaming shelves, reading every price tag.', effects: [{ k: 'shop' }], text: '"Guild quality, Guild prices," says the clerk.' },
       { label: 'Buy a brewing licence (5 glimmer)', flavor: 'You count five coins onto the polished counter and sign where shown.', req: { glimmer: 5 }, effects: [{ k: 'glimmer', n: -5 }, { k: 'item', id: 'al-guild-license' }, { k: 'power', side: 0, n: 1 }], text: 'You are now a licensed brewer. The Guild\'s grip tightens by one more signature.' },
       { label: 'Report the shop to the Wardens', flavor: 'You memorise the shop\'s address and set off toward the Warden post.', req: { aligned: 1 }, effects: [{ k: 'power', side: 1, n: 1 }, { k: 'xp', n: 1 }], text: 'By evening, the shop has grey paint on its door.' },
+      { label: 'Spot the mislabelled bottle', flavor: 'You squint along the shelves, comparing every label to what is sloshing behind it.', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }], text: 'The clerk pays you a quiet reward on the strict condition that the Guild never hears of it.', fail: [{ k: 'glimmer', n: -1 }], failText: 'You accuse a perfectly honest bottle. The clerk charges you a handling fee.' },
     ],
   },
   {
@@ -509,6 +510,7 @@ const campaignDeck: EncounterCard[] = [
       { label: 'Take the job', flavor: 'You tear down the notice, fold it into a pocket and check your boots.', effects: [{ k: 'startQuest', id: 'sq-boar' }, { k: 'xp', n: 1 }], text: 'You tear off the notice. Now it is personal.' },
       { label: 'Buy a round and hear boar stories', flavor: 'You buy a round for the bar and ask who has the best boar story.', req: { glimmer: 1 }, effects: [{ k: 'glimmer', n: -1 }, { k: 'heal', n: 2 }, { k: 'reveal', tag: 'wallows' }], text: 'Everyone has a scar and a map to the Wallows.' },
       { label: 'Ignore it', flavor: 'You walk straight past the notice without breaking stride.', effects: [], text: 'Boars do bite.' },
+      { label: 'Arm-wrestle the boar-hunter for her tusk', flavor: 'You plant your elbow on the bar across from the woman with the most scars.', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }], text: 'She slaps the tusk down in defeat. Saltglass buys it the same hour.', fail: [{ k: 'damage', n: 1 }], failText: 'Your knuckles meet the bar at speed. She does not even put down her drink.' },
     ],
   },
 ];

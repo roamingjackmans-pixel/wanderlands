@@ -99,3 +99,9 @@
   SAVE_VERSION 6) and become a `drawAgenda` prompt after the result: the agenda pile by your right hand glows and a
   click on it draws one (the log steps aside while you draw, since it can cover the pile). Bots draw at once.
   Clicking your agenda hand lays every card out large to read (Esc, Close or a click outside closes it).
+- **D27 Starter gear sells; two encounters a turn; the first player rotates; town cards pay** (owner's requests,
+  2026-12-12): starting gear sells for `STARTER_SELL` (2) glimmer. The once-a-turn limit on encounters and market
+  visits is gone: each costs an action, so a turn can take the same space's encounter twice. The first player
+  (`GameState.first`, SAVE_VERSION 7) passes to the next seat at the end of any round in which the agenda deck ran
+  out and was reshuffled (or no omen could be drawn); the round now ends when play comes back to the first player.
+  Every town card has a choice that pays glimmer or draws an item on success.

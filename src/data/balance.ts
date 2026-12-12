@@ -48,6 +48,8 @@ export const SHOP_SIZE = 4;
 export const SHOP_INTERACTIONS = 3;
 /** Selling returns cost minus this (never below 0). */
 export const SELL_LOSS = 1;
+/** Starting gear (cost 0, never in the shop) still sells for this much. */
+export const STARTER_SELL = 2;
 export const INVENTORY = 3;
 export const AGENDA_HAND = 5;
 /** Agenda cards drawn when you complete a quest / pick a level-up sigil. */

@@ -423,7 +423,7 @@ const HOWTO: [string, string[]][] = [
     `Move up to ${MOVE_SPACES} spaces: drag your piece or click a glowing spot. Every tile holds a few spaces, each with something on it (a city, wild or crypt encounters, a shop, or an enemy lair).`,
     `Ground: a red-bordered space is slow (entering costs ${SLOW_GROUND_COST} movement); a green-bordered space is Wildmagic ground (entering gives ${WILD_GROUND} Wildmagic). Point at a space to see what is on it.`,
     'Explore: click a dark tile next to you to flip it.',
-    'Encounter: once a turn, draw a card from the deck of the space you stand on (city, wild or crypt), if no awake enemy is there.',
+    'Encounter: draw a card from the deck of the space you stand on (city, wild or crypt), if no enemy is there. Each one takes an action, so you can take two in a turn, even on the same space.',
     'Visit the market: on a shop space, browse the shop (this uses your encounter for the turn).',
     'Quest: on a tile a quest asks for, open its next chapter.',
     'Fight: an enemy on your space, or one on a touching space if your weapon is ranged.',

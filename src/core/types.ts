@@ -388,6 +388,10 @@ export interface GameState {
   mode: GameMode;
   round: number;
   turn: number; // seat index whose turn it is
+  /** The seat that starts each round. Passes left (to the next seat) at the end of a round in which the agenda deck
+   *  ran out and was reshuffled (`rotateFirst`). */
+  first: number;
+  rotateFirst: boolean;
   actionsLeft: number; // 2 at the start of each turn
   /** Movement still to spend from the move action you started (or a potion) this turn; lost when the turn ends. */
   moveLeft: number;

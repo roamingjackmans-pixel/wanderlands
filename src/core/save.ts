@@ -6,7 +6,7 @@ import type { GameState } from './types';
  * 1: wanderers and enemies stood on a tile (Hex). 2: they stand on a space of a tile (Pos: hex + space index).
  * 3: enemy attacks are fights, queued in `pendingAttacks`.
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isArr = Array.isArray;
@@ -49,6 +49,12 @@ export function migrate(raw: unknown): GameState | null {
       if (isArr(s.players)) for (const p of s.players) if (isObj(p)) p.agendasOwed = 0;
       s.version = 6;
     }
+    if (s.version === 6) {
+      // v6 → v7: the first player passes left each time the agenda deck goes round; old games started with seat 0
+      s.first = 0;
+      s.rotateFirst = false;
+      s.version = 7;
+    }
     if (typeof s.campaign !== 'string') return null;
     if (!isArr(s.players) || s.players.length < 1 || s.players.length > 4) return null;
     if (!isArr(s.tiles) || !isArr(s.enemies)) return null;
@@ -75,6 +81,8 @@ export function migrate(raw: unknown): GameState | null {
     s.actionsLeft ??= 2;
     if (!isNum(s.moveLeft)) s.moveLeft = 0;
     if (!isNum(s.turnStride)) s.turnStride = 0;
+    if (!isNum(s.first) || s.first < 0 || s.first >= (s.players as unknown[]).length) s.first = 0;
+    if (typeof s.rotateFirst !== 'boolean') s.rotateFirst = false;
     s.usedEncounterThisTurn ??= false;
     s.campsThisTurn ??= 0;
     s.nextUid ??= 1 + (s.enemies as { uid?: number }[]).reduce((m, e) => Math.max(m, e.uid ?? 0), 0);

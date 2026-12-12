@@ -901,6 +901,15 @@ export const HOLLOW: CampaignDef = {
           effects: [{ k: 'reveal', tag: 'ferrow' }, { k: 'startQuest', id: 'hollow-q-ferry' }],
           text: 'A bored warden points you south and tells you to "bring coin, he hates frogs".',
         },
+        {
+          label: 'Run a wager on when the ferry reopens',
+          flavor: 'You chalk a column of dates under the notice and start taking bets.',
+          test: { sigils: ['K', 'C'], diff: 2 },
+          effects: [{ k: 'glimmer', n: 3 }],
+          text: 'Nobody picks "never". You keep every stake and a reputation for honest odds.',
+          fail: [{ k: 'glimmer', n: -1 }],
+          failText: 'A warden confiscates your chalk and one coin for "public gambling on public walls".',
+        },
       ],
     },
     {
