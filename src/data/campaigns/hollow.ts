@@ -169,7 +169,7 @@ export const HOLLOW: CampaignDef = {
 
   enemies: [
     {
-      id: 'beast', name: 'Pickled Bear', level: 1, weak: ['body', 'head'], abilities: ['blitz'],
+      id: 'beast', name: 'Pickled Bear', level: 1, weak: ['body', 'head'], abilities: ['blitz', 'swift'],
       text: 'A bear that fell into a brine vat and came out preserved, glassy-eyed and furious about it. It sloshes.',
       look: { body: 'beast', color: 0x9aa65a },
     },

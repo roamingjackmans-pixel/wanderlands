@@ -22,7 +22,7 @@
 //    ignore; ties → least HP left, then seat order), from 1 space away if ranged, else on the same space; otherwise it
 //    steps 1 space closer, and a blitz enemy that steps onto wanderers attacks each of them.
 import type {
-  Action, Effect, EncounterCard, EncounterOption, EnemyState, FactionSide, GameEvent, GameState, Hex, ItemDef,
+  Action, Effect, EncounterCard, EncounterOption, EnemyDef, EnemyState, FactionSide, GameEvent, GameState, Hex, ItemDef,
   ItemSlot, Pending, PlayerState, Pos, Requirement, SetupOptions, Sigil, TileDef, TraitRule,
 } from './types';
 import { SIGILS } from './types';
@@ -1089,6 +1089,11 @@ function pickTarget(g: GameState, e: EnemyState, field: Map<string, { d: number 
   return best ? { seat: best.seat, distance: best.distance } : null;
 }
 
+/** Spaces an enemy moves when an omen activates it: 1, or 2 if it is swift. */
+export function enemySteps(def: EnemyDef | undefined): number {
+  return def?.abilities.includes('swift') ? B.SWIFT_STEPS : B.ENEMY_STEPS;
+}
+
 /** One activated enemy acts: attack if it can, else step 1 space toward its target (a blitz enemy then attacks). */
 function enemyActs(g: GameState, e: EnemyState): boolean {
   const def = C(g).enemies[e.kind];
@@ -1110,10 +1115,10 @@ function enemyActs(g: GameState, e: EnemyState): boolean {
     path.unshift(at);
     at = field.get(posKey(at))?.prev ?? null;
   }
-  // up to ENEMY_STEPS nodes (a whole facedown tile is one), never past the target's space; a blitz enemy attacks
-  // whoever it steps onto (and stops)
+  // ENEMY_STEPS nodes (SWIFT_STEPS if swift; a whole facedown tile is one), never past the target's space; a blitz
+  // enemy attacks whoever it steps onto (and stops)
   const blitz = !!def?.abilities.includes('blitz');
-  for (const step of path.slice(0, B.ENEMY_STEPS)) {
+  for (const step of path.slice(0, enemySteps(def))) {
     const to = { q: step.q, r: step.r, s: step.s };
     ev(g, { e: 'enemyMove', uid: e.uid, from: { ...e.hex }, to: { ...to } });
     e.hex = to;

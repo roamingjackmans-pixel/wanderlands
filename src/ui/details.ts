@@ -4,7 +4,7 @@
 // so it stays true when either changes.
 import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, TileDef, TraitRule, WandererDef } from '../core/types';
 import type { SpaceFeature } from '../core/spaces';
-import { ARMORED_EXTRA, DICE, SLOW_GROUND_COST, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
+import { ARMORED_EXTRA, DICE, SLOW_GROUND_COST, SWIFT_STEPS, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
 import { bodyFigure, partsOf, partsText } from './body';
 import type { Content } from '../data';
 import { h, hex } from './dom';
@@ -200,6 +200,7 @@ export const ABILITY_TEXT: Record<EnemyAbility, { name: string; text: string }> 
   wild: { name: 'Wild', text: 'its wounds give you Wildmagic instead of damage.' },
   loot: { name: 'Loot', text: 'drops an item when you defeat it.' },
   flee: { name: 'Flee', text: 'if it survives your fight, it goes dormant again.' },
+  swift: { name: 'Swift', text: `moves ${SWIFT_STEPS} spaces when an omen wakes it (other enemies move 1).` },
 };
 
 /** Hits needed to defeat it at this level (the engine's rule: level, +1 armored, never more than the dice). */

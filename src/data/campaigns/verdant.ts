@@ -178,7 +178,7 @@ export const VERDANT: CampaignDef = {
 
   enemies: [
     {
-      id: 'beast', name: 'Bramblehound', level: 1, weak: ['body', 'legs'], abilities: ['blitz'],
+      id: 'beast', name: 'Bramblehound', level: 1, weak: ['body', 'legs'], abilities: ['blitz', 'swift'],
       text: 'A dog-shaped thicket with a bark worse than its bite. Its bite is also bad.',
       look: { body: 'beast', color: 0x5d7a2e },
     },

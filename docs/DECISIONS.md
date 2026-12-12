@@ -39,3 +39,6 @@
   it strikes painted in (own art: a plain peg figure drawn from src/ui/body.ts, a gold star, a red claw slash); every
   enemy shows the parts you can hit, and a die counts only if it strikes one of them. The same figure is used on the
   3D dice, the fight panel and the enemy cards. Faces rebalanced so each part is struck by 3 of 6 faces.
+- **D15 Enemies move 1 space** (owner's request, 2026-12-12): an activated enemy moves 1 space toward its target (a
+  whole facedown tile still counts as one). Only enemies with the **Swift** ability, shown on their hover card, move 2;
+  each campaign's beast class (boar, hound, bear) is swift, fitting a charging animal.

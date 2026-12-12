@@ -156,7 +156,7 @@ export interface ItemDef {
  * blitz: fights you the moment it moves onto your space, or you onto its space. ranged: attacks from a neighbouring
  * space when activated. Neither: it only attacks when activated while already on your space.
  */
-export type EnemyAbility = 'blitz' | 'armored' | 'wild' | 'ranged' | 'loot' | 'flee';
+export type EnemyAbility = 'blitz' | 'armored' | 'wild' | 'ranged' | 'loot' | 'flee' | 'swift';
 
 export interface EnemyDef {
   id: string;

@@ -226,8 +226,8 @@ describe.each(CAMPAIGNS.map((c) => [c.id, c] as const))('campaign %s', (id, camp
     for (const g of GENERIC_ENEMIES) expect(content.enemies[g]?.omenClass ?? g, g).toBe(g);
   });
 
-  it('enemy abilities are known (blitz, armored, wild, ranged, loot, flee)', () => {
-    for (const e of campaign.enemies) for (const a of e.abilities) expect(['blitz', 'armored', 'wild', 'ranged', 'loot', 'flee'], e.id).toContain(a);
+  it('enemy abilities are known (blitz, armored, wild, ranged, loot, flee, swift)', () => {
+    for (const e of campaign.enemies) for (const a of e.abilities) expect(['blitz', 'armored', 'wild', 'ranged', 'loot', 'flee', 'swift'], e.id).toContain(a);
   });
 
   it('every quest step can be completed and every quest can be started', () => {

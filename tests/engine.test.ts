@@ -16,7 +16,7 @@ import { spaceFeatures, spawnSpace } from '../src/core/spaces';
 import type { SpaceFeature } from '../src/core/spaces';
 import type { Action, GameMode, GameState, Hex, Pending, Pos } from '../src/core/types';
 import { FIX, fixtureContent } from './fixture';
-import { CAMP_HEAL, ENEMY_STEPS, X_BASE, X_MAX, MOVE_SPACES, SLOW_GROUND_COST, WILD_GROUND, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
+import { CAMP_HEAL, ENEMY_STEPS, SWIFT_STEPS, X_BASE, X_MAX, MOVE_SPACES, SLOW_GROUND_COST, WILD_GROUND, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
 
 registerContent(FIX, fixtureContent());
 
@@ -637,10 +637,11 @@ describe('quests', () => {
 });
 
 describe('end of round and factions', () => {
-  it('the omen wakes only its kinds, which close in up to ENEMY_STEPS spaces, then attack', () => {
+  it('the omen wakes only its kinds, which close in ENEMY_STEPS (1) space, then attack', () => {
+    expect(ENEMY_STEPS).toBe(1);
     let g = start(1, 'solo');
     g.decks.agendas = ['f0', 'f0', 'f0', 'f0'];
-    // a space 4–6 moves from the wanderer: three steps now, arrival next round
+    // a space 2 moves from the wanderer: one step now, arrival next round
     const spot = faceUpSpaces(g).find((s) => {
       g.enemies = [{ uid: 7, kind: 'cultist', hex: s, active: false }];
       const d = enemyTarget(g, 7)?.distance ?? 0;
@@ -724,17 +725,17 @@ describe('end of round and factions', () => {
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: true });
   });
 
-  it('a blitz enemy several spaces away charges and attacks in the same activation', () => {
+  it('a swift blitz enemy two spaces away charges and attacks in the same activation', () => {
     let g = start(1, 'solo');
     g.decks.agendas = ['f1'];
     const spot = faceUpSpaces(g).find((s) => {
       g.enemies = [{ uid: 3, kind: 'wolf', hex: s, active: false }];
-      return enemyTarget(g, 3)?.distance === ENEMY_STEPS;
+      return enemyTarget(g, 3)?.distance === SWIFT_STEPS;
     })!;
     expect(spot).toBeTruthy();
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.enemies[0]!.hex).toEqual(P('start', 0));
-    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(ENEMY_STEPS);
+    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(SWIFT_STEPS);
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: false });
   });
 
@@ -1097,14 +1098,17 @@ describe('enemies cross facedown tiles', () => {
     expect(isEnemySpot(g, g.enemies[0]!.hex)).toBe(true);
     expect(isEnemySpot(g, { q: 1, r: 0, s: -1 })).toBe(false); // the grove is face up: no tile-back spot there
     expect(enemyTarget(g, 3)).toEqual({ seat: 0, distance: 1 });
-    // an omen walks it across: a, the hidden tile (one step), b
+    // two omens walk it across, one space each: a → the hidden tile (one step) → b
     let r = start(1, 'solo');
     r.decks.agendas = ['flat', 'flat'];
     r.players[0]!.hex = b;
     r.enemies.push({ uid: 3, kind: 'rat', hex: a, active: false });
     r = ok(r, 0, { a: 'endTurn' });
-    const moves = r.events.filter((e) => e.e === 'enemyMove');
-    expect(moves.map((m) => (m as { to: Pos }).to)).toEqual([{ ...tile, s: -1 }, b]);
+    const first = r.events.filter((e) => e.e === 'enemyMove');
+    expect(first.map((m) => (m as { to: Pos }).to)).toEqual([{ ...tile, s: -1 }]);
+    r = ok(r, 0, { a: 'endTurn' });
+    const second = r.events.filter((e) => e.e === 'enemyMove');
+    expect(second.map((m) => (m as { to: Pos }).to)).toEqual([b]);
     expect(r.enemies[0]!.hex).toEqual(b);
   });
 

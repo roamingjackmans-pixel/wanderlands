@@ -11,7 +11,7 @@ newGame(opts: SetupOptions): GameState                 // uses contentFor(opts.c
 apply(g: GameState, seat: number, act: Action): { ok: true; state: GameState } | { ok: false; error: string }
   // pure: never mutates g (structuredClone first). Clears state.events then fills them for this action.
   // End of a turn → next seat; after the last seat → end of round: draw the omen; only enemies of its classes act
-  // (wake, then attack or move up to ENEMY_STEPS toward their target); events omen → enemyMove/enemyAttack/dice; round++.
+  // (wake, then attack or move ENEMY_STEPS — SWIFT_STEPS if swift — toward their target); events omen → enemyMove/enemyAttack/dice; round++.
 // Positions: wanderers and enemies stand on a space, Pos = { q, r, s } (tile hex + space index; src/core/spaces.ts).
 legalMoves(g, seat): Pos[]            // spaces one move action reaches (≤ MOVE_SPACES along the space graph, face-up only,
                                       // a slow-ground space costs SLOW_GROUND_COST, awake enemies stop you)

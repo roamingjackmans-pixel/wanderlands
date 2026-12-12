@@ -11,7 +11,7 @@ const look = { body: 'beast' as const, color: 0x888888 };
 
 export const enemies: EnemyDef[] = [
   { id: 'rat', name: 'Ash Rat', level: 1, weak: ['head', 'body'], abilities: [], text: '', look },
-  { id: 'wolf', name: 'Glass Wolf', level: 2, weak: ['legs'], abilities: ['blitz'], text: '', look },
+  { id: 'wolf', name: 'Glass Wolf', level: 2, weak: ['legs'], abilities: ['blitz', 'swift'], text: '', look },
   { id: 'cultist', name: 'Cinder Adept', level: 'X', side: 0, weak: ['arms'], abilities: [], text: '', look },
   { id: 'ghost', name: 'Pale Wisp', level: 1, weak: ['body'], abilities: ['wild', 'flee'], text: '', look },
   { id: 'brute', name: 'Stone Brute', level: 3, weak: ['head'], abilities: ['armored', 'loot'], text: '', look },

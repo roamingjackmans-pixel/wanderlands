@@ -53,8 +53,12 @@ export const X_MAX = 4;
 export const ARMORED_EXTRA = 1;
 /** Fight: each un-armored wound deals this × enemy level damage. Enemy attacks (omen activation, blitz) are fights too. */
 export const WOUND_DAMAGE_PER_LEVEL = 1;
-/** Spaces an activated enemy moves toward its target (it stops on reaching a wanderer; blitz enemies attack then). */
-export const ENEMY_STEPS = 3;
+/**
+ * Spaces an activated enemy moves toward its target (it stops on reaching a wanderer; blitz enemies attack then).
+ * A whole facedown tile counts as one space. Swift enemies move SWIFT_STEPS instead.
+ */
+export const ENEMY_STEPS = 1;
+export const SWIFT_STEPS = 2;
 
 /** After a defeat, if wildmagic alone would still fill the bar, it drops to maxHp − this (keeps the game friendly). */
 export const DEFEAT_WILD_GAP = 4;

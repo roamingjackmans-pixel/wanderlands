@@ -113,7 +113,8 @@ three dice (12.5% before rerolls).
      enemy movement graph (enemies ignore terrain costs). Ties go to the wanderer with the **least HP left** (max HP −
      damage − Wildmagic), then to seat order from the first player.
   3. Then: a **ranged** enemy 0–1 steps from its target attacks it (without moving). Any enemy on its target's space
-     attacks it. Otherwise it moves up to **3 steps** along the shortest path toward the target, stopping on the first
+     attacks it. Otherwise it moves **1 step** (2 if **swift**; a whole facedown tile is one step) along the shortest
+     path toward the target, stopping on the first
      space with a wanderer it does not ignore. A **blitz** enemy that steps onto wanderers attacks each of them at once;
      a **ranged** enemy that comes within 1 space of its target shoots it at once; others wait on the wanderer's space
      and attack at their next activation.
@@ -121,6 +122,7 @@ three dice (12.5% before rerolls).
   5. All enemies move first; their attacks wait in a queue (`pendingAttacks`) and are then fought one at a time, oldest
      first. The next turn starts when the queue is empty.
 - **Blitz** enemies also attack a wanderer who moves onto their space (see Move).
+- **Swift** enemies (the beast class in each campaign) move 2 steps per activation instead of 1. The hover card lists it.
 - **Enemy attacks are fights.** Any attack (omen activation, ranged shot, blitz) opens a **free fight** for the wanderer
   attacked (no action spent): the same roll, rerolls and resolution as the Fight action, so wounds hurt you and enough
   hits kill the enemy (XP, kill, loot, quest kill objectives as usual), and either side may fall. An attack is dropped

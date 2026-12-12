@@ -80,7 +80,7 @@ const layout: CampaignDef['layout'] = [
 // Enemies: the 5 generic kinds + 3 specials
 
 const enemies: EnemyDef[] = [
-  { id: 'beast', name: 'Glass-tusk Boar', level: 1, weak: ['legs', 'body'], abilities: ['blitz'], text: 'A wild pig with tusks of Sundering glass. It charges anything shiny, including the sun.', look: { body: 'beast', color: 0x9a6b4f } },
+  { id: 'beast', name: 'Glass-tusk Boar', level: 1, weak: ['legs', 'body'], abilities: ['blitz', 'swift'], text: 'A wild pig with tusks of Sundering glass. It charges anything shiny, including the sun.', look: { body: 'beast', color: 0x9a6b4f } },
   { id: 'raider', name: 'Bottle-Breaker', level: 2, weak: ['head', 'arms'], abilities: ['loot', 'ranged'], text: 'Scavenger gangs who rob Guild caravans and drink whatever they steal. Unpredictable, for obvious reasons.', look: { body: 'humanoid', color: 0x7a5a3a } },
   { id: 'horror', name: 'Ember Wraith', level: 3, weak: ['body'], abilities: ['wild', 'blitz'], text: 'A shape of smoke and cinders that drifted out of the crater. It burns without fire and hungers without a mouth.', look: { body: 'undead', color: 0xff6a2a } },
   { id: 'faction0', name: 'Guild Enforcer', level: 'X', side: 0, weak: ['arms', 'legs'], abilities: ['armored'], text: 'A collections agent in glass-plated armour, with a potion for every argument and an invoice for every potion.', look: { body: 'humanoid', color: 0x3fa7a0 } },
