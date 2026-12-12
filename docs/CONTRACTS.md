@@ -127,3 +127,9 @@ class Voice { constructor(room: Room); start(): Promise<void>; setMuted(m: boole
 Throw button), `cancelThrow()`, `resetThrow()`; `handThrow` (the setting); callbacks `onThrow(dice)` (a reroll thrown by
 hand: send it), `onHold(held)` (fade the card while the dice are in your hand), `onDiceSound(kind, strength)`. Results
 always come from the engine; the throw only reveals them.
+
+### Omen pile (Table extras)
+An omen pile sits in front of your own seat (face-down stack sized by `g.decks.agendas.length`, face-up discard beside
+it). `showOmen(view, instant)` plays the end-of-round draw (lift, flip, hover ~3 s, land on the discard); `omenView(e, g,
+content)` (src/scene/omenPile.ts) builds what the card shows; `onOmenHover` fires over the pile/discard. Creature sprites
+come from src/scene/classIcons.ts, the same painter the hex lair badges use.

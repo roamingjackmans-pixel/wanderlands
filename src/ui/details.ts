@@ -8,6 +8,8 @@ import { ARMORED_EXTRA, DICE, SLOW_GROUND_COST, WILD_GROUND, X_BASE, X_MAX, X_ST
 import { bodyFigure, partsOf, partsText } from './body';
 import type { Content } from '../data';
 import { h, hex } from './dom';
+import { classIconURL } from '../scene/classIcons';
+import type { OmenClassView, OmenView } from '../scene/omenPile';
 import { agendaRuleText, effectsText, plural, SIGIL_COLORS, sigilName } from './words';
 
 /** What each sigil is about, in the fiction. */
@@ -70,6 +72,30 @@ export function perkDetail(p: PerkDef): HTMLElement {
     h('div', { class: 'detail-title' }, sigilChip(p.sigil), h('b', null, p.name), h('span', { class: 'muted small' }, ' · perk')),
     h('p', { class: 'small flavor' }, p.text),
     h('p', { class: 'small rule' }, perkRuleText(p)));
+}
+
+/** One enemy class an omen names: its lair badge (the same one as on the tiles), its name, and "none on the board". */
+export function omenLine(k: OmenClassView): HTMLElement {
+  const src = classIconURL(k.body, 64);
+  return h('span', { class: `omen-class${k.none ? ' none' : ''}`, 'data-class': k.cls },
+    src ? h('img', { class: 'omen-ico', src, alt: '', width: 28, height: 28 }) : null,
+    h('span', { class: 'omen-name', style: k.faction ? `border-bottom: 2px solid ${k.faction}` : undefined }, k.name),
+    k.none ? h('span', { class: 'omen-none' }, 'none') : null);
+}
+
+/** The last omen drawn, in full (hover the discard spot on the table or the omen banner); `left`: cards in the pile. */
+export function omenDetail(v: OmenView | null, left: number | null): HTMLElement {
+  const pile = left === null ? null : h('p', { class: 'small muted' }, `Omen pile: ${plural(left, 'card')} left (it is the agenda deck; it reshuffles when it runs out).`);
+  if (!v) return h('div', null, h('div', { class: 'detail-title' }, h('b', null, 'Omen pile'), h('span', { class: 'muted small' }, ' · no omen drawn yet')),
+    h('p', { class: 'small rule' }, 'At the end of each round the top card is drawn as the omen: only enemies of the kinds it shows wake and act.'), pile);
+  return h('div', { class: 'detail-omen' },
+    h('div', { class: 'detail-title' }, h('b', null, v.title), h('span', { class: 'muted small' }, ' · last omen')),
+    v.text ? h('p', { class: 'small flavor' }, v.text) : null,
+    v.classes.length ? h('div', { class: 'omen-classes' }, ...v.classes.map(omenLine)) : h('p', { class: 'small muted' }, 'No enemies answer this omen.'),
+    h('p', { class: 'small rule' }, v.classes.some((k) => !k.none)
+      ? 'Enemies of these kinds woke and acted at the end of the round; kinds marked none had nobody on the board.'
+      : 'None of its kinds were on the board: nothing happened.'),
+    pile);
 }
 
 export function agendaDetail(a: AgendaDef, c?: Content): HTMLElement {

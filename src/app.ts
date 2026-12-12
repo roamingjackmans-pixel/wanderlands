@@ -9,6 +9,7 @@ import { migrate } from './core/save';
 import { DIE_FACES, INVENTORY, XP_PER_LEVEL } from './data/balance';
 import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
 import { Table } from './scene/table';
+import { omenView, type OmenView } from './scene/omenPile';
 import { Room } from './net/room';
 import { Voice } from './net/voice';
 import { friends, type Invite } from './net/friends';
@@ -19,7 +20,7 @@ import { btn, clear, h } from './ui/dom';
 import { avatarScreen } from './ui/avatar';
 import { EMOTES, renderHud, type Avail, type TradeView } from './ui/hud';
 import { introCard, renderPending, throwPanel } from './ui/overlays';
-import { detailAtMouse, enemyDetail, spaceDetail, tileDetail } from './ui/details';
+import { detailAtMouse, enemyDetail, omenDetail, omenLine, spaceDetail, tileDetail, withDetail } from './ui/details';
 import { spaceFeatures } from './core/spaces';
 import {
   accountScreen, chooseSaveModal, gameOverScreen, howToPlayScreen, joinScreen, lobbyScreen, mainMenu, mobileNote, pauseMenu, settingsScreen,
@@ -679,7 +680,8 @@ export class App {
   private async animate(g: GameState): Promise<void> {
     const events = g.events ?? [];
     if (FLAGS.fast) {
-      for (const e of events) if (e.e === 'omen') this.showOmen(e, g);
+      // no waiting: the omen goes straight onto the discard spot, the HUD card says what it was
+      for (const e of events) if (e.e === 'omen') { const v = this.omenOf(e, g); if (v) void this.table.showOmen(v, true); this.showOmen(e, g, false); }
       return this.table.settleEvents();
     }
     try {
@@ -689,30 +691,34 @@ export class App {
     }
   }
 
+  private omenOf(e: Extract<GameEvent, { e: 'omen' }>, g: GameState): OmenView | null {
+    return this.content ? omenView(e, g, this.content) : null;
+  }
+
   /**
-   * The end-of-round omen, shown as a card under the top of the screen: which agenda, which enemy kinds wake, and for
-   * a kind with none on the board, that nothing happens (it still shows the omen was drawn).
+   * The end-of-round omen in the HUD, under the top of the screen: which agenda, a lair badge and name per enemy class
+   * it wakes (the same badges as the tiles), and for a class with none on the board, that nothing happens. compact:
+   * the 3D card already showed it big in front of you, so this is a short banner (no flavour text); else the full card.
+   * Hover it for the omen in full.
    */
-  private showOmen(e: Extract<GameEvent, { e: 'omen' }>, g: GameState): void {
-    const c = this.content;
-    if (!c) return;
-    const title = c.agendas[e.agenda]?.title ?? e.agenda;
-    const named = e.kinds?.length ? e.kinds : e.activates ?? [];
-    const onBoard = (k: string): boolean => (e.activates ?? []).includes(k) || g.enemies.some((x) => x.kind === k);
-    const name = (k: string): string => c.enemies[k]?.name ?? k;
-    const many = (k: string): string => { const n = name(k); return /s$/.test(n) ? n : `${n}s`; };
-    const live = named.filter(onBoard), none = named.filter((k) => !onBoard(k));
+  private showOmen(e: Extract<GameEvent, { e: 'omen' }>, g: GameState, compact: boolean): void {
+    const v = this.omenOf(e, g);
+    if (!v) return;
     const acted = (e.acted ?? []).length;
-    const el = h('div', { class: 'omen-card', role: 'status' },
-      h('div', { class: 'omen-head' }, h('span', { class: 'omen-tag' }, 'Omen'), ' ', h('b', {}, title)),
-      live.length ? h('div', { class: 'omen-line' }, `${live.map(many).join(', ')} activate${acted ? ` (${acted} act)` : ''}`) : null,
-      ...none.map((k) => h('div', { class: 'omen-line muted' }, `No ${many(k)} on the board: nothing happens`)),
-      !named.length ? h('div', { class: 'omen-line muted' }, 'No enemies answer this omen.') : null,
-    ) as HTMLElement;
+    const live = v.classes.filter((k) => !k.none), none = v.classes.filter((k) => k.none);
+    const el = withDetail(h('div', { class: `omen-card${compact ? ' compact' : ''}`, role: 'status', tabindex: 0, 'data-agenda': v.agenda },
+      h('div', { class: 'omen-head' }, h('span', { class: 'omen-tag' }, 'Omen'), ' ', h('b', {}, v.title)),
+      !compact && v.text ? h('div', { class: 'omen-flavor' }, v.text) : null,
+      v.classes.length ? h('div', { class: 'omen-classes' }, ...v.classes.map((k) => omenLine(k))) : null,
+      live.length ? h('div', { class: 'omen-line' }, `${live.map((k) => k.name).join(', ')} activate${acted ? ` (${acted} act)` : ''}`) : null,
+      ...none.map((k) => h('div', { class: 'omen-line muted' }, `No ${k.name} on the board: nothing happens`)),
+      !v.classes.length ? h('div', { class: 'omen-line muted' }, 'No enemies answer this omen.') : null,
+    ) as HTMLElement, () => omenDetail(v, null));
     document.querySelector('.omen-card')?.remove();
     document.body.append(el);
-    setTimeout(() => el.classList.add('out'), 4200);
-    setTimeout(() => el.remove(), 4800);
+    const life = compact ? 3400 : 4200;
+    setTimeout(() => el.classList.add('out'), life);
+    setTimeout(() => el.remove(), life + 600);
   }
 
   private async animateEvents(g: GameState, events: GameEvent[]): Promise<void> {
@@ -734,9 +740,13 @@ export class App {
           this.throwPrompt = null;
         } else await timeout(this.table.rollDice(e.dice, e.seat, e.rerolled), 6000);
       } else if (e.e === 'omen') {
-        // the round's earlier moves play first, then the omen card appears as its enemies wake and act
+        // the round's earlier moves play first; then the top card of your omen pile flips up and hovers in front of
+        // you (a few seconds to read it), and as it settles onto the discard spot its enemies wake and act while a
+        // compact banner keeps what it said on screen
         await flush();
-        this.showOmen(e, g);
+        const v = this.omenOf(e, g);
+        if (v) await timeout(this.table.showOmen(v), 6000);
+        this.showOmen(e, g, !!v);
         run.push(e);
       } else run.push(e);
     }
@@ -1253,12 +1263,14 @@ export class App {
     // (onHover gives only the hex; used until the board reports spaces). The board hooks are optional.
     const tt = t as { onEnemyHover?: (uid: number | null) => void; onSpaceHover?: (p: Pos | null) => void; onHover?: (h: Hex | null) => void };
     tt.onEnemyHover = (uid) => { this.hoverEnemy = uid; this.showHoverCard(); };
+    t.onOmenHover = (o) => { this.hoverOmen = o; this.showHoverCard(); };
     tt.onSpaceHover = (p) => { this.spaceHoverSeen = true; this.hoverSpace = p; this.showHoverCard(); };
     const prevHover = tt.onHover;
     tt.onHover = (hx) => { prevHover?.(hx); this.hoverHex = hx; this.showHoverCard(); };
   }
 
   private hoverEnemy: number | null = null;
+  private hoverOmen: { last: OmenView | null; left: number } | null = null;
   private hoverSpace: Pos | null = null;
   private hoverHex: Hex | null = null;
   private spaceHoverSeen = false;
@@ -1276,6 +1288,8 @@ export class App {
       detailAtMouse(`enemy:${e.uid}:${lvl}`, () => enemyDetail(def, lvl, c));
       return;
     }
+    const om = this.hoverOmen;
+    if (om) { detailAtMouse(`omen:${om.last?.agenda ?? ''}:${om.left}`, () => omenDetail(om.last, om.left)); return; }
     const at: Hex | null = this.hoverSpace ?? (this.spaceHoverSeen ? null : this.hoverHex);
     const ts = at ? g.tiles.find((x) => x.hex.q === at.q && x.hex.r === at.r && x.faceUp) : undefined;
     const tile = ts ? c.tiles[ts.tile] : undefined;

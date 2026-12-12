@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { EnemyDef, SpaceIcon, TileDef } from '../core/types';
 import { insideHex, localSpaces, regionAt, spaceFeatures, type SpaceFeature } from '../core/spaces';
+import { badgeFace, drawEnemyIcon } from './classIcons';
 
 /** Region raster size (per tile) and painted top texture size. */
 export const RN = 256;
@@ -76,19 +77,14 @@ export function regionMap(def: TileLike, rh: number, N = RN): RegionMap {
 
 // ---------------------------------------------------------------------------------------------------- badges
 type Badge = SpaceIcon | 'shop' | 'lair';
-const BADGE_BG: Record<Badge, string> = { town: '#e0b85a', shop: '#4aa89a', wild: '#6aa84a', crypt: '#8a76b8', lair: '#3a1414' };
+const BADGE_BG: Record<Exclude<Badge, 'lair'>, string> = { town: '#e0b85a', shop: '#4aa89a', wild: '#6aa84a', crypt: '#8a76b8' };
 function drawBadge(c: CanvasRenderingContext2D, b: Badge, x: number, y: number, r: number, lairBody?: EnemyDef['look']['body']): void {
-  c.save(); c.translate(x, y);
+  // an enemy lair: the shared class badge (the omen cards and the HUD paint the very same one)
+  if (b === 'lair') { drawEnemyIcon(c, lairBody, x, y, r); return; }
+  c.save();
   // rim, face and a little bevel highlight
-  c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.arc(r * 0.08, r * 0.12, r * 1.05, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#1e140a'; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
-  const g = c.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 0.88);
-  g.addColorStop(0, '#fff6dc'); g.addColorStop(0.18, BADGE_BG[b]); g.addColorStop(1, BADGE_BG[b]);
-  c.fillStyle = g; c.beginPath(); c.arc(0, 0, r * 0.86, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = b === 'lair' ? '#c04a2a' : 'rgba(255,240,200,0.7)'; c.lineWidth = r * 0.08; c.beginPath(); c.arc(0, 0, r * 0.86, 0, Math.PI * 2); c.stroke();
-  const k = r / 30;
-  c.scale(k, k);
-  const ink = b === 'lair' ? '#f0d8b0' : '#24160a';
+  badgeFace(c, x, y, r, BADGE_BG[b], 'rgba(255,240,200,0.7)');
+  const ink = '#24160a';
   c.fillStyle = ink; c.strokeStyle = ink; c.lineCap = 'round'; c.lineJoin = 'round';
   switch (b) {
     case 'town': // a walled city: two houses and a tall tower with a pennant
@@ -116,18 +112,6 @@ function drawBadge(c: CanvasRenderingContext2D, b: Badge, x: number, y: number, 
       c.fillStyle = '#f4ead0'; c.beginPath(); c.arc(0, -9, 6, 0, Math.PI * 2); c.fill(); c.fillRect(-3.5, -5, 7, 4);
       c.fillStyle = '#24160a'; c.beginPath(); c.arc(-2.3, -9.5, 1.6, 0, Math.PI * 2); c.arc(2.3, -9.5, 1.6, 0, Math.PI * 2); c.fill();
       break;
-    case 'lair': {
-      c.lineWidth = 4.5;
-      switch (lairBody) {
-        case 'undead': c.beginPath(); c.arc(0, -3, 12, 0, Math.PI * 2); c.fill(); c.fillRect(-7, 6, 14, 8); c.fillStyle = BADGE_BG.lair; c.beginPath(); c.arc(-4.5, -3, 3.5, 0, Math.PI * 2); c.arc(4.5, -3, 3.5, 0, Math.PI * 2); c.fill(); c.fillRect(-1, 8, 2, 6); break;
-        case 'golem': c.fillRect(-12, -12, 24, 24); c.fillStyle = '#5ac0ff'; c.fillRect(-2, -9, 4, 18); c.fillRect(-8, -2, 16, 4); break;
-        case 'blob': c.beginPath(); c.moveTo(0, -17); c.bezierCurveTo(10, -4, 14, 4, 12, 9); c.arc(0, 8, 12, 0.1, Math.PI - 0.1); c.bezierCurveTo(-14, 4, -10, -4, 0, -17); c.fill(); break;
-        case 'flyer': c.beginPath(); c.moveTo(0, 4); c.quadraticCurveTo(-10, -16, -20, -6); c.quadraticCurveTo(-12, -4, -10, 4); c.quadraticCurveTo(-4, 2, 0, 8); c.quadraticCurveTo(4, 2, 10, 4); c.quadraticCurveTo(12, -4, 20, -6); c.quadraticCurveTo(10, -16, 0, 4); c.fill(); break;
-        case 'humanoid': for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-14 * s, -14); c.lineTo(12 * s, 12); c.stroke(); c.beginPath(); c.moveTo(-6 * s, 10); c.lineTo(8 * s, -4); c.stroke(); } break;
-        default: for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(-10 + i * 8, -14); c.quadraticCurveTo(-2 + i * 8, 0, 2 + i * 8, 15); c.stroke(); }
-      }
-      break;
-    }
   }
   c.restore();
 }

@@ -7,6 +7,7 @@ import type { Content } from '../data';
 import { Avatar, disposeAvatarShared, reach } from './avatar';
 import { Board, SPOT_R, TILE_TOP } from './board';
 import { DIE, Dice, type DiceHit } from './dice';
+import { OmenPile, omenView, type OmenView } from './omenPile';
 import { buildRoom, candleCluster, mug, type Room } from './room';
 import {
   HEX, SEAT_R, TABLE_Y, clamp, hexToWorld, damp, disposeCaches, disposeMerged, lerp, mergeStatic, reducedMotion, seatAngle, seatToWorld, setViewSeat, smooth, worldToHex,
@@ -61,6 +62,10 @@ export class Table {
   handThrow = true;
   private hoverEnemy: number | null = null;
   private setEnemyHover(uid: number | null): void { if (uid !== this.hoverEnemy) { this.hoverEnemy = uid; this.onEnemyHover?.(uid); } }
+  /** Extra: the pointer moved onto the omen pile / discard spot (the last omen drawn, and cards left) or off it (null). */
+  onOmenHover?: (o: { last: OmenView | null; left: number } | null) => void;
+  private hoverOmen = false;
+  private setOmenHover(on: boolean): void { if (on !== this.hoverOmen) { this.hoverOmen = on; this.onOmenHover?.(on ? { last: this.omens.last, left: this.omens.cards } : null); } }
 
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -68,6 +73,9 @@ export class Table {
   private room: Room;
   readonly board = new Board();
   readonly dice = new Dice();
+  /** The omen pile and discard spot in front of your seat, and the card that flies off it at the end of a round. */
+  readonly omens = new OmenPile();
+  private omenKey = '';
   private seats: Seat[] = [];
   private mySeat = 0;
   private myLook: AvatarLook | null = null;
@@ -133,7 +141,9 @@ export class Table {
     this.scene.fog = new THREE.Fog(0x120a06, 4.5, 11);
 
     this.room = buildRoom();
-    this.scene.add(this.room.group, this.board.group, this.dice.group);
+    this.scene.add(this.room.group, this.board.group, this.dice.group, this.omens.group, this.omens.card);
+    this.omens.reduced = this.reduced;
+    this.omens.place(0);
     this.board.reduced = this.reduced;
 
     setViewSeat(0);
@@ -207,7 +217,7 @@ export class Table {
     }
     this.board.looks = seats;
     this.board.mySeat = mySeat;
-    if (seatChanged) { this.board.buildTrack(); this.placeCandles(); this.dice.placeRest(mySeat); }
+    if (seatChanged) { this.board.buildTrack(); this.placeCandles(); this.dice.placeRest(mySeat); this.omens.place(mySeat); }
     if (this.board.game) this.board.sync(this.board.game, this.board.content);
   }
 
@@ -231,6 +241,47 @@ export class Table {
     }
     this.board.sync(g, content);
     if (this.dropTimer) { clearTimeout(this.dropTimer); this.dropTimer = 0; }
+    this.syncOmens(g, content, true);
+  }
+
+  /** The pile's height (one more while this state's omen has yet to fly off it); a new game clears the discard spot. */
+  private syncOmens(g: GameState | null, content: Content | null, held: boolean): void {
+    if (!g || !content) { this.omenKey = ''; this.omens.reset(); this.omens.setCount(0); return; }
+    const key = `${g.campaign}|${g.seed}`;
+    if (key !== this.omenKey) {
+      this.omenKey = key;
+      this.omens.reset();
+      // joining or resuming mid-game: the discard spot shows the last omen the log names
+      for (let i = g.log.length - 1; i >= 0; i--) {
+        const t = g.log[i]!.text;
+        if (!t.startsWith('Omen: ')) continue;
+        const def = Object.values(content.agendas).find((a) => t.startsWith(`Omen: ${a.title} —`));
+        if (def) this.omens.setLast(omenView({ agenda: def.id, kinds: def.omen, activates: [] }, g, content));
+        break;
+      }
+    }
+    const pending = held && this.omens.phase === 'idle' && (g.events ?? []).some((e) => e.e === 'omen');
+    this.omens.setCount(g.decks.agendas.length + (pending ? 1 : 0));
+  }
+
+  /**
+   * Extra: the end-of-round omen card. It lifts off your omen pile, flips toward you and hovers in front of you for
+   * ~3 s; resolves then (it settles onto the discard spot by itself). instant (fast mode): it goes straight to the
+   * discard spot. Every seat plays it from its own pile at the same moment (it follows the shared state).
+   */
+  showOmen(v: OmenView, instant = false): Promise<void> {
+    return this.omens.play(v, this.camera, instant || this.mode !== 'table' || document.hidden);
+  }
+  /** Extra (tests): where the omen card is in its flight. */
+  omenPhase(): string { return this.omens.phase; }
+  /** Extra (tests): the discard spot on screen (CSS pixels), or null when nothing lies there. */
+  discardScreen(): { x: number; y: number } | null {
+    if (!this.omens.last) return null;
+    this.omens.group.updateMatrixWorld(true);
+    const d = this.omens.hoverTargets()[1]!;
+    d.getWorldPosition(this.v1).project(this.camera);
+    const r = this.canvas.getBoundingClientRect();
+    return { x: r.left + ((this.v1.x + 1) / 2) * r.width, y: r.top + ((1 - this.v1.y) / 2) * r.height };
   }
 
   async playEvents(events: GameEvent[]): Promise<void> {
@@ -256,7 +307,7 @@ export class Table {
   }
 
   /** Show the last setGame state as it is, without animating its events (fast mode, or after a timeout). */
-  settleEvents(): void { this.board.settle(); }
+  settleEvents(): void { this.board.settle(); this.syncOmens(this.board.game, this.board.content, false); }
 
   rollDice(faces: number[], seat: number, rerolled?: number[]): Promise<void> {
     const idx = rerolled && rerolled.length ? rerolled : [0, 1, 2];
@@ -463,7 +514,7 @@ export class Table {
   setLookSettings(o: { sensitivity: number; invertPitch: boolean }): void { this.lookSens = clamp(o.sensitivity || 1, 0.25, 3); this.invertPitch = !!o.invertPitch; }
   /** Extra: override prefers-reduced-motion. */
   setReducedMotion(on: boolean): void {
-    this.reduced = on; this.board.reduced = on;
+    this.reduced = on; this.board.reduced = on; this.omens.reduced = on;
     for (const s of this.seats) if (s.avatar) s.avatar.amp = on ? 0.6 : 1;
   }
   private lookSens = 1; private invertPitch = false;
@@ -575,6 +626,7 @@ export class Table {
       }
     });
     this.board.dispose();
+    this.omens.dispose();
     disposeAvatarShared();
     disposeCaches();
     this.renderer.dispose();
@@ -651,7 +703,7 @@ export class Table {
   }
   private stop(): void { this.running = false; cancelAnimationFrame(this.raf); }
   private onVis = (): void => {
-    if (document.hidden) { this.stop(); this.board.finishAll(); if (this.hand?.auto) this.throwHand(this.v2.set(0, 0.3, 0.3)); this.dice.finish(); this.ftSum = this.ftN = 0; }
+    if (document.hidden) { this.stop(); this.board.finishAll(); this.omens.finish(); if (this.hand?.auto) this.throwHand(this.v2.set(0, 0.3, 0.3)); this.dice.finish(); this.ftSum = this.ftN = 0; }
     else this.start();
   };
 
@@ -697,6 +749,7 @@ export class Table {
     this.dice.update(dt, t);
     if (this.mouseDirty) { this.mouseDirty = false; this.pick(); }
     this.updateCamera(dt, false);
+    this.omens.update(dt, this.camera, t);
     this.board.scaleLabel(this.camera.position.distanceTo(this.board.group.position) * (0.4 + 0.6 * (1 - this.zoomT)));
   }
 
@@ -836,7 +889,7 @@ export class Table {
   }
 
   /** Raycast the board; returns what's under the mouse. */
-  private hit(): { kind: 'die' | 'piece' | 'enemy' | 'tile' | 'space' | null; obj: THREE.Object3D | null; hex: Hex | null; pos?: Pos; seat?: number; uid?: number; die?: number } {
+  private hit(): { kind: 'die' | 'piece' | 'enemy' | 'tile' | 'space' | 'omen' | null; obj: THREE.Object3D | null; hex: Hex | null; pos?: Pos; seat?: number; uid?: number; die?: number } {
     this.ray.setFromCamera(this.mouse, this.camera);
     if (this.dice.canSelect) {
       this.hits.length = 0;
@@ -859,6 +912,9 @@ export class Table {
         return { kind: 'enemy', obj: root, hex: e ? { q: e.hex.q, r: e.hex.r } : null, pos: e?.hex, uid: ud.enemy as number };
       }
     }
+    // the omen pile / discard spot in front of you (hover: the last omen in full)
+    this.hits.length = 0;
+    if (this.ray.intersectObjects(this.omens.hoverTargets(), false, this.hits).some((x) => x.object.visible)) return { kind: 'omen', obj: null, hex: null };
     // tiles via the tile-top plane (cheap and robust; matches what you see when zoomed in low); a spot on a face-up
     // tile counts as its space (highlighted spots catch the pointer from a little further out)
     if (this.ray.ray.intersectPlane(this.tilePlane, this.v1)) {
@@ -871,7 +927,7 @@ export class Table {
   }
 
   private pick(): void {
-    if (!this.mouseIn || this.mode !== 'table') { if (this.hoverKey) { this.hoverKey = ''; this.board.setHover(null, null, null); this.board.hoverSpace(null); this.onHover?.(null); } this.setEnemyHover(null); return; }
+    if (!this.mouseIn || this.mode !== 'table') { if (this.hoverKey) { this.hoverKey = ''; this.board.setHover(null, null, null); this.board.hoverSpace(null); this.onHover?.(null); } this.setEnemyHover(null); this.setOmenHover(false); return; }
     if (this.dragging) {
       this.ray.setFromCamera(this.mouse, this.camera);
       const p = this.board.pieceObj(this.mySeat);
@@ -898,11 +954,14 @@ export class Table {
       const prevHex = this.hoverHex;
       this.hoverKey = k;
       this.hoverHex = h.hex;
-      this.board.setHover(h.kind === 'die' ? null : h.hex, h.kind === 'die' ? null : h.kind === 'space' ? 'tile' : h.kind, h.obj);
+      this.board.setHover(h.kind === 'die' || h.kind === 'omen' ? null : h.hex, h.kind === 'die' || h.kind === 'omen' ? null : h.kind === 'space' ? 'tile' : h.kind, h.obj);
       this.board.hoverSpace(h.kind === 'space' ? h.pos ?? null : null);
       if ((prevHex?.q !== h.hex?.q) || (prevHex?.r !== h.hex?.r)) this.onHover?.(h.hex);
     }
+    // off first, then on: the app's hover card follows whichever came last
+    if (h.kind !== 'omen') this.setOmenHover(false);
     this.setEnemyHover(h.kind === 'enemy' ? h.uid ?? null : null);
+    if (h.kind === 'omen') this.setOmenHover(true);
     const canDrag = h.kind === 'piece' && h.seat === this.mySeat && this.dragEnabled;
     const grabDie = this.nearReady() || (h.kind === 'die' && this.handThrow && !!this.onThrow);
     this.canvas.style.cursor = this.lookDrag || (this.hand && !this.hand.auto) ? 'grabbing' : canDrag || grabDie ? 'grab' : h.kind && h.kind !== 'tile' ? 'pointer' : h.kind === 'tile' ? 'pointer' : 'default';

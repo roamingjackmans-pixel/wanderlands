@@ -5,6 +5,10 @@ import { FORE, UPPER, reach } from '../src/scene/avatar';
 import { HEX, SEAT_R, SIDE_TILT, hexToWorld, mergeStatic, nearestSpace, seatAngle, seatToWorld, setViewSeat, spaceToWorld, spaceUnder, worldToHex } from '../src/scene/util';
 import { localSpaces, regionAt, spaceCount } from '../src/core/spaces';
 import { regionMap } from '../src/scene/regions';
+import { classBody, drawClassIcon, drawEnemyIcon } from '../src/scene/classIcons';
+import { omenView } from '../src/scene/omenPile';
+import { newGame } from '../src/core/engine';
+import { WANDERERS, contentFor } from '../src/data';
 
 describe('seat layout', () => {
   it('keeps you and the far seat opposite and pulls the side seats toward the far side', () => {
@@ -165,5 +169,47 @@ describe('sculpted miniatures', async () => {
   it('weak masks map zones to plate cells', () => {
     expect(weakMask(['head'])).toBe(1);
     expect(weakMask(['head', 'body', 'arms', 'legs'])).toBe(15);
+  });
+});
+
+describe('omen cards and class badges', () => {
+  const c = contentFor('hollow');
+  const g = newGame({ seed: 5, campaign: 'hollow', mode: 'rivals', players: [{ name: 'A', wanderer: WANDERERS[0]!.id }, { name: 'B', wanderer: WANDERERS[1]!.id }] });
+  it('a class shows the badge of the campaign enemy of that id (the same body its lairs paint)', () => {
+    for (const k of ['beast', 'raider', 'horror', 'faction0', 'faction1']) expect(classBody(k, c.enemies)).toBe(c.enemies[k]!.look.body);
+    expect(classBody('nobody', c.enemies)).toBeUndefined();
+  });
+  it('drawClassIcon paints exactly the lair badge of that class', () => {
+    const rec = (): { calls: string[]; ctx: CanvasRenderingContext2D } => {
+      const calls: string[] = [];
+      const ctx = new Proxy({} as Record<string, unknown>, {
+        get: (_t, p) => (p === 'createRadialGradient' ? () => ({ addColorStop: () => {} }) : (...a: unknown[]) => { calls.push(`${String(p)}(${a.join(',')})`); }),
+        set: (_t, p, v) => { calls.push(`${String(p)}=${String(v)}`); return true; },
+      }) as unknown as CanvasRenderingContext2D;
+      return { calls, ctx };
+    };
+    const a = rec(), b = rec(), d = rec();
+    drawClassIcon(a.ctx, 'faction1', c.enemies, 10, 20, 30);
+    drawEnemyIcon(b.ctx, 'undead', 10, 20, 30);
+    drawEnemyIcon(d.ctx, 'blob', 10, 20, 30);
+    expect(a.calls).toEqual(b.calls);
+    expect(a.calls).not.toEqual(d.calls);
+  });
+  it('omenView lists each class it names; none on the board = none (specials count for their class)', () => {
+    const agenda = Object.values(c.agendas).find((x) => x.omen.length >= 1)!;
+    const empty = { ...g, enemies: [] };
+    const v = omenView({ agenda: agenda.id, kinds: agenda.omen, activates: [] }, empty, c);
+    expect(v.title).toBe(agenda.title);
+    expect(v.text).toBe(agenda.text);
+    expect(v.classes.map((k) => k.cls)).toEqual(agenda.omen);
+    expect(v.classes.every((k) => k.none)).toBe(true);
+    // a special enemy that answers to horror makes horror present
+    const withSpecial = { ...g, enemies: [{ uid: 1, kind: 'hollow-cauldron', hex: { q: 0, r: 0, s: 0 }, active: false }] };
+    const h = omenView({ agenda: agenda.id, kinds: ['horror', 'beast'], activates: [] }, withSpecial, c);
+    expect(h.classes.map((k) => [k.cls, k.none])).toEqual([['horror', false], ['beast', true]]);
+    expect(h.classes[0]!.body).toBe('blob');
+    // faction classes carry their faction's colour
+    const f = omenView({ agenda: agenda.id, kinds: ['faction0'], activates: [] }, empty, c);
+    expect(f.classes[0]!.faction).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
