@@ -39,9 +39,13 @@ The tile's terrain sets the odds: mountains and marshes are mostly slow, blighte
 shop and start-tile spaces are always normal ground.
 
 ## A turn
-**2 actions**, in any mix, repeats allowed. When the actions run out the turn passes by itself.
-- **Move**: up to **3 movement** along touching spaces, face-up tiles only. Each space costs 1, or 2 if its ground is
-  slow. You may step onto a space with an awake hostile enemy, but you stop there (you can't pass through it). Every
+**2 actions**, in any mix, repeats allowed. An action is spent the moment it starts. When the actions (and any
+movement left) run out the turn passes by itself.
+- **Move**: a move action gives **2 movement** along touching spaces, face-up tiles only. Each space costs 1, or 2 if
+  its ground is slow. You need not spend it at once: move 1, explore, then move the other 1 (movement left is lost
+  when the turn ends). Two move actions: up to 4. With only 1 movement left a slow space is refused ("Only one
+  movement left."). Hasteroot Tea gives +2 movement now; Quicksilver Draught makes this turn's move actions give 3;
+  the rare Seven-League Laces make every move action give 3 while carried. You may step onto a space with an awake hostile enemy, but you stop there (you can't pass through it). Every
   wild-ground space you enter gives 1 Wildmagic. **Blitz** enemies attack as soon as you arrive on their space (a free
   fight, see Enemy attacks).
 - **Explore**: flip a hidden tile that **touches the space you stand on** (a space of it shares a border with yours).

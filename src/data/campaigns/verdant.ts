@@ -254,16 +254,19 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: "Take the Conclave's survey commission",
+          flavor: 'You turn to the soot-black cassock and hold out your hand for the papers.',
           effects: [{ k: 'glimmer', n: 3 }, { k: 'power', side: 0, n: 1 }, { k: 'startQuest', id: 'verdant-q-hydra' }, { k: 'questStep', id: 'verdant-main', step: 1 }],
           text: 'The surveyor hands you a brass measuring chain, a purse and a list of rules. You lose the list immediately.',
         },
         {
           label: "Accept the Court's acorn token",
+          flavor: 'You turn to the willow-antlered herald and hold out an open palm.',
           effects: [{ k: 'heal', n: 2 }, { k: 'power', side: 1, n: 1 }, { k: 'startQuest', id: 'verdant-q-seeds' }, { k: 'questStep', id: 'verdant-main', step: 1 }],
           text: 'The herald presses an acorn into your palm. It is warm, and it is definitely looking at you.',
         },
         {
           label: 'Charm them both into paying you',
+          flavor: 'You step between the two of them with your warmest, most reasonable smile.',
           test: { sigils: ['C'], diff: 2 },
           effects: [{ k: 'glimmer', n: 4 }, { k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-main', step: 1 }],
           text: 'You tell each of them the other offered more. Both pay up. Both suspect. Neither can prove it.',
@@ -278,6 +281,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Copy the plans carefully',
+          flavor: 'You smooth out a fresh sheet and trace every line of brass by candlelight.',
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'flag', id: 'verdant-plans' }, { k: 'startQuest', id: 'verdant-q-bells' }, { k: 'questStep', id: 'verdant-main', step: 2 }],
           text: 'Your copy is good enough to make a Conclave archivist weep. The plans also mention a wyrm that "keeps the seed warm". Lovely.',
@@ -286,11 +290,13 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Pocket the plans and run',
+          flavor: 'You roll the plans up tight, tuck them under your arm and head for the door.',
           effects: [{ k: 'glimmer', n: 2 }, { k: 'startQuest', id: 'verdant-q-bells' }, { k: 'questStep', id: 'verdant-main', step: 2 }],
           text: 'The filing cabinets give chase for a dozen yards, then lose interest. On the last page: a drawing of a moss-wyrm, curled around the only way down.',
         },
         {
           label: 'Burn the plans before anyone else finds them',
+          flavor: 'You strike a match and hold the old plans over the guttering flame.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'cleanse', n: 1 }, { k: 'questStep', id: 'verdant-main', step: 2 }],
           text: 'The paper burns green. Somewhere in the west, a lot of trees feel very pleased with you.',
         },
@@ -302,6 +308,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Sing it back to sleep',
+          flavor: 'You hum a low, slow lullaby, matching your breath to its pollen snores.',
           test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 1, n: 1 }, { k: 'questStep', id: 'verdant-main', step: 3 }],
           text: 'You hum something tuneless and kind. The eye closes. A tail the length of a street shifts aside to let you pass.',
@@ -310,6 +317,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Wedge a Conclave stasis-rune under its chin',
+          flavor: 'You creep toward its mossy chin with the stasis-rune held out before you.',
           test: { sigils: ['I', 'K'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 0, n: 1 }, { k: 'questStep', id: 'verdant-main', step: 3 }],
           text: 'The rune clicks. The wyrm goes stiff as a statue, mid-snore. The Conclave will want to hear about this.',
@@ -318,6 +326,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Tiptoe along its spine',
+          flavor: 'You step onto its spine and walk the ridge of moss, arms out for balance.',
           effects: [{ k: 'wild', n: 2 }, { k: 'questStep', id: 'verdant-main', step: 3 }],
           text: 'You walk the length of a sleeping dragon on moss so thick with wildmagic your boots glow for a week. You make it.',
         },
@@ -329,16 +338,19 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Throw the lever: restart the Engine',
+          flavor: 'You set both hands on the brass lever marked ENGAGE and lean on it.',
           effects: [{ k: 'power', side: 0, n: 2 }, { k: 'glimmer', n: 3 }, { k: 'flag', id: 'verdant-engine-lit' }, { k: 'questStep', id: 'verdant-main', step: 4 }],
           text: 'Furnaces roar awake one by one, all the way up to the surface. On every horizon, golems turn their heads toward Ninefold.',
         },
         {
           label: 'Crack the casing: let the seed grow',
+          flavor: 'You set your chisel into the crack in the casing and raise your hammer.',
           effects: [{ k: 'power', side: 1, n: 2 }, { k: 'heal', n: 3 }, { k: 'flag', id: 'verdant-seed-free' }, { k: 'questStep', id: 'verdant-main', step: 4 }],
           text: 'The brass splits. A green shoot climbs past you toward the sky at the speed of an angry horse. Ninefold will be a forest by spring.',
         },
         {
           label: 'Rewire it to grow and turn at once',
+          flavor: 'You roll up your sleeves and reach into the tangle of pipes and wires.',
           test: { sigils: ['S', 'I'], diff: 3 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'power', side: 1, n: 1 }, { k: 'xp', n: 3 }, { k: 'sigil' }, { k: 'questStep', id: 'verdant-main', step: 4 }],
           text: 'Roots wind round the drive-shafts. The Engine turns, and the seed grows, and neither of them seems to mind. It is the first good idea anyone has had in a century.',
@@ -353,16 +365,19 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Stand under the Conclave banner',
+          flavor: 'You take your place beneath the soot-black banner and face the crowd.',
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'item', id: 'verdant-golem-plate' }, { k: 'questDone', id: 'verdant-main' }],
           text: 'A surveyor straps a golem chest-plate on you in place of a medal. It is heavy, cold and, frankly, a little bit magnetic.',
         },
         {
           label: 'Plant a Court acorn in the market square',
+          flavor: 'You kneel in the square, dig a hole with your hands and drop the acorn in.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'item', id: 'verdant-acorn-ward' }, { k: 'questDone', id: 'verdant-main' }],
           text: 'By the time you have finished speaking, the acorn is a sapling. By supper, it has evicted a cobbler, and the herald has hung one of its acorns around your neck.',
         },
         {
           label: 'Tell the story so well neither side can argue',
+          flavor: 'You climb onto a crate, clear your throat and begin at the very start.',
           test: { sigils: ['C'], diff: 2 },
           effects: [{ k: 'xp', n: 3 }, { k: 'glimmer', n: 4 }, { k: 'questDone', id: 'verdant-main' }],
           text: 'You make everyone the hero. The crowd throws coins. The surveyor and the herald, for one evening, share a bench.',
@@ -379,11 +394,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Name it "Pewter" and take it along',
+          flavor: 'You crouch beside the little golem and offer it a name and a hand.',
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-golem', step: 1 }],
           text: 'Pewter is delighted. Pewter follows you everywhere. Pewter needs to go somewhere it can be useful.',
         },
         {
           label: 'Read its rune-plate for its maker',
+          flavor: 'You brush the dust from its rune-plate and squint at the maker\'s mark.',
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'glimmer', n: 2 }, { k: 'questStep', id: 'verdant-q-golem', step: 1 }],
           text: 'It was built at Saint-Anvil. A maker\'s bounty is still owed on it. It would also look rather nice in a garden.',
@@ -398,11 +415,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Hand it over for the bounty',
+          flavor: 'You set the little golem on the counter and hold out your hand.',
           effects: [{ k: 'glimmer', n: 4 }, { k: 'power', side: 0, n: 1 }, { k: 'startQuest', id: 'verdant-q-colossus' }, { k: 'questDone', id: 'verdant-q-golem' }],
           text: 'They pay well. Pewter waves goodbye. A warden mentions, in passing, that the Fallen Colossus has been twitching again.',
         },
         {
           label: 'Insist it be apprenticed, not dismantled',
+          flavor: 'You plant yourself between the golem and the forge-wardens\' tools.',
           test: { sigils: ['C'], diff: 2 },
           effects: [{ k: 'item', id: 'verdant-brass-beetle' }, { k: 'power', side: 0, n: 1 }, { k: 'questDone', id: 'verdant-q-golem' }],
           text: 'Pewter is enrolled as an apprentice. In gratitude, it builds you a little brass beetle.',
@@ -417,11 +436,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Let them plant it',
+          flavor: 'You stand back as the druids lead Pewter toward a patch of soft earth.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'item', id: 'verdant-sap-draught' }, { k: 'questDone', id: 'verdant-q-golem' }],
           text: 'By morning, Pewter has moss on its shoulders and a nest in its head, and has never looked happier.',
         },
         {
           label: 'Ask what Pewter wants',
+          flavor: 'You kneel down to Pewter\'s height and ask what it would like to do.',
           test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'perk' }, { k: 'questDone', id: 'verdant-q-golem' }],
           text: 'Pewter thinks for a very long time and says it wants to be a gardener. The Court is charmed. You learn something about choices.',
@@ -438,6 +459,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Net a handful at dusk',
+          flavor: 'You wait for dusk, then creep toward the swarm with a fine-meshed net.',
           test: { sigils: ['A'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-moths', step: 1 }],
           text: 'You come away with a jar of glowing dust and only mild sunburn of the soul.',
@@ -446,6 +468,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Scrape it off the reeds',
+          flavor: 'You crouch among the reeds with a knife and an empty jar.',
           effects: [{ k: 'wild', n: 1 }, { k: 'questStep', id: 'verdant-q-moths', step: 1 }],
           text: 'Slow, sticky and safe-ish. The jar fills by midnight.',
         },
@@ -457,11 +480,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Take your payment in flour and coin',
+          flavor: 'You hold out one hand for coin and the other for a sack of flour.',
           effects: [{ k: 'glimmer', n: 4 }, { k: 'heal', n: 2 }, { k: 'questDone', id: 'verdant-q-moths' }],
           text: 'Fresh bread, warm glimmer and a promise to grind your enemies, should you bring any by.',
         },
         {
           label: 'Ask for something from the back room',
+          flavor: 'You nod toward the miller\'s back room and ask what he keeps in there.',
           effects: [{ k: 'itemDraw' }, { k: 'questDone', id: 'verdant-q-moths' }],
           text: 'The miller rummages and comes back with something that was definitely not milled here.',
         },
@@ -475,11 +500,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Take the shut-down key',
+          flavor: 'You take the heavy key from the foreman\'s shaking hand.',
           effects: [{ k: 'glimmer', n: 2 }, { k: 'questStep', id: 'verdant-q-hydra', step: 1 }],
           text: 'He gives you a brass key the length of your arm and a pamphlet titled "So Your Hydra Has Opinions".',
         },
         {
           label: 'Demand hazard pay up front',
+          flavor: 'You fold your arms and name a figure before you go near the pump.',
           test: { sigils: ['C', 'M'], diff: 2 },
           effects: [{ k: 'glimmer', n: 5 }, { k: 'questStep', id: 'verdant-q-hydra', step: 1 }],
           text: 'Gristle pays up, weeping softly into his ledger.',
@@ -494,6 +521,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Dash for the hatch',
+          flavor: 'You fix your eyes on the keyhole and sprint between the swaying necks.',
           test: { sigils: ['A', 'K'], diff: 2 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'glimmer', n: 3 }, { k: 'questDone', id: 'verdant-q-hydra' }],
           text: 'Key in, twist, clunk. Seven heads droop like wilted tulips. The aqueduct goes quiet for the first time in a year.',
@@ -502,6 +530,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Tell the Court where the Conclave hid its monster',
+          flavor: 'You slip off toward the grove to whisper where the hydra hides.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'questDone', id: 'verdant-q-hydra' }],
           text: 'Within the hour, a dozen thornknights are hacking at it with pruning hooks and a great deal of smugness.',
         },
@@ -515,6 +544,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Dive for the catalogue',
+          flavor: 'You take a deep breath and dive into the flooded stacks.',
           test: { sigils: ['G'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 1 }, { k: 'questStep', id: 'verdant-q-seeds', step: 1 }],
           text: 'Cold, dark and full of eels, but you surface with the drawer marked SEEDS, RARE. The librarian stamps your hand.',
@@ -523,12 +553,14 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Pay the last borrower\'s outstanding fines (2 glimmer)',
+          flavor: 'You count out two coins on the librarian\'s misty desk.',
           req: { glimmer: 2 },
           effects: [{ k: 'glimmer', n: -2 }, { k: 'questStep', id: 'verdant-q-seeds', step: 1 }],
           text: 'The last borrower was the Thorn Queen, two hundred years overdue. Somehow it comes to exactly two glimmer.',
         },
         {
           label: 'Just take a packet',
+          flavor: 'You snatch a packet from the nearest shelf and head for the door.',
           effects: [{ k: 'wild', n: 1 }, { k: 'questStep', id: 'verdant-q-seeds', step: 1 }],
           text: 'The librarian shrieks like a kettle of light. The packet is yours, along with a mild curse of unfinished reading.',
         },
@@ -540,11 +572,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Plant it in the grove',
+          flavor: 'You kneel in the Heartgrove and press the packet into the soil.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'heal', n: 3 }, { k: 'questDone', id: 'verdant-q-seeds' }],
           text: 'It sprouts while you are still brushing off your knees, and offers you an apple without teeth. A rare kindness.',
         },
         {
           label: 'Sell it to a passing Conclave quartermaster',
+          flavor: 'You flag down a Conclave quartermaster and wave the packet at him.',
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'glimmer', n: 4 }, { k: 'questDone', id: 'verdant-q-seeds' }],
           text: 'The quartermaster pays in fresh-minted glimmer and files the seed under FUEL, MISC.',
         },
@@ -558,6 +592,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Play Rivets',
+          flavor: 'You sit down at the reeve\'s table and shuffle the battered deck.',
           test: { sigils: ['K', 'I'], diff: 2 },
           effects: [{ k: 'glimmer', n: 3 }, { k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-toll', step: 1 }],
           text: 'You win, mostly by inventing a rule he forgot to forbid. The booths creak open.',
@@ -566,6 +601,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Knock the hat off his head',
+          flavor: 'You eye the faceplate hat and line up your best throw.',
           test: { sigils: ['M'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'itemDraw', slot: 'apparel' }, { k: 'questStep', id: 'verdant-q-toll', step: 1 }],
           text: 'Madlow surrenders, and so does his wardrobe.',
@@ -580,11 +616,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Collect the market reward',
+          flavor: 'You stroll into the cheering market with your hand already open.',
           effects: [{ k: 'glimmer', n: 4 }, { k: 'startQuest', id: 'verdant-q-rent' }, { k: 'questDone', id: 'verdant-q-toll' }],
           text: 'A hat is passed around. It comes back heavier than expected.',
         },
         {
           label: 'Credit the Conclave road-wardens',
+          flavor: 'You send word that the Conclave road-wardens deserve all the credit.',
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 1 }, { k: 'startQuest', id: 'verdant-q-rent' }, { k: 'questDone', id: 'verdant-q-toll' }],
           text: 'The wardens are delighted to take credit for something they did not do. They are good at it.',
         },
@@ -598,11 +636,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Agree, for a cut',
+          flavor: 'You shake the mushroom\'s soft hand and name a fair cut.',
           effects: [{ k: 'glimmer', n: 1 }, { k: 'questStep', id: 'verdant-q-rent', step: 1 }],
           text: 'Lord Pallid releases a cloud of grateful spores. You will be sneezing for days.',
         },
         {
           label: 'Ask why the apples are so important',
+          flavor: 'You lean in and ask the mushroom what makes these apples so special.',
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-rent', step: 1 }],
           text: 'Apples with teeth make compost with teeth, which keeps the landlady\'s cellar free of Scrap-Reeves. Ingenious and appalling.',
@@ -617,6 +657,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Shovel them in quickly',
+          flavor: 'You open the thick sack wide and start shovelling as fast as you can.',
           test: { sigils: ['A', 'G'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-rent', step: 2 }],
           text: 'A sack full of furious fruit. It wriggles the whole way back.',
@@ -625,6 +666,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Lure them in with a sad song',
+          flavor: 'You hold the sack open and hum the saddest song you know.',
           test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'questStep', id: 'verdant-q-rent', step: 2 }],
           text: 'Apples, it turns out, love a ballad. They roll into the sack weeping juice.',
@@ -639,11 +681,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Accept Lord Pallid\'s thanks',
+          flavor: 'You bow to the mushroom and accept his slightly damp gratitude.',
           effects: [{ k: 'glimmer', n: 3 }, { k: 'perk' }, { k: 'questDone', id: 'verdant-q-rent' }],
           text: 'He grows you a tiny mushroom behind your ear. It whispers useful advice, occasionally.',
         },
         {
           label: 'Ask the landlady for a room for life',
+          flavor: 'You turn to the landlady with your most charming lodger\'s smile.',
           effects: [{ k: 'heal', n: 4 }, { k: 'cleanse', n: 2 }, { k: 'questDone', id: 'verdant-q-rent' }],
           text: 'You sleep in a bed of warm moss and wake up with less wildmagic and more friends.',
         },
@@ -657,6 +701,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Unhook it and carry it off',
+          flavor: 'You reach up, unhook the pale bell and hold the clapper still.',
           test: { sigils: ['M', 'G'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-bells', step: 1 }],
           text: 'It is heavier than iron and lighter than a promise. It keeps trying to say your name.',
@@ -665,6 +710,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Stuff it with moss so it cannot ring',
+          flavor: 'You stuff handfuls of moss into the pale bell until it goes quiet.',
           effects: [{ k: 'wild', n: 1 }, { k: 'questStep', id: 'verdant-q-bells', step: 1 }],
           text: 'Muffled, it only hums. You can live with humming.',
         },
@@ -676,11 +722,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Hang it back up, respectfully',
+          flavor: 'You lift the pale bell onto its frame as the skeletons watch.',
           effects: [{ k: 'cleanse', n: 2 }, { k: 'xp', n: 2 }, { k: 'questDone', id: 'verdant-q-bells' }],
           text: 'The bell goes still. The skeletons sit back down. One of them gives you a little bow.',
         },
         {
           label: 'Ask the dead what it is for',
+          flavor: 'You turn to the row of skeletons and ask what the bell is meant for.',
           test: { sigils: ['S', 'I'], diff: 2 },
           effects: [{ k: 'sigil' }, { k: 'questDone', id: 'verdant-q-bells' }],
           text: 'It rings for the names the Sundering took. They teach you one of the old marks before you leave.',
@@ -689,6 +737,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Keep it and sell it',
+          flavor: 'You tighten your grip on the bell and back toward the barrow mouth.',
           effects: [{ k: 'glimmer', n: 6 }, { k: 'wild', n: 2 }, { k: 'questDone', id: 'verdant-q-bells' }],
           text: 'A Tinker\'s Rest collector pays very well. Your dreams are full of bells for a while.',
         },
@@ -702,11 +751,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Swear to find it',
+          flavor: 'You place a hand on your heart and swear before the heron\'s bench.',
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-heron', step: 1 }],
           text: 'The heron regards you with one yellow eye and says nothing, which is how herons swear people in.',
         },
         {
           label: 'Ask for a warrant first',
+          flavor: 'You ask the heron, politely, for the proper paperwork first.',
           test: { sigils: ['C'], diff: 2 },
           effects: [{ k: 'glimmer', n: 2 }, { k: 'questStep', id: 'verdant-q-heron', step: 1 }],
           text: 'The warrant is a fish with a stamp on it. It also counts as expenses.',
@@ -721,6 +772,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Wade in and grab it',
+          flavor: 'You wade into the boiling, oily water toward the glowing stump.',
           test: { sigils: ['G'], diff: 2 },
           effects: [{ k: 'questStep', id: 'verdant-q-heron', step: 2 }],
           text: 'You come out the other side with the stone and a fresh appreciation for dry land.',
@@ -729,6 +781,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Fish it out with a long branch',
+          flavor: 'You find a long branch, lie flat on the bank and reach out.',
           test: { sigils: ['A', 'K'], diff: 2 },
           effects: [{ k: 'questStep', id: 'verdant-q-heron', step: 2 }],
           text: 'A neat flick and the stone lands in your hand. The heron would approve, if herons approved of things.',
@@ -743,11 +796,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Accept the Court\'s commendation',
+          flavor: 'You bow low before the heron bench as the court quacks.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'item', id: 'verdant-thornbow' }, { k: 'questDone', id: 'verdant-q-heron' }],
           text: 'The thornknights attending court present you with a living bow. The heron presents you with a fish. You keep the bow.',
         },
         {
           label: 'Ask for the trout\'s fine instead',
+          flavor: 'You raise a feather and ask whether the trout\'s fine could go to you.',
           effects: [{ k: 'glimmer', n: 5 }, { k: 'questDone', id: 'verdant-q-heron' }],
           text: 'The trout pays in full. You do not ask where a trout keeps glimmer.',
         },
@@ -761,11 +816,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Take the logbook and go looking',
+          flavor: 'You tuck the logbook under your arm and climb down the iron arm.',
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'verdant-q-colossus', step: 1 }],
           text: 'You tuck it in your coat. The Colossus\'s fingers relax, very slightly.',
         },
         {
           label: 'Salvage the cabin first',
+          flavor: 'You pull out your tools and start unscrewing everything in the cabin.',
           test: { sigils: ['K', 'M'], diff: 2 },
           effects: [{ k: 'itemDraw', slot: 'trinket' }, { k: 'questStep', id: 'verdant-q-colossus', step: 1 }],
           text: 'Behind a panel: something shiny that the pilot clearly meant to keep.',
@@ -780,6 +837,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Haul it to the Conclave',
+          flavor: 'You wrap the glowing core in sacking and set off toward the Conclave.',
           test: { sigils: ['M', 'G'], diff: 2 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'questDone', id: 'verdant-q-colossus' }],
           text: 'A week later, the Colossus stands up. Every Court druid in the land hears the creak.',
@@ -788,11 +846,13 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Bury it for the roots to drink',
+          flavor: 'You dig a deep hole among the glass flowers and roll the core toward it.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'wild', n: 1 }, { k: 'questDone', id: 'verdant-q-colossus' }],
           text: 'Roots wrap the core like fingers around a warm mug. Somewhere, a hedge grows forty feet.',
         },
         {
           label: 'Crack it for the glimmer inside',
+          flavor: 'You set your chisel against the glowing core and lift your hammer.',
           effects: [{ k: 'glimmer', n: 6 }, { k: 'wild', n: 2 }, { k: 'questDone', id: 'verdant-q-colossus' }],
           text: 'It pops like a chestnut. Rich, and very glowy, for a while.',
         },
@@ -806,6 +866,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Stand very still',
+          flavor: 'You close your eyes and hold your breath as the moths settle on you.',
           test: { sigils: ['G'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'startQuest', id: 'verdant-q-moths' }],
           text: 'They lose interest and drift off toward Lanternbog. You follow the glow with your eyes.',
@@ -814,6 +875,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Swat at them',
+          flavor: 'You flap your arms wildly at the cloud of glowing wings.',
           effects: [{ k: 'wild', n: 1 }, { k: 'glimmer', n: 1 }, { k: 'startQuest', id: 'verdant-q-moths' }],
           text: 'A handful of dust comes off on your hands. It is worth something to someone.',
         },
@@ -825,6 +887,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Rewrite its command-plate',
+          flavor: 'You pull out a stylus and start scratching new orders into its plate.',
           test: { sigils: ['I', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 0, n: 1 }],
           text: 'It sets off toward Ninefold, whistling steam. The Conclave records thank you in triplicate.',
@@ -833,11 +896,13 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Let the hedge have it',
+          flavor: 'You step back and let the hedge creep over the circling golem.',
           effects: [{ k: 'power', side: 1, n: 1 }],
           text: 'You walk on. By the time you look back, the golem is a hedge-shaped golem, and content.',
         },
         {
           label: 'Strip it for parts',
+          flavor: 'You lay out your tools and start loosening its biggest bolts.',
           effects: [{ k: 'glimmer', n: 3 }, { k: 'wild', n: 1 }],
           text: 'Rune-copper sells well. The golem watches you do it, which is unsettling.',
         },
@@ -849,11 +914,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Browse their wares',
+          flavor: 'You stroll around their wagon, turning over every odd contraption.',
           effects: [{ k: 'shop' }],
           text: 'Everything rattles a little. Some of it rattles on purpose.',
         },
         {
           label: 'Let them "improve" your gear (2 glimmer)',
+          flavor: 'You hand over your gear and two coins and try not to watch.',
           req: { glimmer: 2 },
           test: { sigils: ['K'], diff: 2 },
           effects: [{ k: 'glimmer', n: -2 }, { k: 'itemDraw' }],
@@ -869,11 +936,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Accept the summons',
+          flavor: 'You unroll the soggy scroll and tuck it in your belt.',
           effects: [{ k: 'xp', n: 1 }, { k: 'startQuest', id: 'verdant-q-heron' }],
           text: 'The heron flies south-west. You have the feeling it will know if you dawdle.',
         },
         {
           label: 'Buy the heron a fish for news',
+          flavor: 'You buy a fat fish and dangle it in front of the heron.',
           req: { glimmer: 1 },
           effects: [{ k: 'glimmer', n: -1 }, { k: 'reveal', tag: 'marshcourt' }, { k: 'startQuest', id: 'verdant-q-heron' }],
           text: 'It eats the fish and taps a beak at your map. The way to the Heron Court is suddenly obvious.',
@@ -886,6 +955,7 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Study the colossus drawing',
+          flavor: 'You lay the colossus drawing on a table and trace its outstretched hand.',
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'startQuest', id: 'verdant-q-colossus' }],
           text: 'Now you know what the Fallen Colossus was reaching for.',
@@ -894,6 +964,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Sell the lot to a collector',
+          flavor: 'You bundle up the blueprints and go looking for a collector.',
           effects: [{ k: 'glimmer', n: 3 }],
           text: 'Somebody in Tinker\'s Rest will pay for anything with a diagram on it.',
         },
@@ -905,11 +976,13 @@ export const VERDANT: CampaignDef = {
       options: [
         {
           label: 'Tell it yes',
+          flavor: 'You lean close to the rootbound skeleton and say what it longs to hear.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'cleanse', n: 1 }],
           text: 'It sighs, and the roots draw it gently into the wall. The lantern goes out, and so does some of the wildmagic in you.',
         },
         {
           label: 'Tell it no, and take the lantern',
+          flavor: 'You shake your head at the skeleton and reach for its lantern.',
           test: { sigils: ['A'], diff: 2 },
           effects: [{ k: 'itemDraw', slot: 'trinket' }],
           text: 'It is too slow to stop you. It does sigh, though.',
@@ -918,6 +991,7 @@ export const VERDANT: CampaignDef = {
         },
         {
           label: 'Search the niche behind it',
+          flavor: 'You lean past the skeleton and feel into the dark behind it.',
           test: { sigils: ['K'], diff: 2 },
           effects: [{ k: 'glimmer', n: 4 }, { k: 'xp', n: 1 }],
           text: 'A burial purse, untouched by roots or reeves.',

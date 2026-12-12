@@ -1,6 +1,7 @@
 // A seated table avatar built from an AvatarLook: species head, eyes, hat, outfit, pet; arms that rest on the table
 // and play emotes; a head that turns smoothly; idle breathing; a mouth that opens with voice level.
 import * as THREE from 'three';
+import { isFace } from '../ui/facePhoto';
 import type { AvatarLook, Emote } from '../core/types';
 import { TABLE_Y, clamp, damp, disposeMerged, geo, hash, lerp, mat, mergeStatic, mesh, smooth } from './util';
 
@@ -45,6 +46,8 @@ export class Avatar {
   private mouth!: THREE.Mesh;
   private mouthMat = new THREE.MeshStandardMaterial({ color: 0x2a0a08, emissive: 0xff9a50, emissiveIntensity: 0 });
   private eyeMat!: THREE.MeshStandardMaterial;
+  /** Your photo on the face (look.face): its own texture and material, made per look. */
+  private faceMat: THREE.MeshStandardMaterial | null = null;
   private pet: THREE.Object3D | null = null;
   private petKind: AvatarLook['pet'] = 'none';
   private headYaw = 0; private headPitch = 0; tYaw = 0; tPitch = 0;
@@ -68,6 +71,7 @@ export class Avatar {
     this.look = l;
     disposeMerged(this.body); disposeMerged(this.headParts);
     this.eyeMat?.dispose();
+    this.dropFace();
     for (const o of [this.body, this.headParts]) o.clear();
     for (const a of this.arms) this.root.remove(a.pivot);
     if (this.pet) this.pet.parent?.remove(this.pet);
@@ -80,6 +84,37 @@ export class Avatar {
   dispose(): void {
     disposeMerged(this.root);
     this.eyeMat?.dispose(); this.mouthMat.dispose();
+    this.dropFace();
+  }
+
+  private dropFace(): void { this.faceMat?.map?.dispose(); this.faceMat?.dispose(); this.faceMat = null; }
+
+  /**
+   * Wrap a face photo onto the front of the head: a patch of sphere just outside it, the picture fading out at its
+   * edge. Crude on purpose: the other seats see roughly your real face looking at them.
+   */
+  private addFace(face: string, H: THREE.Group, r: number, y: number, z: number): void {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = (this.faceMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.75, depthWrite: true, alphaTest: 0.02 }));
+    const img = new Image();
+    img.onload = () => {
+      if (this.faceMat !== m) return; // the look changed meanwhile
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0, 128, 128);
+      // fade the square photo into an oval so its corners melt into the head
+      g.globalCompositeOperation = 'destination-in';
+      const gr = g.createRadialGradient(64, 60, 34, 64, 64, 64);
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      tex.needsUpdate = true;
+    };
+    img.src = face;
+    const patch = new THREE.Mesh(geo('a:facePatch', () => new THREE.SphereGeometry(1, 20, 16, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 0.85, 1.95)), m);
+    patch.scale.setScalar(r);
+    patch.position.set(0, y, z);
+    patch.userData.dynamic = true; // its own material: never merged
+    H.add(patch);
   }
 
   setFirstPerson(on: boolean): void {
@@ -186,6 +221,7 @@ export class Avatar {
     const eyeM = (this.eyeMat = new THREE.MeshStandardMaterial({ color: L.eyes, emissive: L.eyes, emissiveIntensity: 0.35, roughness: 0.3 }));
     const white = mat(0xf4efe4, { rough: 0.4 });
     let eyeY = 0.02, eyeX = 0.048, eyeZ = 0.112;
+    const face = isFace(L.face) ? L.face : null;
     if (sp === 'mushroom') {
       mesh(geo('a:mStem', () => new THREE.CylinderGeometry(0.1, 0.12, 0.2, 14)), skin, 0, 0, 0, H);
       const cap = mesh(geo('a:mCap', () => new THREE.SphereGeometry(0.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1)), mat(0xb8402e, { rough: 0.6 }), 0, 0.07, 0, H);
@@ -199,7 +235,7 @@ export class Avatar {
       const s3 = sc[sp] ?? [1, 1, 1];
       mesh(geo('a:headS', () => new THREE.SphereGeometry(0.13, 20, 16)), skin, 0, 0, 0, H).scale.set(...s3);
       if (sp === 'human' || sp === 'elf') {
-        mesh(geo('a:nose', () => new THREE.SphereGeometry(0.022, 8, 6)), skin, 0, -0.01, 0.13, H, false);
+        if (!face) mesh(geo('a:nose', () => new THREE.SphereGeometry(0.022, 8, 6)), skin, 0, -0.01, 0.13, H, false);
         // hair
         mesh(geo('a:hair', () => new THREE.SphereGeometry(0.137, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.42)), mat(sp === 'elf' ? 0xe8d8a0 : 0x3a2414, { rough: 0.9 }), 0, 0.012, -0.01, H, false).rotation.x = -0.25;
       }
@@ -216,14 +252,14 @@ export class Avatar {
           mesh(geo('a:ear', () => new THREE.SphereGeometry(0.03, 8, 6).scale(0.5, 1, 0.8)), skin, s * 0.148, 0.01, 0, H, false);
         }
         mesh(geo('a:brow', () => new THREE.BoxGeometry(0.18, 0.025, 0.04)), mat(darker(L.skin, 0.7)), 0, 0.055, 0.115, H, false);
-        mesh(geo('a:nose', () => new THREE.SphereGeometry(0.022, 8, 6)), skin, 0, -0.005, 0.14, H, false).scale.set(1.4, 1, 1);
+        if (!face) mesh(geo('a:nose', () => new THREE.SphereGeometry(0.022, 8, 6)), skin, 0, -0.005, 0.14, H, false).scale.set(1.4, 1, 1);
       }
       if (sp === 'goblin') {
         for (const s of [-1, 1]) {
           const e = mesh(geo('a:gobEar', () => new THREE.ConeGeometry(0.06, 0.2, 4)), skin, s * 0.17, 0.02, -0.01, H, false);
           e.rotation.z = -s * 1.45; e.scale.z = 0.25;
         }
-        const n = mesh(geo('a:gobNose', () => new THREE.ConeGeometry(0.025, 0.09, 6)), skin, 0, -0.01, 0.16, H, false); n.rotation.x = Math.PI / 2 + 0.25;
+        if (!face) { const n = mesh(geo('a:gobNose', () => new THREE.ConeGeometry(0.025, 0.09, 6)), skin, 0, -0.01, 0.16, H, false); n.rotation.x = Math.PI / 2 + 0.25; }
         eyeX = 0.055; eyeZ = 0.105;
       }
       if (sp === 'lizardfolk') {
@@ -235,7 +271,9 @@ export class Avatar {
         eyeX = 0.08; eyeZ = 0.09; eyeY = 0.04;
       }
     }
-    for (const s of [-1, 1]) {
+    // your own face replaces the painted one (eyes, nose and mouth); the talking mouth stays, hidden, for the voice meter
+    if (face) this.addFace(face, H, sp === 'mushroom' ? 0.118 : 0.136, sp === 'mushroom' ? -0.02 : 0, sp === 'lizardfolk' ? 0.012 : 0);
+    if (!face) for (const s of [-1, 1]) {
       mesh(geo('a:eyeW', () => new THREE.SphereGeometry(0.026, 10, 8)), white, s * eyeX, eyeY, eyeZ, H, false);
       mesh(geo('a:pupil', () => new THREE.SphereGeometry(0.014, 8, 6)), eyeM, s * eyeX, eyeY, eyeZ + 0.018, H, false);
     }
@@ -348,6 +386,7 @@ export class Avatar {
     }
     // static parts → one mesh per material (avatars were the biggest draw-call cost)
     this.mouth.userData.dynamic = true;
+    if (face) this.mouth.visible = false;
     mergeStatic(this.body);
     mergeStatic(this.headParts);
   }

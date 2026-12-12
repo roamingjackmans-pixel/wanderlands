@@ -138,7 +138,8 @@ export function itemLines(it: ItemDef): string[] {
   if (it.ward) out.push(`Ward ${it.ward}: each time you'd take Wildmagic, take ${it.ward} less${it.slot === 'trinket' ? ' (works from your pack)' : ''}.`);
   if (it.slot === 'familiar') out.push(it.helps?.length ? `+1 reroll in skill tests using ${it.helps.map(sigilName).join(' or ')}.` : 'Keeps you company.');
   if (it.slot === 'potion' && it.use?.length) out.push(`Drink (free, on your turn): ${effectsText(it.use)}. Used up.`);
-  if (it.slot === 'trinket' && !it.ward) out.push('Carried in your pack. Some story choices need it.');
+  if (it.stride) out.push(`While you carry it, each move action gives ${it.stride} movement instead of 2.`);
+  if (it.slot === 'trinket' && !it.ward && !it.stride) out.push('Carried in your pack. Some story choices need it.');
   out.push(it.cost > 0 ? `Worth ${it.cost} glimmer (sells for ${Math.max(0, it.cost - 1)}).` : 'Starting gear: sells for nothing.');
   return out;
 }

@@ -70,6 +70,8 @@ export type Effect =
   | { k: 'flag'; id: string } // set a story flag on the game (shared by everyone)
   | { k: 'unflag'; id: string }
   | { k: 'shop' } // open the shop here (town encounters)
+  | { k: 'movement'; n: number } // gain this much movement now (spent like a move action's, this turn only)
+  | { k: 'stride'; n: number } // this turn each move action gives n movement
   | { k: 'endTurn' }
   | { k: 'everyone'; effects: Effect[] }; // apply to every wanderer (e.g. a power event)
 
@@ -88,6 +90,8 @@ export interface SkillTest { sigils: Sigil[]; diff: number }
 
 export interface EncounterOption {
   label: string; // what the button says, e.g. "Bargain with the toad-priest"
+  /** A line of story under the choice: how you go about it, never what comes of it. */
+  flavor?: string;
   req?: Requirement; // option hidden/disabled unless met
   forced?: boolean; // must be chosen if its requirement is met
   test?: SkillTest; // roll; success → effects, failure → fail
@@ -148,6 +152,8 @@ export interface ItemDef {
   armor?: number;
   /** apparel/trinket: cancels wildmagic gained (per instance). */
   ward?: number;
+  /** trinket: while you carry it, each move action gives this many movement (instead of MOVE_SPACES). */
+  stride?: number;
   /** potion: used from inventory (free, on your turn), then discarded. */
   use?: Effect[];
   /** familiar: grants one reroll in tests using these sigils. */
@@ -286,6 +292,9 @@ export interface AvatarLook {
   trimColor: number;
   pet: 'none' | 'toad' | 'raven' | 'slime' | 'cat' | 'wisp';
   tokenColor: number; // tint of your wanderer piece's base ring
+  diceColor: number; // your rune dice (the faces are painted on this colour)
+  /** Your own face: a small JPEG data URL wrapped onto your avatar's face (src/ui/facePhoto.ts), or absent. */
+  face?: string;
 }
 
 export type Emote = 'smack' | 'wave' | 'thumbs' | 'facepalm' | 'cheer' | 'shrug' | 'point' | 'laugh';
@@ -375,6 +384,10 @@ export interface GameState {
   round: number;
   turn: number; // seat index whose turn it is
   actionsLeft: number; // 2 at the start of each turn
+  /** Movement still to spend from the move action you started (or a potion) this turn; lost when the turn ends. */
+  moveLeft: number;
+  /** This turn each move action gives this many movement (a potion), 0 = the usual. */
+  turnStride: number;
   usedEncounterThisTurn: boolean;
   campsThisTurn: number;
   players: PlayerState[];
@@ -422,7 +435,7 @@ export type GameEvent =
 
 /** What a player (or a guest over the network) asks the rules to do. Only the host's engine applies these. */
 export type Action =
-  | { a: 'move'; to: Pos } // up to 2 spaces (path checked by the engine)
+  | { a: 'move'; to: Pos } // spends movement left this turn, else starts a move action (path checked by the engine)
   | { a: 'explore'; hex: Hex } // flip an adjacent facedown tile
   | { a: 'encounter'; deck: 'wild' | 'town' | 'crypt' }
   | { a: 'shop' } // open the market on a shop space (one encounter or shop visit per turn)

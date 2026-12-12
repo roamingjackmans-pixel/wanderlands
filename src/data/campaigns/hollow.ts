@@ -245,16 +245,19 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: "Take the Council's warrant",
+          flavor: 'You step up to the council table and hold out your hand for the paper.',
           effects: [{ k: 'glimmer', n: 3 }, { k: 'power', side: 0, n: 1 }, { k: 'startQuest', id: 'hollow-q-cauldron' }, { k: 'questStep', id: 'hollow-main', step: 1 }],
           text: 'You are given a warrant, a purse and a stern lecture on the price of brine. The Ledger Vault, they admit, might have answers.',
         },
         {
           label: 'Open the window for the hand',
+          flavor: 'You cross to the window, ignore the gasps and lift the latch.',
           effects: [{ k: 'wild', n: 1 }, { k: 'xp', n: 1 }, { k: 'power', side: 1, n: 1 }, { k: 'startQuest', id: 'hollow-q-pilgrims' }, { k: 'questStep', id: 'hollow-main', step: 1 }],
           text: 'The hand writes on the glass in frost: ASK THEM WHERE THE SEAL CAME FROM. Then it waves, and leaves.',
         },
         {
           label: 'Negotiate a better fee',
+          flavor: 'You lean on the council table and open your own copy of the price tables.',
           test: { sigils: ['C', 'I'], diff: 2 },
           effects: [{ k: 'glimmer', n: 5 }, { k: 'questStep', id: 'hollow-main', step: 1 }],
           text: 'You quote their own price tables back at them. They pay, sourly. Merchants respect a fellow merchant.',
@@ -269,6 +272,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Copy the entry as evidence',
+          flavor: 'You spread fresh paper beside the ledger and copy each crabbed letter.',
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'agenda', n: 1 }, { k: 'xp', n: 2 }, { k: 'flag', id: 'hollow-truth' }, { k: 'startQuest', id: 'hollow-q-wheel' }, { k: 'questStep', id: 'hollow-main', step: 2 }],
           text: 'A perfect copy. A footnote warns that the Choir of Skulls on the crater rim "sings for its crown". You start to see the shape of it.',
@@ -277,11 +281,13 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Tear out the page',
+          flavor: 'You grip the old page between finger and thumb and pull.',
           effects: [{ k: 'agenda', n: 1 }, { k: 'power', side: 1, n: 1 }, { k: 'startQuest', id: 'hollow-q-wheel' }, { k: 'questStep', id: 'hollow-main', step: 2 }],
           text: 'The tear echoes all the way to the crater. Far off, a choir hits a high note.',
         },
         {
           label: 'Leave it be and keep the League\'s secret',
+          flavor: 'You close the ledger softly and set it back exactly where it was.',
           effects: [{ k: 'agenda', n: 1 }, { k: 'power', side: 0, n: 1 }, { k: 'glimmer', n: 2 }, { k: 'questStep', id: 'hollow-main', step: 2 }],
           text: 'On the way out, an archivist slips you a coin "for discretion". You were not discreet enough to stop wondering.',
         },
@@ -293,6 +299,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Join in the harmony',
+          flavor: 'You fill your lungs, find the note and add your voice to the choir.',
           test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 1, n: 1 }, { k: 'questStep', id: 'hollow-main', step: 3 }],
           text: 'You find the note. The skulls part for you like a congregation. One of the basses winks, which is a remarkable trick without eyelids.',
@@ -301,6 +308,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Knock the conductor off its stick',
+          flavor: 'You pick out the skull waving the baton and take aim.',
           test: { sigils: ['M', 'A'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 0, n: 1 }, { k: 'questStep', id: 'hollow-main', step: 3 }],
           text: 'Without a conductor the choir dissolves into bickering sections. You walk down while they argue about tempo.',
@@ -309,6 +317,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Stuff your ears with wax and run',
+          flavor: 'You plug your ears with warm wax, duck your head and dash for the path.',
           effects: [{ k: 'wild', n: 2 }, { k: 'questStep', id: 'hollow-main', step: 3 }],
           text: 'You hear nothing, which is the point. You feel everything, which is the price.',
         },
@@ -320,16 +329,19 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Pour the brine and bind him again',
+          flavor: 'You uncork the brine barrel and begin the old binding words.',
           effects: [{ k: 'power', side: 0, n: 3 }, { k: 'cleanse', n: 2 }, { k: 'flag', id: 'hollow-king-bound' }, { k: 'questStep', id: 'hollow-main', step: 4 }],
           text: 'The brine hisses into the light and the king slumps, cursing in a language that died before he did. The League\'s kettles will run for another hundred years.',
         },
         {
           label: 'Promise him the Seal',
+          flavor: 'You kneel before the salt throne and speak of the gate and its gleam.',
           effects: [{ k: 'power', side: 1, n: 3 }, { k: 'item', id: 'hollow-crownsworn-blade' }, { k: 'flag', id: 'hollow-king-promised' }, { k: 'questStep', id: 'hollow-main', step: 4 }],
           text: 'He laughs, a sound like a crypt door, and hands you a sword from his own guard. "Then we march to fetch it," he says. That was not quite the deal.',
         },
         {
           label: 'Help him finish the spell he died in',
+          flavor: 'You step up beside the king and ask him where the spell broke off.',
           test: { sigils: ['S', 'I'], diff: 3 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'power', side: 1, n: 1 }, { k: 'xp', n: 3 }, { k: 'sigil' }, { k: 'questStep', id: 'hollow-main', step: 4 }],
           text: 'Together you speak the last line of a three-hundred-year-old incantation. The king sighs, smiles and grows quiet. Half the legion lies down with him. The other half look very confused.',
@@ -344,11 +356,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Swear the Seal is the League\'s by right',
+          flavor: 'You climb onto a barrel beneath the gate and raise your voice for the League.',
           effects: [{ k: 'power', side: 0, n: 2 }, { k: 'item', id: 'hollow-wax-coat' }, { k: 'questDone', id: 'hollow-main' }],
           text: 'The Council cheers, the wardens salute and somebody hands you a coat that smells reassuringly of candles.',
         },
         {
           label: 'Pry the Seal off the gate',
+          flavor: 'You set a crowbar under the gleaming Seal and look for a good grip.',
           test: { sigils: ['M', 'K'], diff: 2 },
           effects: [{ k: 'power', side: 1, n: 2 }, { k: 'item', id: 'hollow-grave-candle' }, { k: 'questDone', id: 'hollow-main' }],
           text: 'It comes away in your hands with a groan of old iron. In the far crater, two hundred skulls start singing a victory hymn.',
@@ -357,6 +371,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Tell the plain truth and let the town decide',
+          flavor: 'You face the crowd under the gate and start at the very beginning.',
           effects: [{ k: 'xp', n: 3 }, { k: 'glimmer', n: 3 }, { k: 'questDone', id: 'hollow-main' }],
           text: 'There is a long silence, then the loudest argument in Kettlewick history. Somebody tips you on the way out.',
         },
@@ -370,6 +385,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Follow its trail',
+          flavor: 'You follow the brine-wet prints through the dark rows of rusted vats.',
           test: { sigils: ['I', 'A'], diff: 1 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-bear', step: 1 }],
           text: 'Briny footprints, broken branches and a smell of vinegar. Easy. Too easy?',
@@ -378,6 +394,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Bottle some of the vat for later',
+          flavor: 'You dip an empty flask into the sloshing vat, keeping one eye on the rim.',
           effects: [{ k: 'wild', n: 1 }, { k: 'glimmer', n: 2 }, { k: 'questStep', id: 'hollow-q-bear', step: 1 }],
           text: 'Bitterwell\'s canners will pay for bear-brine. They will pay even more for the bear.',
         },
@@ -389,6 +406,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Lure the bear to the fair with jam',
+          flavor: 'You set a pot of jam on the road and back away toward the fairground.',
           test: { sigils: ['C', 'K'], diff: 2 },
           effects: [{ k: 'glimmer', n: 5 }, { k: 'xp', n: 1 }, { k: 'questDone', id: 'hollow-q-bear' }],
           text: 'The bear follows the jam all the way to the judging table and sits down, beaming. It wins. You collect.',
@@ -397,6 +415,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Sell the canners directions to the bear',
+          flavor: 'You find the head canner and lean in with a sly offer of directions.',
           effects: [{ k: 'glimmer', n: 3 }, { k: 'power', side: 0, n: 1 }, { k: 'questDone', id: 'hollow-q-bear' }],
           text: 'Let the professionals handle it. They have very large jars.',
         },
@@ -410,11 +429,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Promise to get it back',
+          flavor: 'You take the old woman\'s bony hand and give her your solemn word.',
           effects: [{ k: 'heal', n: 2 }, { k: 'questStep', id: 'hollow-q-recipe', step: 1 }],
           text: 'She gives you a slice of cake that cures a cold you did not know you had, and the name of the inlet where the brigands meet.',
         },
         {
           label: 'Ask what is actually in it',
+          flavor: 'You lean across her kitchen table and ask what makes the tonic work.',
           test: { sigils: ['C'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'questStep', id: 'hollow-q-recipe', step: 1 }],
           text: 'She tells you one ingredient. It is the most disturbing thing you have ever heard. You respect her enormously.',
@@ -429,12 +450,14 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Outbid the buyer (3 glimmer)',
+          flavor: 'You raise your hand and call out a figure over the brigands\' patter.',
           req: { glimmer: 3 },
           effects: [{ k: 'glimmer', n: -3 }, { k: 'questStep', id: 'hollow-q-recipe', step: 2 }],
           text: 'Sold, to the wanderer with the honest face. The brigands are a little disappointed you did not try anything.',
         },
         {
           label: 'Snatch it and run',
+          flavor: 'You eye the pinned parchment, the lanterns and the nearest exit.',
           test: { sigils: ['A'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-recipe', step: 2 }],
           text: 'You vault the barrel, grab the parchment and are gone before anyone uncorks a bottle.',
@@ -443,6 +466,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Reveal that the hooded buyer is a Crown bone-alchemist',
+          flavor: 'You step into the lantern-light and point straight at the hooded buyer.',
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'item', id: 'hollow-marrow-draught' }, { k: 'questStep', id: 'hollow-q-recipe', step: 2 }],
           text: 'The brigands scatter in horror. The alchemist bows, leaves you a potion for your trouble and vanishes into the reeds.',
@@ -457,11 +481,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Take a share of the batch',
+          flavor: 'You hold out an empty jug toward the steaming kettles.',
           effects: [{ k: 'item', id: 'hollow-brine-tonic' }, { k: 'power', side: 0, n: 1 }, { k: 'startQuest', id: 'hollow-q-hermit' }, { k: 'questDone', id: 'hollow-q-recipe' }],
           text: 'Warm, bitter and alive. The League\'s market price rises a whole glimmer by morning.',
         },
         {
           label: 'Ask her to teach you instead',
+          flavor: 'You pull up a stool by the kettles and ask to learn the stirring.',
           effects: [{ k: 'xp', n: 2 }, { k: 'perk' }, { k: 'startQuest', id: 'hollow-q-hermit' }, { k: 'questDone', id: 'hollow-q-recipe' }],
           text: 'One long, frightening afternoon later, you know things about kettles that cannot be unknown.',
         },
@@ -475,11 +501,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Volunteer for the sortie',
+          flavor: 'You step forward, tighten your belt and ask where to stand.',
           effects: [{ k: 'glimmer', n: 2 }, { k: 'questStep', id: 'hollow-q-siege', step: 1 }],
           text: 'Breda claps you on the shoulder hard enough to bruise and hands you a flask of something that fizzes.',
         },
         {
           label: 'Teach the wardens a better plan',
+          flavor: 'You spread a map across the barrel head and start drawing arrows.',
           test: { sigils: ['I', 'C'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'power', side: 0, n: 1 }, { k: 'questStep', id: 'hollow-q-siege', step: 1 }],
           text: 'Boiling brine poured from the walls, followed by a sortie. Breda calls it "the wanderer\'s kettle". You feel oddly proud.',
@@ -494,6 +522,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Steal the standard',
+          flavor: 'You creep between the silent ranks toward the banner at the front.',
           test: { sigils: ['A', 'K'], diff: 2 },
           effects: [{ k: 'power', side: 0, n: 2 }, { k: 'xp', n: 1 }, { k: 'questDone', id: 'hollow-q-siege' }],
           text: 'Without their standard, the ranks shuffle about, confused, and drift back into the earth. Fallowkeep rings every bell it has.',
@@ -502,11 +531,13 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Salute the dead and walk away',
+          flavor: 'You raise a hand to your brow, hold it a moment, then turn for home.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'cleanse', n: 1 }, { k: 'questDone', id: 'hollow-q-siege' }],
           text: 'The standard dips in return. You have the oddest feeling of having been spared. Breda will not be pleased.',
         },
         {
           label: 'Hurl a fizzing Fallowkeep flask into their ranks',
+          flavor: 'You light the fuse on a fizzing flask and wind up your throw.',
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'wild', n: 1 }, { k: 'questDone', id: 'hollow-q-siege' }],
           text: 'It goes up in a violet bloom. Several hundred skeletons are briefly airborne. So, briefly, are you.',
         },
@@ -520,11 +551,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Promise to find him',
+          flavor: 'You take the girl\'s ashy hands and promise to look for her brother.',
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-pilgrims', step: 1 }],
           text: 'She shows you the little brass kettle-charm at her throat. "He wears one just like it. Tell him you are from home."',
         },
         {
           label: 'Join the chanting to learn the way',
+          flavor: 'You smear ash on your cheeks and fall in at the back of the chanting line.',
           test: { sigils: ['S', 'G'], diff: 1 },
           effects: [{ k: 'xp', n: 1 }, { k: 'reveal', tag: 'ossuary' }, { k: 'questStep', id: 'hollow-q-pilgrims', step: 1 }],
           text: 'The chant has a map in it, if you listen. The Ossuary looms out of the ash.',
@@ -539,6 +572,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Drag him out by the collar',
+          flavor: 'You grab the brother\'s collar with both hands and start to haul.',
           test: { sigils: ['M', 'G'], diff: 2 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }, { k: 'questDone', id: 'hollow-q-pilgrims' }],
           text: 'He kicks the whole way. Outside, the bone retreats from his skin. His sister cries and pays you everything she has.',
@@ -547,6 +581,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Let him choose',
+          flavor: 'You crouch beside him among the skulls and ask what he really wants.',
           effects: [{ k: 'power', side: 1, n: 2 }, { k: 'item', id: 'hollow-grave-candle' }, { k: 'questDone', id: 'hollow-q-pilgrims' }],
           text: 'He stays. As you leave, he hands you a candle with a little face in its flame. "For my sister. So she can still talk to me."',
         },
@@ -560,6 +595,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Take a sample for the Brewhermit',
+          flavor: 'You hold out a long-handled jar and approach the three-legged mass.',
           test: { sigils: ['A', 'K'], diff: 2 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-cauldron', step: 1 }],
           text: 'A quick dip of a flask and you are away before it notices. The sample is bubbling. Angrily.',
@@ -568,6 +604,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Scrape the crust off the edge',
+          flavor: 'You crouch at the edge of the vat with a knife and a steady hand.',
           effects: [{ k: 'wild', n: 1 }, { k: 'questStep', id: 'hollow-q-cauldron', step: 1 }],
           text: 'Crust will do. It sticks to everything and smells of burnt hope.',
         },
@@ -579,6 +616,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Work the bellows',
+          flavor: 'You take the bellows handles and settle into a steady rhythm.',
           test: { sigils: ['G', 'M'], diff: 1 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'item', id: 'hollow-brine-tonic' }, { k: 'questDone', id: 'hollow-q-cauldron' }],
           text: 'The counter-brew is poured into the Vats from upwind. Mother Cauldron settles down into a quiet, sullen soup. The League sends a thank-you note, unsigned.',
@@ -587,6 +625,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Ask her to brew it stronger',
+          flavor: 'You lean over her still and ask, very nicely, for extra strength.',
           effects: [{ k: 'itemDraw', slot: 'potion' }, { k: 'wild', n: 1 }, { k: 'questDone', id: 'hollow-q-cauldron' }],
           text: 'The cauldron is dealt with. So is a small hill. She gives you the leftovers in an unmarked bottle.',
         },
@@ -600,6 +639,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Shoulder the axle-pin',
+          flavor: 'You heave the long pin onto your shoulder and set off at a march.',
           test: { sigils: ['M', 'G'], diff: 1 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-wheel', step: 1 }],
           text: 'It is heavy and cold, and in the distance you hear something enormous change direction.',
@@ -608,6 +648,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Drag it on a rope',
+          flavor: 'You loop a rope around the pin and lean into the haul.',
           effects: [{ k: 'wild', n: 1 }, { k: 'questStep', id: 'hollow-q-wheel', step: 1 }],
           text: 'It leaves its own small rut behind you, and the land hums where it scrapes.',
         },
@@ -619,11 +660,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Fit the pin and let the wheel come home',
+          flavor: 'You kneel at the bare axle, line up the pin and push.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'xp', n: 2 }, { k: 'questDone', id: 'hollow-q-wheel' }],
           text: 'With a thunder of bone the Gravewheel rolls in and settles onto the axle. The hearse is ready. Someone, somewhere, is going to need it.',
         },
         {
           label: 'Smash the axle so it never rolls again',
+          flavor: 'You lift a heavy mallet over the hearse\'s bare axle.',
           test: { sigils: ['M'], diff: 2 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }, { k: 'questDone', id: 'hollow-q-wheel' }],
           text: 'The axle cracks. Far away, the Gravewheel shudders to a stop and topples over into a very large pile of headstones.',
@@ -632,6 +675,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Sell the smugglers\' crates instead',
+          flavor: 'You turn your back on the hearse and size up the stacked crates.',
           effects: [{ k: 'glimmer', n: 4 }, { k: 'questDone', id: 'hollow-q-wheel' }],
           text: 'Not your hearse, not your problem. The crates, however, are very much your profit.',
         },
@@ -645,11 +689,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Follow it at a respectful distance',
+          flavor: 'You keep ten paces behind the little candle and match its waddling pace.',
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-candles', step: 1 }],
           text: 'It is slow. It is determined. It knows exactly where it is going.',
         },
         {
           label: 'Pick it up and carry it',
+          flavor: 'You scoop up the walking candle and cup a hand around its flame.',
           test: { sigils: ['A', 'C'], diff: 1 },
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-candles', step: 1 }],
           text: 'It allows this, and points the way with its flame.',
@@ -664,11 +710,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Let the candle unlock it',
+          flavor: 'You stand aside as the candle reaches up with its tiny key.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'cleanse', n: 2 }, { k: 'questDone', id: 'hollow-q-candles' }],
           text: 'The ghost and the candle drift off together toward the crater, hand in wick. Some reunions are strange.',
         },
         {
           label: 'Take the key and keep her safe',
+          flavor: 'You pluck the key from the candle\'s grip and tuck it inside your coat.',
           test: { sigils: ['C', 'S'], diff: 2 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'sigil' }, { k: 'questDone', id: 'hollow-q-candles' }],
           text: 'She thanks you, and the candle gutters out content. Before she fades, she teaches you something the living forgot.',
@@ -685,11 +733,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Promise to sort out the frog problem',
+          flavor: 'You sit down on the dock beside the skeleton and ask about the frogs.',
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-ferry', step: 1 }],
           text: 'He nods slowly, which is a clatter. He will wait. He is very good at waiting.',
         },
         {
           label: 'Pay his back-wages yourself (3 glimmer)',
+          flavor: 'You count out three coins into the ferryman\'s bony palm.',
           req: { glimmer: 3 },
           effects: [{ k: 'glimmer', n: -3 }, { k: 'power', side: 0, n: 1 }, { k: 'questStep', id: 'hollow-q-ferry', step: 1 }],
           text: 'The ferry starts running again at once. You still want to know who is paying in frogs.',
@@ -702,6 +752,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Negotiate proper fares',
+          flavor: 'You crouch at the marsh edge and address the thimbled king formally.',
           test: { sigils: ['C'], diff: 2 },
           effects: [{ k: 'glimmer', n: 4 }, { k: 'power', side: 0, n: 1 }, { k: 'questDone', id: 'hollow-q-ferry' }],
           text: 'The frogs agree to pay in real coin, dredged from the marsh. The ferryman is so happy he almost smiles. He was already smiling. Skulls do.',
@@ -710,6 +761,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Escort the frogs to the crater yourself',
+          flavor: 'You hold open your pack so the frogs can climb in for the trip.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'wild', n: 1 }, { k: 'xp', n: 2 }, { k: 'questDone', id: 'hollow-q-ferry' }],
           text: 'A grateful frog king knights you with a reed. Somewhere in the crater, a very small army has been delivered.',
         },
@@ -723,11 +775,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Agree to fetch the tallow',
+          flavor: 'You crane up at the dripping still and nod toward Tallowfield.',
           effects: [{ k: 'heal', n: 2 }, { k: 'questStep', id: 'hollow-q-hermit', step: 1 }],
           text: 'She hands you a tin and a ladle and something to drink that makes your toes warm for a week.',
         },
         {
           label: 'Ask what it is for anyway',
+          flavor: 'You ask the Brewhermit, carefully, what the batch is actually meant to do.',
           test: { sigils: ['I'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'questStep', id: 'hollow-q-hermit', step: 1 }],
           text: 'A potion to make a ghost forget it is a ghost. The League banned it. The League bans everything good.',
@@ -742,6 +796,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Scrape it gently',
+          flavor: 'You tiptoe up to the snoring wretch with a tin and a butter knife.',
           test: { sigils: ['A', 'K'], diff: 2 },
           effects: [{ k: 'xp', n: 2 }, { k: 'itemDraw', slot: 'potion' }, { k: 'questDone', id: 'hollow-q-hermit' }],
           text: 'A full tin, and the wretch never stirs. The Brewhermit sends back a bottle of the finished batch. It is, frankly, extraordinary.',
@@ -750,6 +805,7 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Gather fallen drippings instead',
+          flavor: 'You crouch among the candle roots and pick up cold drips of wax.',
           effects: [{ k: 'wild', n: 1 }, { k: 'glimmer', n: 3 }, { k: 'questDone', id: 'hollow-q-hermit' }],
           text: 'Not as good, but the Brewhermit pays anyway, muttering about quality.',
         },
@@ -763,11 +819,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Follow the pawprints',
+          flavor: 'You follow the vinegar-wet pawprints toward the trees.',
           effects: [{ k: 'xp', n: 1 }, { k: 'startQuest', id: 'hollow-q-bear' }],
           text: 'They lead toward the old cannery in Picklewood.',
         },
         {
           label: 'Mop up the brine and sell it',
+          flavor: 'You fetch a mop and bucket and start soaking up the puddles.',
           test: { sigils: ['K'], diff: 1 },
           effects: [{ k: 'glimmer', n: 3 }],
           text: 'Pure bear-brine. Somebody in Bitterwell will want it.',
@@ -782,6 +840,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Free the person in the coffin',
+          flavor: 'You step in front of the coffin and grab its rattling lid.',
           test: { sigils: ['M', 'A'], diff: 2 },
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'glimmer', n: 3 }, { k: 'xp', n: 1 }],
           text: 'A Hearthbound merchant tumbles out, swearing, and pays you on the spot for your trouble.',
@@ -790,11 +849,13 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Bow your head and let it pass',
+          flavor: 'You stand aside at the roadside and lower your eyes as they pass.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'cleanse', n: 1 }],
           text: 'The procession nods to you as it goes by. Good manners are remembered, even by the dead.',
         },
         {
           label: 'Ask the dead where they are going',
+          flavor: 'You fall into step beside a mourner and ask where they are headed.',
           test: { sigils: ['S'], diff: 1 },
           effects: [{ k: 'reveal', tag: 'crater' }, { k: 'xp', n: 1 }],
           text: 'A bony finger points north-east. You suddenly know exactly where the crater is.',
@@ -809,11 +870,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Browse the stalls',
+          flavor: 'You weave between the steaming kettles, reading every hand-lettered label.',
           effects: [{ k: 'shop' }],
           text: 'Everything is bottled, labelled, and slightly warm.',
         },
         {
           label: 'Volunteer to taste-test',
+          flavor: 'You hold out a cup to the nearest hawker and brace yourself.',
           test: { sigils: ['G'], diff: 2 },
           effects: [{ k: 'glimmer', n: 3 }, { k: 'cleanse', n: 1 }],
           text: 'Seven tonics, one after another. You feel incredible, and slightly see-through, but you are paid.',
@@ -828,11 +891,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Take the notice',
+          flavor: 'You peel the notice off the wall and fold it into your coat.',
           effects: [{ k: 'startQuest', id: 'hollow-q-ferry' }],
           text: 'Somebody has scribbled a frog in the margin.',
         },
         {
           label: 'Ask the wardens about it',
+          flavor: 'You find the wardens at the gate and wave the notice at them.',
           effects: [{ k: 'reveal', tag: 'ferrow' }, { k: 'startQuest', id: 'hollow-q-ferry' }],
           text: 'A bored warden points you south and tells you to "bring coin, he hates frogs".',
         },
@@ -844,11 +909,13 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Follow the flicker',
+          flavor: 'You cup a hand around the flame and follow where it leans.',
           effects: [{ k: 'startQuest', id: 'hollow-q-candles' }, { k: 'xp', n: 1 }],
           text: 'It is trying to tell you something. You will find out what in Candlemire.',
         },
         {
           label: 'Pinch it out and search the niche',
+          flavor: 'You lick your fingers, snuff the candle and reach into the niche.',
           test: { sigils: ['K'], diff: 2 },
           effects: [{ k: 'itemDraw', slot: 'trinket' }],
           text: 'Behind it: a little bone-carved charm, warm to the touch.',
@@ -863,6 +930,7 @@ export const HOLLOW: CampaignDef = {
       options: [
         {
           label: 'Sneak past',
+          flavor: 'You hold your breath and tiptoe past the sleeping soldier on soft feet.',
           test: { sigils: ['A'], diff: 1 },
           effects: [{ k: 'glimmer', n: 2 }, { k: 'xp', n: 1 }],
           text: 'Past the sentry is a little pile of offerings left by pilgrims. They will not miss it.',
@@ -871,11 +939,13 @@ export const HOLLOW: CampaignDef = {
         },
         {
           label: 'Salute him',
+          flavor: 'You stand up straight, click your heels and give the sentry a salute.',
           effects: [{ k: 'power', side: 1, n: 1 }, { k: 'xp', n: 1 }],
           text: 'He salutes back in his sleep and murmurs "pass, friend". The legion will hear of it.',
         },
         {
           label: 'Take his sword while he sleeps',
+          flavor: 'You reach very slowly for the sword across his dusty knees.',
           test: { sigils: ['K', 'A'], diff: 3 },
           effects: [{ k: 'item', id: 'hollow-crownsworn-blade' }],
           text: 'Silently, carefully, it is yours. He snores on, unarmed and unbothered.',

@@ -56,6 +56,8 @@ export function effectText(e: Effect, c?: Names): string | null {
     case 'reveal': return 'reveal hidden places';
     case 'teleport': return `travel to ${e.tag.replace(/[-_]/g, ' ')}`;
     case 'shop': return 'open the shop';
+    case 'movement': return `+${e.n} movement now (this turn)`;
+    case 'stride': return `this turn, each move action gives ${e.n} movement`;
     case 'endTurn': return 'ends your turn';
     case 'everyone': {
       const inner = effectsText(e.effects, c);

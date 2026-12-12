@@ -47,7 +47,7 @@ export function demoGame(c: Content): GameState {
     equipped: { weapon: null, apparel: null, familiar: null }, inventory: [], glimmer: 4, agendas: [], revealed: null, kills: 0, questsDone: 0, bot: false, defeats: 0,
   });
   return {
-    version: 1, seed: 1, rngState: 1, campaign: 'demo', mode: 'rivals', round: 2, turn: 0, actionsLeft: 2, usedEncounterThisTurn: false, campsThisTurn: 0,
+    version: 1, seed: 1, rngState: 1, campaign: 'demo', mode: 'rivals', round: 2, turn: 0, actionsLeft: 2, moveLeft: 0, turnStride: 0, usedEncounterThisTurn: false, campsThisTurn: 0,
     players: [P(0, 'sirelle', { q: 0, r: 1, s: 0 }), P(1, 'grukka', { q: 1, r: 0, s: 1 }), P(2, 'nib', { q: 0, r: 0, s: 1 }), P(3, 'pell', { q: 0, r: 0, s: 1 })],
     tiles: c.campaign.layout.map((l) => ({ hex: l.hex, tile: l.tile, faceUp: !!l.faceUp })),
     enemies: [
@@ -65,10 +65,10 @@ export function demoGame(c: Content): GameState {
 }
 
 export const DEMO_LOOKS: AvatarLook[] = [
-  { name: 'You', species: 'elf', skin: 0xe8c8a8, eyes: 0x4ab0ff, hat: 'wizard', outfit: 'robe', outfitColor: 0x4a3a8a, trimColor: 0xe0b040, pet: 'toad', tokenColor: 0x6ab0ff },
-  { name: 'Brakka', species: 'orc', skin: 0x7fae6a, eyes: 0xffc040, hat: 'horned', outfit: 'plate', outfitColor: 0x8a5a3a, trimColor: 0xc89a3a, pet: 'raven', tokenColor: 0xe05a4a },
-  { name: 'Quill', species: 'lizardfolk', skin: 0x5a9a7a, eyes: 0xffe060, hat: 'plague', outfit: 'leather', outfitColor: 0x6a4428, trimColor: 0xb0402a, pet: 'slime', tokenColor: 0x6ad05a },
-  { name: 'Moss', species: 'mushroom', skin: 0xe8dcc8, eyes: 0x2a2a2a, hat: 'flowers', outfit: 'cloak', outfitColor: 0x3a6a4a, trimColor: 0xd8b050, pet: 'wisp', tokenColor: 0xe0c04a },
+  { name: 'You', species: 'elf', skin: 0xe8c8a8, eyes: 0x4ab0ff, hat: 'wizard', outfit: 'robe', outfitColor: 0x4a3a8a, trimColor: 0xe0b040, pet: 'toad', tokenColor: 0x6ab0ff, diceColor: 0xf4e8cc },
+  { name: 'Brakka', species: 'orc', skin: 0x7fae6a, eyes: 0xffc040, hat: 'horned', outfit: 'plate', outfitColor: 0x8a5a3a, trimColor: 0xc89a3a, pet: 'raven', tokenColor: 0xe05a4a, diceColor: 0xf4e8cc },
+  { name: 'Quill', species: 'lizardfolk', skin: 0x5a9a7a, eyes: 0xffe060, hat: 'plague', outfit: 'leather', outfitColor: 0x6a4428, trimColor: 0xb0402a, pet: 'slime', tokenColor: 0x6ad05a, diceColor: 0xf4e8cc },
+  { name: 'Moss', species: 'mushroom', skin: 0xe8dcc8, eyes: 0x2a2a2a, hat: 'flowers', outfit: 'cloak', outfitColor: 0x3a6a4a, trimColor: 0xd8b050, pet: 'wisp', tokenColor: 0xe0c04a, diceColor: 0xf4e8cc },
 ];
 
 export function startDemo(canvas: HTMLCanvasElement): Table {

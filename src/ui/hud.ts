@@ -36,6 +36,8 @@ export interface Avail {
 
 export interface HudCtx {
   g: GameState;
+  /** Actions and movement left in the newest state (it can run ahead of `g` while that state's events play). */
+  live?: { actionsLeft: number; moveLeft: number };
   c: Content;
   mySeat: number;
   xpNeed: number;
@@ -106,6 +108,7 @@ function itemSlot(c: Content, id: string | null, label: string, onclick?: () => 
 
 export function renderHud(x: HudCtx): HTMLElement {
   const { g, c, mySeat } = x;
+  const live = x.live ?? { actionsLeft: g.actionsLeft, moveLeft: g.moveLeft ?? 0 };
   const me = g.players[mySeat];
   const myTurn = g.turn === mySeat;
   const pendingNone = g.pending.kind === 'none';
@@ -175,9 +178,13 @@ export function renderHud(x: HudCtx): HTMLElement {
     h('div', { class: `turn ${myTurn ? 'mine' : ''}`, 'aria-live': 'polite' },
       myTurn ? 'Your turn' : `${nameOf(g, c, g.turn)}’s turn`,
       h('span', { class: 'muted small' }, ` · Round ${g.round}`),
-      myTurn ? h('span', { class: 'actions-left' }, `Actions left: ${g.actionsLeft}`) : null,
+      myTurn ? h('span', { class: 'actions-left' }, `Actions left: ${live.actionsLeft}`) : null,
+      myTurn && live.moveLeft > 0 ? h('span', { class: 'move-left' }, ` · Movement left: ${live.moveLeft}`) : null,
       h('button', { type: 'button', class: 'fold-toggle', 'aria-expanded': String(tOpen), 'aria-label': tOpen ? 'Collapse the faction track' : 'Expand the faction track', title: tOpen ? 'Collapse' : 'Expand: influence and the faction track', onclick: () => x.toggleFold('track') }, tOpen ? '▴' : '▾')),
-    tOpen ? h('div', { class: 'small score' }, scoreLine) : null,
+    tOpen ? h('div', { class: 'small score' }, scoreLine)
+      : h('div', { class: 'small track-mini' }, ...camp.factions.flatMap((f, i) => [
+        i ? h('span', { class: 'muted' }, ' – ') : null,
+        h('span', { style: `color:${hex(f.color)}`, title: `${f.name}: ${g.power[i as 0 | 1]} of ${camp.trackLength}` }, `${f.short || f.name}: ${g.power[i as 0 | 1]}`)])),
     !tOpen ? null : h('div', { class: 'track' }, ...camp.factions.map((f, i) => {
       const side = i as 0 | 1;
       const ev = next[side];
@@ -263,9 +270,10 @@ export function renderHud(x: HudCtx): HTMLElement {
   const bar = h('section', { class: 'actionbar panel wood', 'aria-label': 'Actions' });
   if (canAct && x.avail) {
     const a = x.avail;
-    const out = g.actionsLeft <= 0;
+    const out = live.actionsLeft <= 0;
     append(bar, [
-      h('span', { class: 'actions-left' }, `Actions left: ${g.actionsLeft}`),
+      h('span', { class: 'actions-left' }, `Actions left: ${live.actionsLeft}`),
+      live.moveLeft > 0 ? h('span', { class: 'move-left' }, `Movement left: ${live.moveLeft} (click a space)`) : null,
       ...a.encounter.map((d) => btn(DECK_LABEL[d], () => x.act({ a: 'encounter', deck: d }), { disabled: out })),
       ...a.quests.map((q) => btn(`Quest: ${c.quests[q]?.title ?? q}`, () => x.act({ a: 'quest', questId: q }), { disabled: out, cls: c.quests[q]?.main ? 'gold' : '' })),
       ...a.fight.map((uid) => {

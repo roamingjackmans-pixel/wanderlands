@@ -30,6 +30,7 @@ const look = (name: string, hue: number): AvatarLook => ({
   trimColor: 0xffcc00,
   pet: 'toad',
   tokenColor: hue,
+  diceColor: 0xf4e8cc,
 });
 
 async function post(p: string, body: unknown, token?: string, method = 'POST'): Promise<{ status: number; data: Record<string, any> }> {

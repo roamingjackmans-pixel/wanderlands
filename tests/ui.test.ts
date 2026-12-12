@@ -149,6 +149,16 @@ describe('agenda estimates', () => {
 });
 
 describe('profile', () => {
+  it('keeps a face photo and a dice colour; drops anything that is not a small JPEG', () => {
+    const face = 'data:image/jpeg;base64,' + 'A'.repeat(4000);
+    const p = migrateProfile({ look: { name: 'Mira', species: 'orc', face, diceColor: 0x3a6fb0 } });
+    expect(p.look.face).toBe(face);
+    expect(p.look.diceColor).toBe(0x3a6fb0);
+    expect(migrateProfile({ look: { name: 'Mira', face: 'javascript:alert(1)' } }).look.face).toBeUndefined();
+    expect(migrateProfile({ look: { name: 'Mira', face: 'data:image/jpeg;base64,' + 'A'.repeat(60_000) } }).look.face).toBeUndefined();
+    expect(migrateProfile({ look: { name: 'Mira' } }).look.diceColor).toBe(0xf4e8cc);
+  });
+
   it('migrates garbage and old shapes without throwing or wiping', () => {
     const fresh = migrateProfile(null);
     expect(fresh.v).toBe(1);

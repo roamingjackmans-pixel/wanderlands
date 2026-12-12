@@ -1,6 +1,7 @@
 // The player's profile: avatar look, settings, games played and wins. Plain JSON in localStorage 'wl.profile', with a
 // version and a migrate that never throws and never wipes. `updated` and `totals.runs` are what cloud sync compares.
 import type { AvatarLook } from '../core/types';
+import { isFace } from './facePhoto';
 
 export const PROFILE_VERSION = 1;
 export const PROFILE_KEY = 'wl.profile';
@@ -54,6 +55,8 @@ export const SKINS: Record<AvatarLook['species'], number[]> = {
 export const EYES = [0x3b2a1a, 0x2e6fb0, 0x3f8f3f, 0xd4a017, 0xb03030, 0x8a5cc0, 0xe8e8e8];
 export const CLOTH = [0x6b2d2d, 0x2d4a6b, 0x2f5a35, 0x5a3d6b, 0x7a5a2a, 0x3a3a3a, 0xc9b48a, 0x8a3a5a];
 export const TRIM = [0xc9a227, 0xb0b0b8, 0xa8693a, 0x1c1c1c, 0xf0e6d0, 0x7a2a2a];
+/** Rune dice colours: bone first (the classic look), then dyed and stained woods and stones. */
+export const DICE_COLORS = [0xf4e8cc, 0xc9433a, 0x3f8a4a, 0x3a6fb0, 0x7a4fa8, 0xd9a43a, 0x2a2a30, 0x7fc8c0];
 export const TOKENS = [0xe74c3c, 0x3498db, 0x2ecc71, 0xf1c40f, 0x9b59b6, 0xe67e22, 0x1abc9c, 0xecf0f1];
 
 const pickOf = <T>(list: readonly T[], r: () => number): T => list[Math.floor(r() * list.length)]!;
@@ -74,6 +77,7 @@ export function randomLook(r: () => number = Math.random, name?: string): Avatar
     trimColor: pickOf(TRIM, r),
     pet: pickOf(PETS, r),
     tokenColor: pickOf(TOKENS, r),
+    diceColor: DICE_COLORS[0]!,
   };
 }
 
@@ -113,6 +117,8 @@ export function migrateProfile(raw: unknown, reducedMotion = false): Profile {
     trimColor: num(l.trimColor, base.look.trimColor, 0, 0xffffff),
     pet: oneOf(l.pet, PETS, base.look.pet),
     tokenColor: num(l.tokenColor, base.look.tokenColor, 0, 0xffffff),
+    diceColor: num(l.diceColor, DICE_COLORS[0]!, 0, 0xffffff),
+    ...(isFace(l.face) ? { face: l.face } : {}),
   };
   const settings: Settings = {
     master: num(s.master, base.settings.master, 0, 1),

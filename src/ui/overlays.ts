@@ -74,10 +74,11 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
             type: 'button', class: 'option', disabled: !mine || !v.enabled,
             onclick: () => x.act({ a: 'choose', option: v.index }),
           },
+            // what you need to succeed and a line of story; never what passing or failing brings (you find out)
             h('span', { class: 'olabel' }, v.label),
+            opt.flavor ? h('span', { class: 'oflavor small' }, opt.flavor) : null,
             opt.test ? h('span', { class: 'otest' }, ...opt.test.sigils.map((s) => sigilBadge(s)), ` ${plural(starsForTest(opt.test.diff), 'star')} needed`) : null,
-            v.effects ? h('span', { class: 'oeff small' }, opt.test ? `Pass: ${v.effects}` : v.effects) : null,
-            opt.test && opt.fail?.length ? h('span', { class: 'oeff small fail' }, `Fail: ${effectsText(opt.fail, c)}`) : null,
+            costOf(opt) ? h('span', { class: 'oneed small' }, `Costs ${costOf(opt)} glimmer`) : null,
             v.need ? h('span', { class: 'oneed small' }, v.need) : null);
         })),
         waiting);
@@ -199,6 +200,11 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     mine && p.rerolls > 0 ? h('p', { class: 'small muted roll-help' }, x.throwDice
       ? `Click dice on the table${fight ? '' : ' or here'} to choose them, then press and hold on a chosen die to pick them up, shake, and let go to throw (or press Space).`
       : fight ? 'Click dice on the table to pick them for a reroll.' : 'Click dice on the table or here to pick them for a reroll.') : null));
+}
+
+/** Glimmer a choice takes from you up front (a price), shown as a need; other results stay hidden. */
+function costOf(o: { effects: { k: string; n?: number }[] }): number {
+  return o.effects.reduce((n, e) => n + (e.k === 'glimmer' && (e.n ?? 0) < 0 ? -(e.n ?? 0) : 0), 0);
 }
 
 /** Your fresh roll waits on the table: how to pick the dice up and throw them, and a button that does it for you. */

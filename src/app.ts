@@ -4,7 +4,7 @@
 import type { Action, AvatarLook, Emote, GameEvent, GameMode, GameState, Hex, Pos } from './core/types';
 import { samePos } from './core/spaces';
 import { botAction } from './core/bot';
-import { buyPrice, sellPrice, moveCost, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
+import { buyPrice, sellPrice, moveCost, movementBudget, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
 import { migrate } from './core/save';
 import { DIE_FACES, INVENTORY, MOVE_SPACES, XP_PER_LEVEL } from './data/balance';
 import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
@@ -781,6 +781,8 @@ export class App {
     this.queue = this.queue.then(async () => {
       if (session !== this.session || (this.screen !== 'game' && this.screen !== 'over')) return;
       this.animating++;
+      // a roll was just accepted: the dice go back in front of whoever threw them while the result plays
+      if (this.shown?.pending.kind === 'roll' && g.pending.kind !== 'roll') opt(this.table, 'gatherDice');
       this.incoming = g;
       this.renderGame();
       try {
@@ -1034,7 +1036,10 @@ export class App {
     const trade = this.tradeView(g);
     const tip = this.tip();
     const fold = this.profile.fold;
-    const hudKey = [busy, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log, fold.track,
+    // the counter drops the moment you start an action, not once its animation has played
+    const newest = this.incoming ?? this.state;
+    const live = newest && newest.turn === g.turn ? { actionsLeft: newest.actionsLeft, moveLeft: newest.moveLeft ?? 0 } : { actionsLeft: g.actionsLeft, moveLeft: g.moveLeft ?? 0 };
+    const hudKey = [busy, live.actionsLeft, live.moveLeft, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log, fold.track,
       trade ? `${trade.open}:${trade.target}:${trade.targets.map((t) => `${t.seat}${t.packFull}`).join()}` : '-',
       tip?.step ?? -1, [...away].join(), !!this.room].join('|');
     // the card you just finished (left the market, picked a sigil, accepted a roll...) closes at once, not after the
@@ -1063,7 +1068,7 @@ export class App {
     this.hudG = g;
     this.hudKey = hudKey;
     const hud = renderHud({
-      g, c, mySeat: this.mySeat, xpNeed,
+      g, c, mySeat: this.mySeat, xpNeed, live,
       influenceOf: (s) => safe(() => influence(g, s), 0),
       goal: safe(() => goalFor(g), 0),
       teamInfluence: g.mode === 'team' ? safe(() => teamInfluence(g), 0) : null,
@@ -1163,7 +1168,10 @@ export class App {
   private onSpace(p: Pos): void {
     const g = this.state;
     if (!g || this.animating > 0 || g.turn !== this.mySeat || g.pending.kind !== 'none') return;
-    if (legalMoves(g, this.mySeat).some((x) => samePos(x, p))) this.act({ a: 'move', to: p });
+    if (legalMoves(g, this.mySeat).some((x) => samePos(x, p))) { this.act({ a: 'move', to: p }); return; }
+    // out of reach: say why when it is the movement you have left (a slow space with one movement left)
+    const r = apply(g, this.mySeat, { a: 'move', to: p });
+    if (!r.ok && r.error && /movement left/.test(r.error)) this.toast(r.error, 'error');
   }
 
   private toggleDie(i: number): void {
@@ -1437,13 +1445,17 @@ export class App {
     // the whole tile's spaces, with the one under the pointer highlighted
     const hi = this.hoverSpace && this.hoverSpace.q === at.q && this.hoverSpace.r === at.r ? this.hoverSpace.s : null;
     let note: string | null = null;
-    if (hi !== null && g.turn === this.mySeat && g.pending.kind === 'none' && g.actionsLeft > 0) {
+    const budget = movementBudget(g, this.mySeat);
+    if (hi !== null && g.pending.kind === 'none' && budget > 0) {
       const sp = this.hoverSpace!;
       const here = g.players[this.mySeat]?.hex;
+      const started = (g.moveLeft ?? 0) > 0;
       const cost = here && here.q === sp.q && here.r === sp.r && here.s === sp.s ? null : moveCost(g, this.mySeat, sp);
+      const slow = spaceFeatures(tile)[sp.s]?.ground === 'slow';
       note = here && here.q === sp.q && here.r === sp.r && here.s === sp.s ? 'You are standing here.'
-        : cost === null ? `Out of reach this move (${MOVE_SPACES} movement per move action).`
-          : `Moving here: ${cost} of ${MOVE_SPACES} movement${spaceFeatures(tile)[sp.s]?.ground === 'slow' ? ' (slow ground costs 2)' : ''}.`;
+        : cost === null ? (started ? (budget === 1 && slow ? 'Only one movement left: slow ground costs 2.' : `Out of reach: ${budget} movement left.`) : `Out of reach this move (${budget} movement per move action).`)
+          : started ? `Moving here: ${cost} of the ${budget} movement you have left${slow ? ' (slow ground costs 2)' : ''}.`
+            : `Moving here starts a move action: ${cost} of ${budget} movement${slow ? ' (slow ground costs 2)' : ''}; the rest you can use later this turn.`;
     }
     detailAtMouse(`tile:${at.q},${at.r}:${hi ?? '-'}:${note ?? ''}`, () => tileDetail(tile, spaceFeatures(tile), c, hi, note));
   }

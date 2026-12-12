@@ -165,6 +165,7 @@ export class Table {
       // the hex's own shape: inside its inradius for sure, else test against the pointy-top outline
       return Math.hypot(x - out.x, z - out.z) < HEX * 0.98;
     };
+    this.dice.colorOf = (seat) => this.seats[seat]?.look?.diceColor;
     this.dice.onHit = (k, str) => {
       this.onDiceSound?.(k, str);
       if (k === 'felt' && str > 1.3 && this.dice.seat === this.mySeat && !this.reduced) this.shake = Math.max(this.shake, 0.06);
@@ -328,6 +329,9 @@ export class Table {
 
   /** Show the last setGame state as it is (after its events played, or skipping the rest: fast mode, a timeout). */
   settleEvents(): void { this.playGen++; this.board.settle(); this.syncOmens(this.board.game, this.board.content, false); }
+
+  /** A roll was accepted: the dice slide back to rest in front of whoever rolled them. */
+  gatherDice(): void { if (!this.hand) this.dice.gather(); }
 
   rollDice(faces: number[], seat: number, rerolled?: number[]): Promise<void> {
     const idx = rerolled && rerolled.length ? rerolled : [0, 1, 2];

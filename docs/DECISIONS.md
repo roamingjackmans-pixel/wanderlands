@@ -52,3 +52,18 @@
   matching ones (the owner's "however many stars there are"); the fight strip shows no tally or dice chips (players
   read the dice); after Accept the wanderer strikes, the enemy's HP bar drains, and if it hurt you it strikes back; a
   survivor is back to full HP next fight (enemies keep no wounds).
+- **D17 Split movement** (owner's request, 2026-12-12): a move action gives 2 movement and is spent as it starts;
+  what is left (`moveLeft`) can be used after other actions the same turn, and is lost at the turn's end. While
+  movement is left, a move spends only that (no new action), so with 1 left a slow space is refused with "Only one
+  movement left." rather than quietly starting a second move action; use the 1 (or end the turn) first. A turn with
+  movement left does not pass by itself. Items: Hasteroot Tea (+2 movement now), Quicksilver Draught (this turn's
+  move actions give 3), Seven-League Laces (rare trinket: always 3). Save v4.
+- **D18 Your face** (owner's request, 2026-12-12): a photo from the camera or a file, cropped to its centre square
+  and shrunk to a 128 px JPEG data URL (a few KB) in the avatar look, so it syncs with the profile and crosses the
+  room with the look. It is wrapped onto a patch of sphere over the front of the head, fading at the edge, replacing
+  the painted eyes and mouth. Anything that is not a small JPEG data URL is dropped on load.
+- **D19 Choices hide their outcomes** (owner's request, 2026-12-12): an encounter choice shows its label, a line of
+  story (`flavor`), the stars and sigils a test needs, any requirement and any glimmer price; what passing or
+  failing brings shows only afterwards.
+- **D20 Dice colour** (owner's request): each avatar picks a dice colour; the shared dice repaint in the roller's
+  colour (one atlas per colour, made once). After a roll is accepted the dice slide back in front of the roller.

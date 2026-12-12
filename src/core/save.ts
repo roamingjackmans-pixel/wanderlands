@@ -6,7 +6,7 @@ import type { GameState } from './types';
  * 1: wanderers and enemies stood on a tile (Hex). 2: they stand on a space of a tile (Pos: hex + space index).
  * 3: enemy attacks are fights, queued in `pendingAttacks`.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isArr = Array.isArray;
@@ -33,6 +33,12 @@ export function migrate(raw: unknown): GameState | null {
       s.pendingAttacks = [];
       s.version = 3;
     }
+    if (s.version === 3) {
+      // v3 → v4: a move action's movement can be split around other actions; an old save has none left over
+      s.moveLeft = 0;
+      s.turnStride = 0;
+      s.version = 4;
+    }
     if (typeof s.campaign !== 'string') return null;
     if (!isArr(s.players) || s.players.length < 1 || s.players.length > 4) return null;
     if (!isArr(s.tiles) || !isArr(s.enemies)) return null;
@@ -55,6 +61,8 @@ export function migrate(raw: unknown): GameState | null {
     s.mode ??= 'rivals';
     s.seed ??= 0;
     s.actionsLeft ??= 2;
+    if (!isNum(s.moveLeft)) s.moveLeft = 0;
+    if (!isNum(s.turnStride)) s.turnStride = 0;
     s.usedEncounterThisTurn ??= false;
     s.campsThisTurn ??= 0;
     s.nextUid ??= 1 + (s.enemies as { uid?: number }[]).reduce((m, e) => Math.max(m, e.uid ?? 0), 0);

@@ -14,6 +14,8 @@
 //    per fight/attack, Effect[] perks are spent with {a:'usePerk'}.
 //  - A {k:'shop'} or {k:'card'} effect skips the result screen (its text goes to the log and a 'story' event).
 //  - {k:'endTurn'} sets actionsLeft to 0; the turn ends once the table is no longer waiting on anything.
+//  - Movement: a move action gives movePerAction movement (2) and is spent as it starts; what is left (moveLeft) can
+//    be spent later the same turn, after other actions. A turn with movement left goes on until it is used or ended.
 //  - startQuest from an encounter is owned by the acting player in rivals mode, shared otherwise.
 //  - A faction agenda drawn as the omen gives that faction OMEN_FACTION_POWER power (keeps games finite).
 //  - Spaces (src/core/spaces.ts): wanderers and enemies stand on a space of a tile. Encounters need the icon's space;
@@ -231,6 +233,8 @@ export function newGame(opts: SetupOptions): GameState {
     round: 1,
     turn: 0,
     actionsLeft: B.ACTIONS_PER_TURN,
+    moveLeft: 0,
+    turnStride: 0,
     usedEncounterThisTurn: false,
     campsThisTurn: 0,
     players: [],
@@ -410,16 +414,34 @@ function flip(g: GameState, h: Hex): void {
   (def?.spawns ?? []).forEach((kind, i) => spawnEnemy(g, kind, spawnAt(g, h, i), false));
 }
 
+/** Movement a move action gives this player now: MOVE_SPACES, or more with a stride potion or a stride trinket. */
+export function movePerAction(g: GameState, seat: number): number {
+  const p = g.players[seat];
+  let n = Math.max(B.MOVE_SPACES, g.turn === seat ? g.turnStride ?? 0 : 0);
+  for (const id of p?.inventory ?? []) n = Math.max(n, C(g).items[id]?.stride ?? 0);
+  return n;
+}
+
 /**
- * Spaces reachable with one move action: up to MOVE_SPACES along the space graph, face-up tiles only. Entering a
- * space with slow ground costs SLOW_GROUND_COST. An active hostile enemy stops you on its space.
+ * Movement you can spend on your next step: what is left of the move you started (or a potion gave), else a fresh
+ * move action's worth if you still have an action. 0 when it is not your turn.
+ */
+export function movementBudget(g: GameState, seat: number): number {
+  if (g.turn !== seat) return 0;
+  if ((g.moveLeft ?? 0) > 0) return g.moveLeft;
+  return g.actionsLeft > 0 ? movePerAction(g, seat) : 0;
+}
+
+/**
+ * Spaces you can reach now (movementBudget) along the space graph, face-up tiles only. Entering a space with slow
+ * ground costs SLOW_GROUND_COST. An active hostile enemy stops you on its space.
  */
 export function legalMoves(g: GameState, seat: number): Pos[] {
   return [...reach(g, seat).values()].map((r) => r.pos);
 }
 
 interface Reach { pos: Pos; cost: number; path: Pos[] }
-function reach(g: GameState, seat: number): Map<string, Reach> {
+function reach(g: GameState, seat: number, budget = movementBudget(g, seat)): Map<string, Reach> {
   const p = g.players[seat];
   const out = new Map<string, Reach>();
   if (!p) return out;
@@ -437,7 +459,7 @@ function reach(g: GameState, seat: number): Map<string, Reach> {
       const def = c.tiles[t.tile];
       const step = def && spaceFeatures(def)[n.s]?.ground === 'slow' ? B.SLOW_GROUND_COST : 1;
       const cost = cur.cost + step;
-      if (cost > B.MOVE_SPACES) continue;
+      if (cost > budget) continue;
       const k = posKey(n);
       if ((best.get(k) ?? Infinity) <= cost) continue;
       best.set(k, cost);
@@ -531,7 +553,9 @@ export interface Available {
 export function availableActions(g: GameState, seat: number): Available {
   const none: Available = { move: [], explore: [], encounter: [], quests: [], fight: [], camp: false, shop: false };
   const p = g.players[seat];
-  if (!p || g.pending.kind !== 'none' || g.turn !== seat || g.actionsLeft <= 0) return none;
+  if (!p || g.pending.kind !== 'none' || g.turn !== seat) return none;
+  // out of actions but with movement left over: only moving is open
+  if (g.actionsLeft <= 0) return (g.moveLeft ?? 0) > 0 ? { ...none, move: legalMoves(g, seat) } : none;
   const safe = hostileHere(g, p.hex, p).length === 0;
   const encounter: ('wild' | 'town' | 'crypt')[] = [];
   const icon = iconHere(g, seat);
@@ -573,7 +597,7 @@ function defeat(g: GameState, p: PlayerState): void {
   p.hex = startPos(g);
   ev(g, { e: 'move', seat: p.seat, path: [from, { ...p.hex }] });
   p.defeats++;
-  if (g.turn === p.seat && g.pending.kind !== 'gameOver') g.actionsLeft = 0;
+  if (g.turn === p.seat && g.pending.kind !== 'gameOver') { g.actionsLeft = 0; g.moveLeft = 0; }
 }
 
 function heal(g: GameState, p: PlayerState, n: number): void {
@@ -861,7 +885,13 @@ function runEffect(g: GameState, seat: number, e: Effect): void {
       g.pending = { kind: 'shop', player: seat, interactions: B.SHOP_INTERACTIONS };
       break;
     case 'endTurn':
-      if (g.turn === seat) g.actionsLeft = 0;
+      if (g.turn === seat) { g.actionsLeft = 0; g.moveLeft = 0; }
+      break;
+    case 'movement':
+      if (g.turn === seat) g.moveLeft = (g.moveLeft ?? 0) + e.n;
+      break;
+    case 'stride':
+      if (g.turn === seat) g.turnStride = Math.max(g.turnStride ?? 0, e.n);
       break;
     case 'everyone':
       for (const o of g.players) runEffects(g, o.seat, e.effects);
@@ -1148,6 +1178,8 @@ function endTurn(g: GameState): void {
   g.turn = (g.turn + 1) % g.players.length;
   if (g.turn === 0) endOfRound(g);
   g.actionsLeft = B.ACTIONS_PER_TURN;
+  g.moveLeft = 0;
+  g.turnStride = 0;
   g.usedEncounterThisTurn = false;
   g.campsThisTurn = 0;
 }
@@ -1215,7 +1247,7 @@ function settle(g: GameState): void {
     }
     // enemy attacks waiting (end of round, blitz): each is fought, one at a time, before play goes on
     if (startQueuedAttack(g)) return;
-    if (g.actionsLeft > 0 || g.pending.kind !== 'none') return;
+    if (g.actionsLeft > 0 || (g.moveLeft ?? 0) > 0 || g.pending.kind !== 'none') return;
     endTurn(g); // the next seat may now owe a prompt or a fight (the round's attacks): look again
   }
 }
@@ -1344,6 +1376,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
   switch (act.a) {
     case 'endTurn':
       g.actionsLeft = 0;
+      g.moveLeft = 0;
       log(g, seat, `${p.name} ends their turn.`);
       return null;
     case 'equip': {
@@ -1405,17 +1438,28 @@ function step(g: GameState, seat: number, act: Action): string | null {
     }
   }
 
-  if (g.actionsLeft <= 0) return 'No actions left.';
+  if (g.actionsLeft <= 0 && !(act.a === 'move' && (g.moveLeft ?? 0) > 0)) return 'No actions left.';
   switch (act.a) {
     case 'move': {
-      const r = reach(g, seat).get(posKey(act.to));
-      if (!r) return 'You cannot reach that space.';
-      g.actionsLeft--;
+      const budget = movementBudget(g, seat);
+      const r = reach(g, seat, budget).get(posKey(act.to));
+      if (!r) {
+        // in reach with more movement (slow ground, a longer way round): say how much is left
+        const more = (g.moveLeft ?? 0) > 0 && reach(g, seat, budget + B.SLOW_GROUND_COST).get(posKey(act.to));
+        if (more) return budget === 1 ? 'Only one movement left.' : `Only ${budget} movement left.`;
+        return 'You cannot reach that space.';
+      }
+      // the second half of a move you started is free; otherwise this starts a move action (spent at once)
+      if ((g.moveLeft ?? 0) <= 0) {
+        g.actionsLeft--;
+        g.moveLeft = budget;
+      }
+      g.moveLeft -= r.cost;
       const to = { ...r.pos };
       p.hex = { ...to };
       ev(g, { e: 'move', seat, path: r.path.map((x) => ({ ...x })) });
       const slowSteps = r.path.slice(1).filter((x) => spaceFeature(g, x)?.ground === 'slow').length;
-      if (slowSteps) log(g, seat, `${p.name} wades through slow ground: ${r.cost} of ${B.MOVE_SPACES} movement used.`);
+      if (slowSteps) log(g, seat, `${p.name} wades through slow ground: ${r.cost} movement used${g.moveLeft ? `, ${g.moveLeft} left` : ''}.`);
       // each wild-ground space entered gives wildmagic (stop counting if it sent you back to the start)
       for (const b of r.path.slice(1)) {
         if (!samePos(p.hex, to)) break;

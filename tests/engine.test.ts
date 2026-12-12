@@ -8,7 +8,7 @@ vi.mock('../src/data/index', () => ({
 }));
 
 import {
-  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves,
+  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves, movePerAction,
   newGame, registerContent, runEffects, spaceGraph, teamInfluence, goalFor,
 } from '../src/core/engine';
 import { migrate, SAVE_VERSION } from '../src/core/save';
@@ -192,6 +192,55 @@ describe('turns and actions', () => {
     expect(cost).toBeLessThanOrEqual(MOVE_SPACES);
     const hidden = faceDownSpace(g);
     expect(err(start(1, 'solo'), 0, { a: 'move', to: hidden })).toMatch(/reach/);
+  });
+
+  it('a move action gives 2 movement; the rest can be spent after another action, the same turn', () => {
+    expect(MOVE_SPACES).toBe(2);
+    let g = start(1, 'solo');
+    const [a, b] = touchingPair(g, (x, y) => feat(x).ground === 'normal' && feat(y).ground === 'normal');
+    g.players[0]!.hex = a;
+    g = ok(g, 0, { a: 'move', to: b });
+    expect(g.actionsLeft).toBe(1); // the move action is spent as soon as it starts
+    expect(g.moveLeft).toBe(1);
+    g = ok(g, 0, { a: 'camp' });
+    expect(g.actionsLeft).toBe(0);
+    expect(g.moveLeft).toBe(1);
+    expect(g.round).toBe(1); // movement left: the turn is not over yet
+    expect(legalMoves(g, 0).every((m) => refReach(g, b).get(key3(m)) === 1)).toBe(true);
+    const back = legalMoves(g, 0).find((m) => feat(m).ground !== 'slow')!;
+    g = ok(g, 0, { a: 'move', to: back });
+    expect(g.moveLeft).toBe(0);
+    expect(g.round).toBe(2); // now it is
+    // two move actions: up to four spaces in a turn
+    let f = start(1, 'solo');
+    f = ok(f, 0, { a: 'move', to: legalMoves(f, 0)[0]! });
+    if (f.moveLeft) f = ok(f, 0, { a: 'move', to: legalMoves(f, 0)[0]! });
+    expect(f.actionsLeft).toBe(1);
+    expect(legalMoves(f, 0).length).toBeGreaterThan(0); // a second move action starts
+  });
+
+  it('with only one movement left a slow space is refused', () => {
+    const g = start(1, 'solo');
+    const [n, s] = touchingPair(g, (a, b) => feat(a).ground === 'normal' && feat(b).ground === 'slow');
+    g.players[0]!.hex = n;
+    g.moveLeft = 1;
+    expect(legalMoves(g, 0)).not.toContainEqual(s);
+    expect(err(g, 0, { a: 'move', to: s })).toBe('Only one movement left.');
+  });
+
+  it('movement items: +2 now, a turn of 3 per move action, and rare laces that always give 3', () => {
+    let g = start(1, 'solo');
+    g.players[0]!.inventory = ['haste', 'quick'];
+    g = ok(g, 0, { a: 'usePotion', item: 'haste' });
+    expect(g.moveLeft).toBe(2);
+    expect(g.actionsLeft).toBe(2); // free: no action spent
+    g = ok(g, 0, { a: 'usePotion', item: 'quick' });
+    expect(movePerAction(g, 0)).toBe(3);
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(movePerAction(g, 0)).toBe(2); // only for that turn
+    expect(g.moveLeft).toBe(0);
+    g.players[0]!.inventory = ['boots'];
+    expect(movePerAction(g, 0)).toBe(3);
   });
 
   it('entering a slow space costs 2', () => {
@@ -616,7 +665,8 @@ describe('quests', () => {
     let g = start(1, 'solo');
     standTouching(g, 0, h(0, -1));
     g = ok(g, 0, { a: 'explore', hex: h(0, -1) });
-    g = ok(g, 0, { a: 'move', to: legalMoves(g, 0).find((m) => m.q === 0 && m.r === -1)! }); // onto the shrine; turn ends (solo): round 2
+    g = ok(g, 0, { a: 'move', to: legalMoves(g, 0).find((m) => m.q === 0 && m.r === -1)! }); // onto the shrine
+    if (g.moveLeft) g = ok(g, 0, { a: 'endTurn' }); // movement left over: end the turn (solo): round 2
     expect(availableActions(g, 0).quests).toEqual(['q1']);
     g = ok(g, 0, { a: 'quest', questId: 'q1' });
     expect(g.pending).toEqual({ kind: 'encounter', player: 0, card: 'q1card', questId: 'q1' });

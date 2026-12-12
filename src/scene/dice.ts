@@ -13,7 +13,7 @@ import { SEAT_R, TABLE_Y, canvasTex, seatAngle, seatToWorld } from './util';
 export const DIE = 0.044;
 
 /** The body figure (src/ui/body.ts paths) at (x, y) top-left, scaled from its 100-unit box. */
-function drawFigure(c: CanvasRenderingContext2D, f: DieFace, x: number, y: number, s: number): void {
+function drawFigure(c: CanvasRenderingContext2D, f: DieFace, x: number, y: number, s: number, dark = false): void {
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100);
   c.lineJoin = 'round';
   for (const z of ZONES) {
@@ -24,8 +24,8 @@ function drawFigure(c: CanvasRenderingContext2D, f: DieFace, x: number, y: numbe
         c.fillStyle = BODY_COLORS.lit; c.fill(p);
         c.strokeStyle = BODY_COLORS.litEdge; c.lineWidth = 3.2; c.stroke(p);
       } else {
-        c.fillStyle = 'rgba(90,60,30,0.10)'; c.fill(p);
-        c.strokeStyle = 'rgba(90,60,30,0.55)'; c.lineWidth = 2.4; c.stroke(p);
+        c.fillStyle = dark ? 'rgba(255,240,210,0.12)' : 'rgba(90,60,30,0.10)'; c.fill(p);
+        c.strokeStyle = dark ? 'rgba(255,240,210,0.6)' : 'rgba(90,60,30,0.55)'; c.lineWidth = 2.4; c.stroke(p);
       }
     }
   }
@@ -36,18 +36,30 @@ function drawStar(c: CanvasRenderingContext2D, x: number, y: number, r: number):
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
   c.closePath(); c.fill(); c.stroke();
 }
-function drawFace(c: CanvasRenderingContext2D, f: DieFace): void {
-  const gr = c.createRadialGradient(64, 64, 10, 64, 64, 90); gr.addColorStop(0, '#f4e8cc'); gr.addColorStop(1, '#cdb890');
+/** A die face painted on `bg` (the owner's dice colour): lighter in the middle, a darker rim. */
+function drawFace(c: CanvasRenderingContext2D, f: DieFace, bg = 0xf4e8cc): void {
+  const col = new THREE.Color(bg);
+  const lum = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b;
+  const dark = lum < 0.45;
+  const mid = col.clone().lerp(new THREE.Color(0xffffff), 0.12), rim = col.clone().multiplyScalar(0.8);
+  const gr = c.createRadialGradient(64, 64, 10, 64, 64, 90); gr.addColorStop(0, `#${mid.getHexString()}`); gr.addColorStop(1, `#${rim.getHexString()}`);
   c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
-  c.strokeStyle = 'rgba(80,50,20,0.55)'; c.lineWidth = 5; c.strokeRect(6, 6, 116, 116);
+  c.strokeStyle = dark ? 'rgba(255,240,210,0.4)' : 'rgba(80,50,20,0.55)'; c.lineWidth = 5; c.strokeRect(6, 6, 116, 116);
   if (!f.stars) return; // a blank face: nothing to anyone
-  drawFigure(c, f, 9, 9, 110);
+  drawFigure(c, f, 9, 9, 110, dark);
   for (let i = 0; i < f.stars; i++) drawStar(c, 103, 26 + i * 34, 16);
 }
 export function faceTexture(f: DieFace): THREE.CanvasTexture { return canvasTex(128, 128, (c) => drawFace(c, f)); }
 /** All six faces in one 3×2 atlas so a die is one draw call (was six); 256 px a face so it stays crisp zoomed in. */
-function atlasTexture(faces: DieFace[]): THREE.CanvasTexture {
-  return canvasTex(768, 512, (c) => faces.forEach((f, i) => { c.save(); c.translate((i % 3) * 256, Math.floor(i / 3) * 256); c.scale(2, 2); drawFace(c, f); c.restore(); }));
+function atlasTexture(faces: DieFace[], bg?: number): THREE.CanvasTexture {
+  return canvasTex(768, 512, (c) => faces.forEach((f, i) => { c.save(); c.translate((i % 3) * 256, Math.floor(i / 3) * 256); c.scale(2, 2); drawFace(c, f, bg); c.restore(); }));
+}
+/** One atlas per dice colour in use (at most the four seats' colours), made once each. */
+const ATLASES = new Map<number, THREE.CanvasTexture>();
+function atlasFor(bg: number): THREE.CanvasTexture {
+  let t = ATLASES.get(bg);
+  if (!t) { t = atlasTexture(DIE_FACES.slice(0, 6), bg); ATLASES.set(bg, t); }
+  return t;
 }
 
 // BoxGeometry material order: +x, -x, +y, -y, +z, -z. Face i lives on side i. Rotation that brings side i up:
@@ -75,7 +87,7 @@ const MAXHITS = 24;
 /** Held dice are drawn a little smaller: they are much nearer the eye than dice on the table. */
 const HELD_K = 0.72;
 
-type DieState = 'rest' | 'ready' | 'held' | 'fly';
+type DieState = 'rest' | 'ready' | 'held' | 'fly' | 'home';
 export type DiceHit = 'felt' | 'wood' | 'die';
 
 /** Nearest orientation lying flat on the table (some side straight up), and which side that is. */
@@ -126,8 +138,38 @@ export class Dice {
   /** Playback rate (reduced motion plays the tumble faster). */
   speed = 1;
 
+  /** The dice colour of a seat (its avatar look); undefined: bone. */
+  colorOf?: (seat: number) => number | undefined;
+  private color = -1;
+  /** Sliding back to rest after a roll: from where each die lay, with its face kept up. */
+  private home = [0, 1, 2].map(() => ({ from: new THREE.Vector3(), to: new THREE.Vector3(), t: 1 }));
+
+  /** Paint the dice in this seat's colour (the dice move between seats). */
+  private useSeat(seat: number): void {
+    this.seat = seat;
+    const col = this.colorOf?.(seat) ?? 0xf4e8cc;
+    if (col === this.color) return;
+    this.color = col;
+    const tex = atlasFor(col);
+    for (const ms of this.mats) for (const m of ms) { m.map = tex; m.needsUpdate = true; }
+  }
+
+  /** After a roll is accepted: every die slides (with a little hop) back to rest in front of its roller, face kept. */
+  gather(): void {
+    this.finishFlights();
+    for (let i = 0; i < 3; i++) {
+      if (this.state[i] !== 'rest') continue;
+      const hm = this.home[i]!, m = this.meshes[i]!;
+      hm.from.copy(m.position);
+      this.restPos(this.seat, i, hm.to);
+      if (hm.from.distanceToSquared(hm.to) < 1e-6) continue;
+      hm.t = 0;
+      this.state[i] = 'home';
+    }
+  }
+
   constructor() {
-    const tex = atlasTexture(DIE_FACES.slice(0, 6));
+    const tex = atlasFor(0xf4e8cc);
     const g = new THREE.BoxGeometry(DIE, DIE, DIE);
     // side i (+x, -x, +y, -y, +z, -z) shows face i: remap its uvs into atlas cell i
     const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -143,6 +185,7 @@ export class Dice {
       m.userData.die = i;
       this.group.add(m); this.meshes.push(m); this.mats.push(ms);
     }
+    this.color = 0xf4e8cc;
     this.placeRest(0);
   }
 
@@ -152,7 +195,7 @@ export class Dice {
     return seatToWorld(seat, -0.09 + i * 0.09, TABLE_Y + DIE / 2, 0.73 + (i === 1 ? 0.02 : 0), out);
   }
   placeRest(seat: number): void {
-    this.seat = seat;
+    this.useSeat(seat);
     for (let i = 0; i < 3; i++) {
       const m = this.meshes[i]!;
       m.scale.setScalar(1);
@@ -166,7 +209,7 @@ export class Dice {
   /** Fresh roll by hand: every die waits on the table in front of `seat`, its result not shown yet. */
   ready(seat: number): void {
     this.finish();
-    this.seat = seat;
+    this.useSeat(seat);
     const at = this.freeSpot(seat);
     for (let i = 0; i < 3; i++) {
       const m = this.meshes[i]!;
@@ -195,7 +238,7 @@ export class Dice {
   /** These dice are now in a hand (Table moves them with holdAt each frame). Any others still flying land now. */
   hold(idx: number[], seat: number): void {
     this.finishFlights();
-    this.seat = seat;
+    this.useSeat(seat);
     for (const i of idx) this.state[i] = 'held';
   }
   heldIdx(): number[] { return [0, 1, 2].filter((i) => this.state[i] === 'held'); }
@@ -233,7 +276,7 @@ export class Dice {
    * every flying die lies still on its face.
    */
   launch(idx: number[], seat: number, vel: THREE.Vector3, faces: number[] | null, reduced: boolean): Promise<void> {
-    this.seat = seat;
+    this.useSeat(seat);
     if (faces) for (let i = 0; i < 3; i++) if (faces[i] !== undefined) this.faces[i] = faces[i]!;
     this.simulate(idx, seat, vel, reduced);
     idx.forEach((i, j) => {
@@ -446,6 +489,7 @@ export class Dice {
   /** Land every flying die now on its face (a new roll, or the tab was hidden). Held / waiting dice stay. */
   finish(): void {
     this.finishFlights();
+    for (let i = 0; i < 3; i++) if (this.state[i] === 'home') { this.meshes[i]!.position.copy(this.home[i]!.to); this.state[i] = 'rest'; }
     const r = this.resolve; this.resolve = null; r?.();
   }
   /** Put everything down at once: held or waiting dice go back to rest (leaving the table, a cancelled throw). */
@@ -507,6 +551,13 @@ export class Dice {
         this.pose(i, f);
         if (f.t >= end && f.face !== null && f.blend >= 1 && f.hop >= 1) this.state[i] = 'rest';
         else { busy = true; if (f.face === null) waiting = true; }
+      } else if (st === 'home') {
+        const hm = this.home[i]!;
+        hm.t = Math.min(1, hm.t + dt / 0.55);
+        const u = hm.t * hm.t * (3 - 2 * hm.t);
+        m.position.lerpVectors(hm.from, hm.to, u);
+        m.position.y += Math.sin(u * Math.PI) * 0.025;
+        if (hm.t >= 1) this.state[i] = 'rest';
       } else if (st === 'rest' && prevJT < 1) {
         m.position.y = TABLE_Y + DIE / 2 + jy * (0.8 + i * 0.2);
       }

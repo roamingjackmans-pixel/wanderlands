@@ -26,8 +26,11 @@ export const TEST_EXTRA_STARS = 1;
 export const starsForTest = (diff: number): number => diff + TEST_EXTRA_STARS;
 export const MAX_HP = 16;
 export const ACTIONS_PER_TURN = 2;
-/** Spaces a wanderer may move with one move action (along the space graph, src/core/spaces.ts). */
-export const MOVE_SPACES = 3;
+/**
+ * Movement one move action gives (along the space graph, src/core/spaces.ts). It need not be spent at once: what is
+ * left can be used after other actions the same turn. Stride potions and the rarest trinkets raise it to 3.
+ */
+export const MOVE_SPACES = 2;
 /** Entering a space with slow ground (red border; spaceFeatures in src/core/spaces.ts) costs this much movement. */
 export const SLOW_GROUND_COST = 2;
 /** Entering a space with wild ground (green border) gives this much Wildmagic (ward and traits reduce it). */

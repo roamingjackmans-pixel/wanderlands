@@ -61,6 +61,8 @@ export const ITEMS: ItemDef[] = [
   { id: 'liquid-memory', name: 'Liquid Memory', slot: 'potion', cost: 5, use: [{ k: 'xp', n: 3 }], text: 'Someone else\'s lessons, bottled. You will dream of their mother. Gain 3 xp.' },
   { id: 'greater-draught', name: 'Greater Draught', slot: 'potion', cost: 6, use: [{ k: 'heal', n: 8 }], text: 'Thick as gravy and twice as reassuring. Heal 8.' },
   { id: 'clarity-elixir', name: 'Elixir of Clarity', slot: 'potion', cost: 6, use: [{ k: 'cleanse', n: 6 }], text: 'One sip and the wildmagic in your blood packs its bags. Cleanse 6.' },
+  { id: 'hasteroot-tea', name: 'Hasteroot Tea', slot: 'potion', cost: 3, use: [{ k: 'movement', n: 2 }], text: 'Brewed from a root that grows sideways to get away from things. +2 movement right now, to spend this turn.' },
+  { id: 'quicksilver-draught', name: 'Quicksilver Draught', slot: 'potion', cost: 5, use: [{ k: 'stride', n: 3 }], text: 'Your feet go somewhere first and you follow. For the rest of this turn each move action gives 3 movement.' },
   { id: 'bottled-epiphany', name: 'Bottled Epiphany', slot: 'potion', cost: 11, use: [{ k: 'sigil' }], tags: ['rare'], text: 'A genius\'s best idea, distilled. Gain a sigil you lack.' },
 
   // ---- Trinkets -----------------------------------------------------------------------------------------
@@ -68,5 +70,6 @@ export const ITEMS: ItemDef[] = [
   { id: 'skeleton-key', name: 'Skeleton Key', slot: 'trinket', cost: 4, text: 'An actual skeleton\'s finger, filed to fit most locks. Opens crypt doors without asking.' },
   { id: 'dowsing-rod', name: 'Dowsing Rod', slot: 'trinket', cost: 4, text: 'A forked twig that twitches toward hidden things: water, treasure, trouble. Mostly trouble.' },
   { id: 'hollow-idol', name: 'Hollow Idol', slot: 'trinket', cost: 7, ward: 2, text: 'A little clay god with an empty belly. It swallows wildmagic and asks for nothing. Yet.' },
+  { id: 'league-laces', name: 'Seven-League Laces', slot: 'trinket', cost: 12, stride: 3, tags: ['rare'], text: 'Bootlaces cut from a giant\'s shoe. Tie them on and the road folds up politely. Each move action gives 3 movement, always.' },
   { id: 'cracked-crown', name: 'Cracked Crown', slot: 'trinket', cost: 9, ward: 1, tags: ['rare'], text: 'Worn by a king of somewhere that is now a crater. Commoners still bow by reflex.' },
 ];

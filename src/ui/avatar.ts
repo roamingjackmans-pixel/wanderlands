@@ -1,8 +1,9 @@
 // Avatar creator: the table turns into a mirror (table.setMode('mirror')) and every change previews live.
 import type { AvatarLook } from '../core/types';
 import { btn, h, hex } from './dom';
-import { CLOTH, EYES, HATS, OUTFITS, PETS, randomLook, SKINS, SPECIES, TOKENS, TRIM } from './profile';
+import { CLOTH, DICE_COLORS, EYES, HATS, OUTFITS, PETS, randomLook, SKINS, SPECIES, TOKENS, TRIM } from './profile';
 import { titleCase } from './words';
+import { faceFromCamera, faceFromFile } from './facePhoto';
 
 const LABELS: Record<string, string> = {
   none: 'None', wizard: 'Wizard hat', hood: 'Hood', horned: 'Horned helm', crown: 'Crown', plague: 'Plague mask', mask: 'Mask', flowers: 'Flower crown',
@@ -44,7 +45,7 @@ export function avatarScreen(start: AvatarLook, preview: (l: AvatarLook) => void
         },
       }, label(String(v))))));
 
-  const swatches = (title: string, key: 'skin' | 'eyes' | 'outfitColor' | 'trimColor' | 'tokenColor', values: number[]): HTMLElement =>
+  const swatches = (title: string, key: 'skin' | 'eyes' | 'outfitColor' | 'trimColor' | 'tokenColor' | 'diceColor', values: number[]): HTMLElement =>
     h('div', { class: 'field' }, h('span', null, title), h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': title },
       ...values.map((v) => h('button', {
         type: 'button', class: `swatch ${look[key] === v ? 'on' : ''}`, style: `--c:${hex(v)}`, role: 'radio',
@@ -64,7 +65,30 @@ export function avatarScreen(start: AvatarLook, preview: (l: AvatarLook) => void
       swatches('Outfit colour', 'outfitColor', CLOTH),
       swatches('Trim colour', 'trimColor', TRIM),
       chips('Pet', 'pet', PETS),
-      swatches('Token colour', 'tokenColor', TOKENS));
+      swatches('Token colour', 'tokenColor', TOKENS),
+      swatches('Dice colour', 'diceColor', DICE_COLORS),
+      faceField());
+  };
+
+  // your own face, wrapped onto your avatar's (everyone at the table sees it)
+  const faceNote = h('span', { class: 'small muted face-note' });
+  const faceField = (): HTMLElement => {
+    const file = h('input', { type: 'file', accept: 'image/*', capture: 'user', class: 'face-file', 'aria-label': 'Upload a photo of your face' }) as HTMLInputElement;
+    file.addEventListener('change', () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      faceFromFile(f).then((face) => patch({ face }), (e: Error) => { faceNote.textContent = e.message; });
+    });
+    return h('div', { class: 'field face-field' }, h('span', null, 'Your face'),
+      h('div', { class: 'row face-row' },
+        look.face ? h('img', { class: 'face-thumb', src: look.face, alt: 'Your face' }) : null,
+        btn('Take a photo', () => {
+          faceFromCamera().then((face) => { if (face) patch({ face }); }, () => { faceNote.textContent = 'The camera is off or blocked: upload a photo instead.'; });
+        }),
+        btn('Upload a photo', () => file.click()),
+        look.face ? btn('Remove', () => { const { face: _drop, ...rest } = look; set(rest); }) : null,
+        file),
+      faceNote);
   };
   draw();
   preview(look);

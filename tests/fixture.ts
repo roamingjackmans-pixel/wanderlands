@@ -27,6 +27,9 @@ export const items: ItemDef[] = [
   { id: 'charm', name: 'Salt Charm', slot: 'trinket', cost: 2, text: '', ward: 1 },
   { id: 'toad', name: 'Wise Toad', slot: 'familiar', cost: 2, text: '', helps: ['I'] },
   { id: 'plate', name: 'Slag Plate', slot: 'apparel', cost: 4, text: '', armor: 2 },
+  { id: 'haste', name: 'Hasteroot', slot: 'potion', cost: 3, text: '', use: [{ k: 'movement', n: 2 }] },
+  { id: 'quick', name: 'Quicksilver', slot: 'potion', cost: 5, text: '', use: [{ k: 'stride', n: 3 }] },
+  { id: 'boots', name: 'League Laces', slot: 'trinket', cost: 12, text: '', stride: 3, tags: ['rare'] },
 ];
 
 export const agendas: AgendaDef[] = [
