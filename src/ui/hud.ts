@@ -1,6 +1,6 @@
 // The in-game HUD, rebuilt from GameState: your wanderer card, health bar, XP, sigils, gear, agendas, quests, the
 // faction track, whose turn it is, the other players, the log, the action bar, emotes, mic and zoom.
-import { itemDetail, traitRuleText, wandererDetail, withDetail } from './details';
+import { itemDetail, sigilDetail, traitRuleText, wandererDetail, withDetail } from './details';
 import type { Action, Emote, GameState, Hex, PlayerState } from '../core/types';
 import { SIGILS } from '../core/types';
 import type { Content } from '../data';
@@ -122,7 +122,7 @@ export function renderHud(x: HudCtx): HTMLElement {
       h('div', { class: 'glimmer', title: 'Glimmer' }, h('span', { class: 'coin' }), h('span', { class: 'num' }, String(me.glimmer)))),
     healthBar(me),
     h('div', { class: 'xp', title: `XP ${me.xp} of ${x.xpNeed} to the next sigil` }, h('span', { class: 'small' }, 'XP'), ...pips.map((on) => h('i', { class: on ? 'on' : '' }))),
-    h('div', { class: 'sigils' }, ...SIGILS.map((s) => h('span', { class: `sigil ${me.sigils.includes(s) ? 'held' : ''}`, style: `--c:${SIGIL_COLORS[s]}`, title: `${sigilName(s)}${me.sigils.includes(s) ? '' : ' (not held)'}` }, s))),
+    h('div', { class: 'sigils' }, ...SIGILS.map((s) => withDetail(h('span', { class: `sigil ${me.sigils.includes(s) ? 'held' : ''}`, style: `--c:${SIGIL_COLORS[s]}`, tabindex: 0, 'aria-label': `${sigilName(s)}${me.sigils.includes(s) ? '' : ' (not held)'}` }, s), () => sigilDetail(s, me.sigils.includes(s))))),
     me.traits.length || me.perks.length ? h('div', { class: 'traits small' },
       ...me.traits.map((t) => h('span', { class: 'tag', title: [c.traits[t]?.text, traitRuleText(c.traits[t]?.rule, c)].filter(Boolean).join('\n') }, c.traits[t]?.name ?? t)),
       ...me.perks.map((pk) => {

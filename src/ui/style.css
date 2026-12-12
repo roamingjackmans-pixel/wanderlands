@@ -388,3 +388,5 @@ button.tag { cursor: pointer; min-height: 30px; }
 .detail-tip .detail-gear { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(90,68,48,.25); }
 .detail-tip .sigil { width: 20px; height: 20px; font-size: 12px; }
 .detail-tip .rule { background: rgba(232,166,74,.18); border-radius: 6px; padding: 4px 6px; }
+.hud .sigils .sigil { cursor: help; }
+.hud .sigils .sigil:focus-visible { outline: 2px solid #e8a64a; outline-offset: 2px; }

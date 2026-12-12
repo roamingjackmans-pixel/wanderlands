@@ -31,4 +31,9 @@ test('wanderer and gear details on hover', async ({ page }) => {
   await page.locator('.slot-wrap').first().hover();
   await expect(tip).toContainText('In fights');
   await page.screenshot({ path: 'test-results/details-hud.png' });
+  // every sigil letter says what it is and what it's for
+  await page.locator('.hud .sigils .sigil').nth(1).hover();
+  await expect(tip).toContainText('Agility');
+  await expect(tip).toContainText('sneaking');
+  await page.screenshot({ path: 'test-results/details-sigil.png' });
 });

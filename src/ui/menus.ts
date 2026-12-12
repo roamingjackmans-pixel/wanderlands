@@ -1,10 +1,10 @@
 // Menu screens: title, main menu, settings, account, join, lobby, game over, pause. Each returns an element; the app
 // mounts it and passes callbacks.
-import type { AvatarLook, CampaignDef, GameMode, GameState, WandererDef } from '../core/types';
+import type { AvatarLook, CampaignDef, GameMode, GameState, Sigil, WandererDef } from '../core/types';
 import type { Content } from '../data';
 import { btn, h, hex } from './dom';
 import { keyLabel, type Settings } from './profile';
-import { wandererDetail, withDetail } from './details';
+import { sigilDetail, wandererDetail, withDetail } from './details';
 import {
   allowDeviceNames, chooseMic, chooseSpeaker, devices, inputPickSupported, onDevicesChange, outputPickSupported, refreshDevices,
 } from '../net/audioDevices';
@@ -233,7 +233,7 @@ export interface LobbyOpts {
 }
 
 export function sigilBadge(s: string): HTMLElement {
-  return h('span', { class: 'sigil', style: `--c:${SIGIL_COLORS[s as keyof typeof SIGIL_COLORS] ?? '#888'}`, title: sigilName(s as never) }, s);
+  return withDetail(h('span', { class: 'sigil', style: `--c:${SIGIL_COLORS[s as keyof typeof SIGIL_COLORS] ?? '#888'}`, 'aria-label': sigilName(s as never) }, s), () => sigilDetail(s as Sigil));
 }
 
 export function lobbyScreen(o: LobbyOpts): HTMLElement {

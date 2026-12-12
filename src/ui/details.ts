@@ -42,6 +42,19 @@ export function traitUnlocks(c: Content, trait: string): string[] {
   return out;
 }
 
+/** A sigil on its own: what it is and what it's generally used for (hover any sigil letter). */
+export function sigilDetail(s: Sigil, held?: boolean): HTMLElement {
+  return h('div', { class: 'detail-sigil' },
+    h('div', { class: 'detail-title' }, sigilChip(s), h('b', { class: 'display' }, sigilName(s)),
+      held === undefined ? null : h('span', { class: 'muted small' }, held ? ' · you hold it' : ' · not held yet')),
+    h('p', { class: 'small' }, `${sigilName(s)} is ${SIGIL_FLAVOR[s]}.`),
+    h('ul', { class: 'small' },
+      h('li', null, `Skill tests that roll ${sigilName(s)}: 1 reroll if you hold it.`),
+      h('li', null, `Weapons marked ${sigilName(s)}: 1 reroll in every fight if you hold it.`),
+      h('li', null, `Some story choices can only be picked by someone holding ${sigilName(s)}.`),
+      h('li', null, 'Gain sigils by levelling up. Draw one you already hold and you get a perk instead.')));
+}
+
 /** A trait's always-on rule, in plain words. */
 export function traitRuleText(r: TraitRule | undefined, c?: Content): string | null {
   if (!r) return null;
