@@ -1185,6 +1185,28 @@ export class App {
     this.renderGame();
   }
 
+  private pingAt = 0;
+  /** Right click on a tile or space: everyone at the table sees a pin and rings there (at most 2 a second). */
+  ping(p: Pos): void {
+    const now = performance.now();
+    if (now - this.pingAt < 500) return;
+    this.pingAt = now;
+    this.table.ping(this.mySeat, p);
+    sfx.play('ping');
+    this.room?.sendPresence({ ping: { q: p.q, r: p.r, s: p.s } });
+  }
+  /** Someone else's ping: show it, chime, and say who and where. */
+  private showPing(seat: number, p: { q: number; r: number; s: number }): void {
+    if (![p.q, p.r, p.s].every((n) => Number.isInteger(n) && Math.abs(n) < 64)) return;
+    this.table.ping(seat, p);
+    sfx.play('ping');
+    const g = this.shown;
+    const tile = g?.tiles.find((t) => t.hex.q === p.q && t.hex.r === p.r);
+    const name = g?.players[seat]?.name ?? 'Someone';
+    const where = tile?.faceUp ? (this.content?.tiles[tile.tile]?.name ?? 'a tile') : 'a face-down tile';
+    this.toast(`${name} pings ${where}${tile?.faceUp && p.s >= 0 ? `, space ${p.s + 1}` : ''}.`);
+  }
+
   emote(e: Emote): void {
     this.table.emote(this.mySeat, e);
     this.room?.sendPresence({ emote: e });
@@ -1389,6 +1411,7 @@ export class App {
     const t = this.table;
     t.onHexClick = (hx: Hex) => this.onHex(hx);
     t.onSpaceClick = (p: Pos) => this.onSpace(p);
+    t.onPing = (p: Pos) => this.ping(p);
     t.onPieceDrop = (p: Pos) => this.onSpace(p);
     t.onEnemyClick = (uid: number) => {
       const g = this.state;
@@ -1513,6 +1536,7 @@ export class App {
       if (ts < 0 || seat === room.mySeat) return;
       if (p.head) this.table.setHead(ts, p.head.yaw, p.head.pitch);
       if (p.emote) this.table.emote(ts, p.emote);
+      if (p.ping && this.screen === 'game') this.showPing(ts, p.ping);
       if (p.look) {
         if (this.screen === 'lobby') this.renderLobby();
         else if (this.shown) this.table.setSeats(this.seatLooks(this.shown), this.mySeat);

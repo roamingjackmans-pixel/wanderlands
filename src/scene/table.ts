@@ -20,6 +20,8 @@ const YAW_MAX = 100 * DEG, PITCH_MIN = -60 * DEG, PITCH_MAX = 25 * DEG;
 const REST_PITCH = -16 * DEG;
 /** While your dice are in play the seated view tips a little further down, onto the felt in front of you. */
 const DICE_TILT = 6 * DEG;
+/** How far a double click (or Z) zooms toward the pointer: 80% of the old 0.85 (owner's request). */
+const QUICK_ZOOM = 0.68;
 const EYE = { x: 0, y: 1.32, z: 0.1 }; // seat-local eye
 const BOARD_LIMIT = 0.85; // zoom target stays over the board / track
 const MUG = { x: 0.46, z: 0.5 };
@@ -46,6 +48,8 @@ export class Table {
   onEnemyClick?: (uid: number) => void;
   /** You clicked a space (a spot on a face-up tile, or a piece standing on a highlighted spot). */
   onSpaceClick?: (p: Pos) => void;
+  /** a quick right click (not a look-around drag) on a space or tile: ping it (s < 0: the whole tile) */
+  onPing?: (p: Pos) => void;
   /** You dragged your own piece onto a highlighted space (it snaps to the nearest one). */
   onPieceDrop?: (p: Pos) => void;
   /** Extra: the hex under the mouse (null when off the board). For UI tooltips. */
@@ -108,6 +112,8 @@ export class Table {
   private dragging = false;
   private pressed: { x: number; y: number; button: number; onPiece: boolean } | null = null;
   private lookDrag = false;
+  /** where and when the right button went down: a short, still press is a ping, not a look-around */
+  private rDown = { x: 0, y: 0, t: 0 };
   private mouse = new THREE.Vector2(); private mouseIn = false; private mouseDirty = false;
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TABLE_Y);
@@ -555,6 +561,7 @@ export class Table {
   }
 
   emote(seat: number, e: Emote): void { this.seats[seat]?.avatar?.emote(e); }
+  ping(seat: number, p: Pos): void { this.board.ping(p, seat); }
 
   setHead(seat: number, yaw: number, pitch: number): void {
     const a = this.seats[seat]?.avatar;
@@ -995,7 +1002,7 @@ export class Table {
 
   private onDown = (e: PointerEvent): void => {
     this.setMouse(e); this.mouseIn = true;
-    if (e.button === 2) { this.lookDrag = true; this.aim = null; this.canvas.setPointerCapture?.(e.pointerId); return; }
+    if (e.button === 2) { this.lookDrag = true; this.aim = null; this.rDown.x = e.clientX; this.rDown.y = e.clientY; this.rDown.t = this.time; this.canvas.setPointerCapture?.(e.pointerId); return; }
     if (e.button !== 0 || this.mode !== 'table') return;
     if (this.hand) return;
     if (this.nearReady()) {
@@ -1044,7 +1051,17 @@ export class Table {
   }
 
   private onUp = (e: PointerEvent): void => {
-    if (e.button === 2) { this.lookDrag = false; return; }
+    if (e.button === 2) {
+      this.lookDrag = false;
+      if (this.mode === 'table' && this.onPing && this.time - this.rDown.t < 0.45 && Math.hypot(e.clientX - this.rDown.x, e.clientY - this.rDown.y) < 6) {
+        this.setMouse(e);
+        const h = this.hit();
+        const at = h.kind === 'space' || h.kind === 'piece' || h.kind === 'enemy' ? h.pos : undefined;
+        if (at) this.onPing({ ...at });
+        else if (h.hex && (h.kind === 'tile' || this.board.hexExists(h.hex))) this.onPing({ q: h.hex.q, r: h.hex.r, s: -1 });
+      }
+      return;
+    }
     if (e.button === 0 && this.hand && !this.hand.auto) {
       this.setMouse(e); this.recordMouse();
       this.throwHand(this.flickVelocity(this.v2));
@@ -1131,13 +1148,13 @@ export class Table {
   private onDbl = (e: MouseEvent): void => {
     if (this.mode !== 'table') return;
     this.setMouse(e);
-    if (this.zoomT > 0.5) { this.zoomT = 0; this.aim = 'rest'; } else this.zoomAtCursor(0.85);
+    if (this.zoomT > 0.5) { this.zoomT = 0; this.aim = 'rest'; } else this.zoomAtCursor(QUICK_ZOOM);
   };
   private onKey = (e: KeyboardEvent): void => {
     if (this.mode !== 'table') return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (e.key === 'z' || e.key === 'Z') { if (this.zoomT > 0.5) { this.zoomT = 0; this.aim = 'rest'; } else this.zoomAtCursor(0.85); }
+    if (e.key === 'z' || e.key === 'Z') { if (this.zoomT > 0.5) { this.zoomT = 0; this.aim = 'rest'; } else this.zoomAtCursor(QUICK_ZOOM); }
     else if (e.key === 'Escape' && this.zoomT > 0) { this.zoomT = 0; this.aim = 'rest'; }
   };
   private onContext = (e: Event): void => e.preventDefault();

@@ -120,6 +120,8 @@ export class Board {
   private hoverRing: THREE.Mesh;
   private label: THREE.Sprite; private labelCtx: CanvasRenderingContext2D; private labelTex: THREE.CanvasTexture; private labelText = '';
   private pops: { s: THREE.Sprite; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; t: number }[] = [];
+  /** Pings (right click on a tile or space): a pin in the pinger's token colour and rings spreading from it. */
+  private pings: { g: THREE.Group; ring: THREE.Mesh; pin: THREE.Group; rm: THREE.MeshBasicMaterial; pm: THREE.MeshBasicMaterial; t: number }[] = [];
   /** The HP bar over the enemy being fought: one segment per star it takes to kill. */
   private hp!: { s: THREE.Sprite; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; uid: number | null; need: number; left: number; y: number; anim: boolean; drawn: string };
   private markers: THREE.Group[] = [];
@@ -165,6 +167,20 @@ export class Board {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
       s.scale.set(0.1, 0.05, 1); s.visible = false; s.renderOrder = 11; this.group.add(s);
       this.pops.push({ s, ctx: pc.getContext('2d')!, tex, t: 1 });
+    }
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Group(); g.visible = false; g.renderOrder = 9;
+      const rm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+      const pm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false });
+      const ring = new THREE.Mesh(geo('b:pingRing', () => new THREE.RingGeometry(0.03, 0.036, 32).rotateX(-Math.PI / 2)), rm);
+      ring.position.y = 0.002; ring.renderOrder = 9;
+      const pin = new THREE.Group();
+      const tip = new THREE.Mesh(geo('b:pingTip', () => new THREE.ConeGeometry(0.009, 0.03, 12).rotateX(Math.PI)), pm); tip.position.y = 0.015;
+      const ball = new THREE.Mesh(geo('b:pingBall', () => new THREE.SphereGeometry(0.011, 14, 10)), pm); ball.position.y = 0.034;
+      tip.renderOrder = ball.renderOrder = 9;
+      pin.add(tip, ball);
+      g.add(ring, pin); this.group.add(g);
+      this.pings.push({ g, ring, pin, rm, pm, t: 1 });
     }
     {
       const hc = document.createElement('canvas'); hc.width = 256; hc.height = 40;
@@ -634,7 +650,7 @@ export class Board {
     const seats = new Set<number>();
     for (const p of g.players) {
       seats.add(p.seat);
-      const tint = this.looks[p.seat]?.tokenColor ?? [0xe05a4a, 0x4a9ae0, 0x6ad05a, 0xe0c04a][p.seat % 4]!;
+      const tint = this.tintOf(p.seat);
       let o = this.pieces.get(p.seat);
       if (o && (o.wanderer !== p.wanderer || o.tint !== tint || o.mine !== (p.seat === this.mySeat))) { this.dropPiece(o); o = undefined; }
       if (!o) { o = this.buildPiece(p.seat, c?.wanderers[p.wanderer], tint); this.pieces.set(p.seat, o); o.at = p.hex; }
@@ -906,6 +922,16 @@ export class Board {
   popNumber(seat: number, text: string, color: string): void {
     const po = this.pieces.get(seat);
     this.popAt(po ? po.root.position : null, text, color);
+  }
+  /** A seat's token colour (their avatar's choice, else the seat's default). */
+  tintOf(seat: number): number { return this.looks[seat]?.tokenColor ?? [0xe05a4a, 0x4a9ae0, 0x6ad05a, 0xe0c04a][seat % 4]!; }
+  /** Ping a space (s < 0: the whole tile) for everyone to see: a pin in that seat's colour, rings spreading out. */
+  ping(p: Pos, seat: number): void {
+    const x = this.pings.find((k) => k.t >= 1) ?? this.pings.reduce((a, b) => (a.t > b.t ? a : b));
+    this.spotPos(p, x.g.position);
+    const c = this.tintOf(seat);
+    x.rm.color.setHex(c); x.pm.color.setHex(c);
+    x.t = 0; x.g.visible = true;
   }
   /** A floating number rising from a point on the board (null: the board's centre). */
   popAt(at: THREE.Vector3 | null, text: string, color: string): void {
@@ -1197,6 +1223,18 @@ export class Board {
       this.turnMat.color.setHex(tp.tint); this.turnDiscMat.color.setHex(tp.tint);
       this.turnMat.opacity = 0.55 * k; this.turnDiscMat.opacity = 0.42 * k;
     }
+    // pings: 2.4 s; a ring spreads every 0.8 s (slower than 3 a second); reduced motion: one still ring that fades
+    for (const k of this.pings) {
+      if (k.t >= 1) continue;
+      k.t = Math.min(1, k.t + dt / 2.4);
+      const fade = 1 - smooth((k.t - 0.75) / 0.25);
+      const ph = this.reduced ? 0.3 : ((k.t * 3) % 1);
+      k.ring.scale.setScalar(this.reduced ? 1.4 : 0.6 + ph * 2.2);
+      k.rm.opacity = (this.reduced ? 0.8 : 0.95 * (1 - ph)) * fade;
+      k.pm.opacity = fade;
+      k.pin.position.y = this.reduced ? 0 : 0.012 * (1 - smooth(Math.min(1, k.t * 6))) + 0.002 * Math.sin(t * 4);
+      if (k.t >= 1) k.g.visible = false;
+    }
     // pops
     for (const p of this.pops) {
       if (p.t >= 1) continue;
@@ -1214,6 +1252,7 @@ export class Board {
   }
   dispose(): void {
     for (const p of this.pieces.values()) this.dropPiece(p);
+    for (const k of this.pings) { k.rm.dispose(); k.pm.dispose(); }
     disposeMinis();
     for (const m of this.tileMats.values()) { const t = m[1] as THREE.MeshStandardMaterial; t.map?.dispose(); t.dispose(); }
     this.tileMats.clear();

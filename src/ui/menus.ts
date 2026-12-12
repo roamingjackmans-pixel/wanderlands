@@ -456,7 +456,7 @@ const HOWTO: [string, string[]][] = [
     'Revealing a faction agenda pledges you to that faction: its enemies leave you alone.',
   ]],
   ['Around the table', [
-    'Hold the right mouse button to look around; wheel or Z to zoom; Esc for the menu.',
+    'Hold the right mouse button to look around; right click a tile or space to ping it for everyone; wheel, Z or a double click to zoom; Esc for the menu.',
     'Keys 1 to 8 (or the Emotes button) to emote. Online, the mic button starts voice chat; you can set a push-to-talk key in Settings.',
   ]],
 ];

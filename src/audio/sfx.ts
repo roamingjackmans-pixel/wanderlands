@@ -2,7 +2,7 @@
 // rattle while shaken, felt thumps and wood knocks as they land), and a soft fireplace hum as music.
 // Volumes follow settings; nothing plays until the first user gesture (browsers require it).
 
-type Sound = 'click' | 'turn' | 'coin' | 'error' | 'card' | 'win';
+type Sound = 'click' | 'turn' | 'coin' | 'error' | 'card' | 'win' | 'ping';
 export type DiceSound = 'pickup' | 'rattle' | 'felt' | 'wood' | 'die';
 
 class Sfx {
@@ -129,6 +129,7 @@ class Sfx {
       case 'turn': tone(523, 0, 0.35, 'sine', 0.15); tone(784, 0.12, 0.45, 'sine', 0.12); break;
       case 'coin': tone(1320, 0, 0.08, 'square', 0.05); tone(1760, 0.06, 0.12, 'square', 0.05); break;
       case 'error': tone(140, 0, 0.18, 'sawtooth', 0.08); break;
+      case 'ping': tone(988, 0, 0.16, 'sine', 0.1); tone(1319, 0.09, 0.22, 'sine', 0.08); break;
       case 'win': [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.14, 0.5, 'triangle', 0.12)); break;
     }
   }

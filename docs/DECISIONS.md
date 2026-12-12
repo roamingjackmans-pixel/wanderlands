@@ -84,3 +84,8 @@
 - **D23 Everyone sees story cards** (owner's request, 2026-12-12): another player's encounter, quest event or result
   card opens in full on every seat, read-only, labelled with whose it is ("Ossk is deciding…"). Only private business
   (their market visit, level up, pack sorting) stays a small note under the tracker.
+- **D24 Pings; gentler quick zoom** (owner's requests, 2026-12-12): a quick right click (under 0.45 s, under 6 px of
+  movement; a longer press still looks around) on a space or tile pings it for everyone: a pin in your token colour
+  with rings spreading every 0.8 s for 2.4 s (one still ring with reduced motion), a soft chime, and a "Name pings
+  Tile, space N" toast for the others. At most 2 pings a second; pings ride the presence channel like emotes and never
+  touch the game state. A double click (or Z) zooms to 0.68 instead of 0.85.

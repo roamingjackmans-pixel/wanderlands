@@ -36,6 +36,8 @@ export interface Presence {
   head?: { yaw: number; pitch: number };
   emote?: Emote;
   look?: AvatarLook;
+  /** a pinged space (s < 0: the whole tile) */
+  ping?: { q: number; r: number; s: number };
 }
 
 /** lobby data sent with a null state when the host has left or the room closed */
@@ -464,7 +466,7 @@ export class Room {
       }
     }
     const { head, ...rest } = p;
-    if (rest.emote || rest.look) this.sendPres(rest);
+    if (rest.emote || rest.look || rest.ping) this.sendPres(rest);
     if (!head) return;
     // three decimals is far finer than anyone can see and keeps each message small
     this.pendingHead = { yaw: Math.round(head.yaw * 1000) / 1000, pitch: Math.round(head.pitch * 1000) / 1000 };
