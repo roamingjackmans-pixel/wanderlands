@@ -429,9 +429,10 @@ export class Table {
     const s = clamp((sp - 0.5) / 7, 0, 1);
     let dx = sp > 0.01 ? vx / sp : 0, dz = sp > 0.01 ? Math.max(0.4, vy / sp) : 1;
     const dl = Math.hypot(dx, dz); dx /= dl; dz /= dl;
-    // the felt in front of the board is a narrow strip: a hard flick throws higher, wider and spins harder, but never
-    // far enough forward to land on the board (its edge knocks them back)
-    return out.set(dx * (0.08 + 0.9 * s), 0.12 + 0.55 * s, dz * (0.08 + 0.32 * s));
+    // owner: dice land between your arms and forward, out onto the board is fine. Keep the throw's sideways drift small
+    // (so they stay between your forearms) and always carry them forward; a harder flick goes further and higher.
+    const side = clamp(dx, -0.35, 0.35);
+    return out.set(side * (0.05 + 0.18 * s), 0.14 + 0.45 * s, 0.22 + 0.55 * s);
   }
   private nearReady(): boolean {
     if (!this.readyRoll) return false;

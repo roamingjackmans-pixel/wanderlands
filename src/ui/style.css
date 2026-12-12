@@ -447,3 +447,17 @@ button.tag { cursor: pointer; min-height: 30px; }
 .detail-tip .tile-spaces li { padding: 2px 6px; border-radius: 6px; margin: 1px 0 1px -6px; list-style-position: inside; }
 .detail-tip .tile-spaces li.hi { background: rgba(232,166,74,.35); box-shadow: inset 3px 0 0 #c8862a; }
 .detail-tip .move-note { margin-top: 6px; font-weight: 600; color: #6a4410; }
+
+/* The fight / test result: one wide, short strip under the tracker, so the board and the thrown dice (which may land
+   out on the board) stay visible and clickable. Enemy on the left, tally + dice in the middle, buttons on the right. */
+.roll-panel.fight, .roll-panel.test {
+  max-width: min(920px, 94vw); display: grid; grid-template-columns: minmax(200px, 290px) auto minmax(170px, 230px);
+  column-gap: 14px; row-gap: 2px; align-items: center; text-align: left; padding: 8px 12px;
+}
+.roll-panel.fight > .fight-head, .roll-panel.test > h3 { grid-column: 1; grid-row: 1 / span 3; margin: 0; }
+.roll-panel.fight > .tally, .roll-panel.test > .tally { grid-column: 2; grid-row: 1; text-align: center; }
+.roll-panel.fight > .dice-chips, .roll-panel.test > .dice-chips { grid-column: 2; grid-row: 2; margin: 4px 0; }
+.roll-panel.fight > .key, .roll-panel.test > .test-note { grid-column: 2; grid-row: 3; margin: 0; }
+.roll-panel > .roll-buttons { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
+.roll-panel > .roll-help { grid-column: 3; grid-row: 3; margin: 0; font-size: 11px; line-height: 1.25; }
+.roll-panel.fight > p.small.muted:not(.key):not(.roll-help), .roll-panel.test > p.small.muted:not(.test-note):not(.roll-help) { grid-column: 3; grid-row: 1 / span 3; }

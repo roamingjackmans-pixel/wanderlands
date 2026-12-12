@@ -81,6 +81,9 @@ export const BOARD_R = 0.7, RIM_R = 1.0;
 /** Seat-local depth of the near edge of the dice area (where your forearms lie). */
 const NEAR_Z = 0.6;
 const FLOOR = TABLE_Y + HALF;
+/** Board tiles are a raised surface the dice can land on (tile thickness, kept in step with board.ts TILE_H). */
+const TILE_H = 0.016;
+const TILE_FLOOR = FLOOR + TILE_H;
 const MAXHITS = 24;
 /** Held dice are drawn a little smaller: they are much nearer the eye than dice on the table. */
 const HELD_K = 0.72;
@@ -296,6 +299,7 @@ export class Dice {
       .multiplyScalar(5 + sp * 18 + Math.random() * 6).add(new THREE.Vector3(vel.z * 16, 0, -vel.x * 16)));
     const still = new Float32Array(n);
     const ground = new Uint8Array(n);
+    const floorOf = new Float32Array(n).fill(FLOOR);
     const flat = new THREE.Quaternion(), dq = new THREE.Quaternion(), ax = new THREE.Vector3(), o = new THREE.Quaternion(), wc = new THREE.Vector3();
     const rest = reduced ? 0.2 : 0.34;
     const dt = 1 / HZ;
@@ -319,8 +323,12 @@ export class Dice {
         const wl = w.length();
         if (wl > 1e-4) { dq.setFromAxisAngle(ax.copy(w).divideScalar(wl), wl * dt); q.premultiply(dq); }
         ground[j] = 0;
-        if (p.y <= FLOOR) {
-          p.y = FLOOR;
+        // the felt, or the top of a board tile when the die is over one (dice may land out on the board)
+        const onTile = !!this.blocked && this.overTile(p, c, s, spx, spz, wc);
+        const floor = onTile ? TILE_FLOOR : FLOOR;
+        floorOf[j] = floor;
+        if (p.y <= floor) {
+          p.y = floor;
           if (v.y < -0.22) {
             const str = -v.y;
             hit(j, t, str, 0);
@@ -341,8 +349,8 @@ export class Dice {
         }
         // the board's near edge and the table rim (centre at seat-local (0, SEAT_R))
         const dx = p.x, dz = p.z - SEAT_R, r = Math.hypot(dx, dz) || 1, nx = dx / r, nz = dz / r;
-        if (this.blocked && p.y < TABLE_Y + 0.15 && this.hitsTile(p, c, s, spx, spz, wc)) {
-          // into a board tile's side: back out and bounce away from the tile's centre
+        if (this.blocked && !onTile && p.y < TILE_FLOOR - 0.004 && this.hitsTile(p, c, s, spx, spz, wc)) {
+          // low into a board tile's side (not dropping onto its top): back out and bounce away from the tile's centre
           p.x -= v.x * dt; p.z -= v.z * dt;
           let tx = p.x - wc.x, tz = p.z - wc.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
           const vn = v.x * tx + v.z * tz;
@@ -396,7 +404,7 @@ export class Dice {
       f.endSide = nearestFlat(Q[j]!, flat);
       const b = (i * MAXN + last) * 7;
       o.copy(seatQ).multiply(flat);
-      this.buf[b + 1] = FLOOR; this.buf[b + 3] = o.x; this.buf[b + 4] = o.y; this.buf[b + 5] = o.z; this.buf[b + 6] = o.w;
+      this.buf[b + 1] = floorOf[j]!; this.buf[b + 3] = o.x; this.buf[b + 4] = o.y; this.buf[b + 5] = o.z; this.buf[b + 6] = o.w;
       // ease the last few samples into that flat pose so nothing snaps
       for (let k = 1; k <= 8 && last - k >= 0; k++) {
         const bb = (i * MAXN + last - k) * 7;
@@ -408,6 +416,11 @@ export class Dice {
   }
 
 /** Does a die at seat-local p touch a board tile? wc gets that tile's centre in seat-local x/z. */
+  /** Is the die's centre over a board tile (so it rests on the tile's top)? */
+  private overTile(p: THREE.Vector3, c: number, s: number, spx: number, spz: number, wc: THREE.Vector3): boolean {
+    return this.blocked!(spx + p.x * c + p.z * s, spz - p.x * s + p.z * c, wc);
+  }
+
   private hitsTile(p: THREE.Vector3, c: number, s: number, spx: number, spz: number, wc: THREE.Vector3): boolean {
     for (let k = 0; k < 5; k++) {
       const ox = k === 1 ? HALF : k === 2 ? -HALF : 0, oz = k === 3 ? HALF : k === 4 ? -HALF : 0;
@@ -429,7 +442,7 @@ export class Dice {
     this.finish();
     if (seat !== this.seat) this.placeRest(seat);
     idx.forEach((i, j) => seatToWorld(seat, 0.1 + (j - 1) * 0.045, 1.0, 0.45, this.meshes[i]!.position));
-    const vel = new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.4, 0.4 + Math.random() * 0.15);
+    const vel = new THREE.Vector3((Math.random() - 0.5) * 0.08, 0.35, 0.4 + Math.random() * 0.2);
     return this.launch(idx, seat, vel, faces, reduced);
   }
 

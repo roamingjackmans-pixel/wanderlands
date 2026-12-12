@@ -179,7 +179,7 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
       disabled: !mine || p.rerolls <= 0, 'aria-pressed': String(x.selected.has(i)), 'aria-label': `Die ${i + 1}: ${v.label}`, title: v.label,
       onclick: () => x.toggleDie(i),
     },
-      fight ? bodyFigure(v.parts, { size: 54 }) : h('span', { class: `star-big ${v.star ? 'on' : ''}` }, v.star ? '★' : '·'),
+      fight ? bodyFigure(v.parts, { size: 44 }) : h('span', { class: `star-big ${v.star ? 'on' : ''}` }, v.star ? '★' : '·'),
       fight && v.wound ? h('span', { class: 'claw', 'aria-hidden': 'true' }, clawSvg()) : null,
       h('span', { class: 'die-tag' }, fight ? (v.good ? (v.viaWeapon ? 'HIT · weapon' : 'HIT') : 'miss') : (v.star ? 'star' : '—')));
   });
@@ -189,14 +189,14 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     head ?? h('h3', { class: 'display' }, title),
     h('div', { class: `tally ${cnt.got >= p.need ? 'pass' : 'short'}` }, `${word}: ${cnt.got} / ${p.need} needed`,
       fight ? h('span', { class: 'wounds' }, ` · Wounds: ${cnt.wounds}`, cnt.wounds ? h('span', { class: 'small muted' }, ` (×${dmg} ${wild ? 'Wildmagic' : 'damage'} each, less armor)`) : null) : null),
-    !fight ? h('p', { class: 'small muted' }, 'Each star is a success.') : null,
+    !fight ? h('p', { class: 'small muted test-note' }, 'Each star is a success.') : null,
     h('div', { class: 'dice-chips' }, ...chips),
     fight ? h('p', { class: 'small muted key' }, h('i', { class: 'k match' }), 'part it can take (a hit) ', h('i', { class: 'k lit' }), 'struck, no good ',
       bonus.length ? [h('i', { class: 'k bonus' }), 'weapon '] : null) : null,
-    mine ? h('div', { class: 'row' },
+    mine ? h('div', { class: 'row roll-buttons' },
       btn(x.throwDice ? `Throw chosen again (${p.rerolls} left)` : `Reroll selected (${p.rerolls} left)`, () => (x.throwDice ? x.throwDice() : x.act({ a: 'reroll', dice: [...x.selected] })), { disabled: p.rerolls <= 0 || x.selected.size === 0 }),
       btn('Accept', () => x.act({ a: 'acceptRoll' }), { cls: 'primary' })) : waiting,
-    mine && p.rerolls > 0 ? h('p', { class: 'small muted' }, x.throwDice
+    mine && p.rerolls > 0 ? h('p', { class: 'small muted roll-help' }, x.throwDice
       ? 'Click dice on the table or here to choose them, then press and hold on a chosen die to pick them up, shake, and let go to throw (or press Space).'
       : 'Click dice on the table or here to pick them for a reroll.') : null));
 }
