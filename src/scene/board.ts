@@ -386,9 +386,12 @@ export class Board {
         break;
       }
       case 'crater': {
-        const [x, z] = at(40, 0.34);
-        mesh(geo('b:craterRim', () => new THREE.TorusGeometry(0.045, 0.01, 6, 16).rotateX(Math.PI / 2)), mat(0x4a3020, { flat: true }), x, 0.004, z, P);
-        mesh(geo('b:craterGem', () => new THREE.OctahedronGeometry(0.014)), mat(0xff7a5a, { emissive: 0xff5a2a, ei: 1.2 }), x, 0.016, z, P, false);
+        // a pit pressed into the ground (scenery, named on the hover card): a dark floor, a low lip, embers at its heart.
+        // Kept small and flat so it never reads as a piece or a marker.
+        const [x, z] = at(40, 0.4);
+        mesh(geo('b:craterFloor', () => new THREE.CircleGeometry(0.028, 18).rotateX(-Math.PI / 2)), mat(0x2a1a12, { rough: 1 }), x, 0.0008, z, P, false);
+        mesh(geo('b:craterLip', () => new THREE.TorusGeometry(0.029, 0.0035, 4, 18).rotateX(Math.PI / 2).scale(1, 0.4, 1)), mat(0x5a4030, { flat: true }), x, 0.0008, z, P, false);
+        mesh(geo('b:craterGlow', () => new THREE.CircleGeometry(0.011, 12).rotateX(-Math.PI / 2)), mat(0xff7a5a, { emissive: 0xff5a2a, ei: 1.1 }), x, 0.0012, z, P, false);
         break;
       }
     }

@@ -2,7 +2,7 @@
 // what their starting sigil does, what their trait unlocks in this campaign, and every piece of starting gear with
 // all its numbers. Also an item's own detail (hover a gear slot). Text is worked out from the content and the rules,
 // so it stays true when either changes.
-import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, TileDef, TraitRule, WandererDef } from '../core/types';
+import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, Terrain, TileDef, TraitRule, WandererDef } from '../core/types';
 import type { SpaceFeature } from '../core/spaces';
 import { hitsToKill } from '../core/dice';
 import { ARMORED_EXTRA, DICE, DIE_FACES, SLOW_GROUND_COST, SWIFT_STEPS, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
@@ -253,6 +253,17 @@ export function spaceContents(f: SpaceFeature, c?: Content): string[] {
   return out;
 }
 
+/** What the little models on each kind of tile are: scenery only, named so nobody mistakes them for pieces. */
+const SCENERY: Record<Terrain, string> = {
+  plains: 'grass tufts and a hay bale', forest: 'pine trees', ruins: 'broken pillars and a fallen arch',
+  blighted: 'blight crystals and a dead tree', mountain: 'snow-capped peaks', marsh: 'a pool and reeds',
+  crater: 'a glowing pit in the ground',
+};
+function sceneryLine(tile: TileDef): HTMLElement | null {
+  const what = SCENERY[tile.terrain];
+  return what ? h('p', { class: 'small muted scenery' }, `Scenery: ${what}. Just decoration; it does nothing.`) : null;
+}
+
 /** A space's card: its tile, what is on it, and its ground. */
 export function spaceDetail(tile: TileDef, f: SpaceFeature | null, c?: Content): HTMLElement {
   const lines = f ? spaceContents(f, c) : [];
@@ -260,7 +271,8 @@ export function spaceDetail(tile: TileDef, f: SpaceFeature | null, c?: Content):
     h('div', { class: 'detail-title' }, h('b', { class: 'display' }, tile.name), h('span', { class: 'muted small' }, ` · ${tile.terrain}`)),
     lines.length ? h('ul', { class: 'small' }, ...lines.map((l) => h('li', null, l))) : h('p', { class: 'small muted' }, 'Nothing here.'),
     f?.ground === 'slow' ? h('p', { class: 'small ground slow' }, `Slow ground: entering costs ${SLOW_GROUND_COST} movement`) : null,
-    f?.ground === 'wild' ? h('p', { class: 'small ground wild' }, `Wildmagic ground: entering gives ${WILD_GROUND} Wildmagic`) : null);
+    f?.ground === 'wild' ? h('p', { class: 'small ground wild' }, `Wildmagic ground: entering gives ${WILD_GROUND} Wildmagic`) : null,
+    sceneryLine(tile));
 }
 
 /** A whole tile's card: each space's contents and ground; `hi` = the space under the pointer, highlighted. */
@@ -270,6 +282,7 @@ export function tileDetail(tile: TileDef, fs: SpaceFeature[], c?: Content, hi: n
     h('ul', { class: 'small tile-spaces' }, ...fs.map((f, i) => h('li', { class: i === hi ? 'hi' : null }, i === hi ? h('b', null, '▸ You’re pointing here · ') : null, `Space ${i + 1}: ${spaceContents(f, c).join(', ') || 'nothing'}`,
       f.ground === 'slow' ? h('span', { class: 'ground slow' }, ` · slow ground (costs ${SLOW_GROUND_COST})`) : null,
       f.ground === 'wild' ? h('span', { class: 'ground wild' }, ` · Wildmagic ground (+${WILD_GROUND})`) : null))),
+    sceneryLine(tile),
     note ? h('p', { class: 'small move-note' }, note) : null);
 }
 
