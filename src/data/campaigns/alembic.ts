@@ -80,14 +80,14 @@ const layout: CampaignDef['layout'] = [
 // Enemies: the 5 generic kinds + 3 specials
 
 const enemies: EnemyDef[] = [
-  { id: 'beast', name: 'Glass-tusk Boar', level: 1, weak: ['feet', 'heart'], abilities: ['blitz'], text: 'A wild pig with tusks of Sundering glass. It charges anything shiny, including the sun.', look: { body: 'beast', color: 0x9a6b4f } },
-  { id: 'raider', name: 'Bottle-Breaker', level: 2, weak: ['crown', 'hands'], abilities: ['loot', 'ranged'], text: 'Scavenger gangs who rob Guild caravans and drink whatever they steal. Unpredictable, for obvious reasons.', look: { body: 'humanoid', color: 0x7a5a3a } },
-  { id: 'horror', name: 'Ember Wraith', level: 3, weak: ['heart'], abilities: ['wild', 'blitz'], text: 'A shape of smoke and cinders that drifted out of the crater. It burns without fire and hungers without a mouth.', look: { body: 'undead', color: 0xff6a2a } },
-  { id: 'faction0', name: 'Guild Enforcer', level: 'X', side: 0, weak: ['hands', 'feet'], abilities: ['armored'], text: 'A collections agent in glass-plated armour, with a potion for every argument and an invoice for every potion.', look: { body: 'humanoid', color: 0x3fa7a0 } },
-  { id: 'faction1', name: 'Ashen Zealot', level: 'X', side: 1, weak: ['crown', 'heart'], abilities: ['blitz'], text: 'A grey-robed fanatic with a torch in each hand and a sermon in each breath. Magic users are kindling.', look: { body: 'humanoid', color: 0x6b6b6b } },
-  { id: 'homunculus', name: 'Runaway Homunculus', level: 1, omenClass: 'beast', weak: ['crown', 'hands', 'feet'], abilities: ['flee', 'loot'], text: 'A thumb-sized person brewed in a Guild flask. It escaped with a pocketful of reagents and a strong sense of injustice.', look: { body: 'blob', color: 0xd7a0e0 } },
-  { id: 'bottle-golem', name: 'Bottle Golem', level: 3, omenClass: 'faction0', weak: ['heart'], abilities: ['armored', 'wild'], text: 'A Guild guardian made of ten thousand fused bottles. Every blow sloshes; every shard fizzes.', look: { body: 'golem', color: 0x7fd6c9 } },
-  { id: 'cinder-wyrm', name: 'The Cinder Wyrm', level: 4, omenClass: 'horror', weak: ['crown'], abilities: ['blitz', 'wild', 'armored'], text: 'An archmage\'s pet salamander that swallowed a spark of the Ember and grew to fill the vault. It does not like visitors.', look: { body: 'beast', color: 0xd9481e } },
+  { id: 'beast', name: 'Glass-tusk Boar', level: 1, weak: ['legs', 'body'], abilities: ['blitz'], text: 'A wild pig with tusks of Sundering glass. It charges anything shiny, including the sun.', look: { body: 'beast', color: 0x9a6b4f } },
+  { id: 'raider', name: 'Bottle-Breaker', level: 2, weak: ['head', 'arms'], abilities: ['loot', 'ranged'], text: 'Scavenger gangs who rob Guild caravans and drink whatever they steal. Unpredictable, for obvious reasons.', look: { body: 'humanoid', color: 0x7a5a3a } },
+  { id: 'horror', name: 'Ember Wraith', level: 3, weak: ['body'], abilities: ['wild', 'blitz'], text: 'A shape of smoke and cinders that drifted out of the crater. It burns without fire and hungers without a mouth.', look: { body: 'undead', color: 0xff6a2a } },
+  { id: 'faction0', name: 'Guild Enforcer', level: 'X', side: 0, weak: ['arms', 'legs'], abilities: ['armored'], text: 'A collections agent in glass-plated armour, with a potion for every argument and an invoice for every potion.', look: { body: 'humanoid', color: 0x3fa7a0 } },
+  { id: 'faction1', name: 'Ashen Zealot', level: 'X', side: 1, weak: ['head', 'body'], abilities: ['blitz'], text: 'A grey-robed fanatic with a torch in each hand and a sermon in each breath. Magic users are kindling.', look: { body: 'humanoid', color: 0x6b6b6b } },
+  { id: 'homunculus', name: 'Runaway Homunculus', level: 1, omenClass: 'beast', weak: ['head', 'arms', 'legs'], abilities: ['flee', 'loot'], text: 'A thumb-sized person brewed in a Guild flask. It escaped with a pocketful of reagents and a strong sense of injustice.', look: { body: 'blob', color: 0xd7a0e0 } },
+  { id: 'bottle-golem', name: 'Bottle Golem', level: 3, omenClass: 'faction0', weak: ['body'], abilities: ['armored', 'wild'], text: 'A Guild guardian made of ten thousand fused bottles. Every blow sloshes; every shard fizzes.', look: { body: 'golem', color: 0x7fd6c9 } },
+  { id: 'cinder-wyrm', name: 'The Cinder Wyrm', level: 4, omenClass: 'horror', weak: ['head'], abilities: ['blitz', 'wild', 'armored'], text: 'An archmage\'s pet salamander that swallowed a spark of the Ember and grew to fill the vault. It does not like visitors.', look: { body: 'beast', color: 0xd9481e } },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -96,8 +96,8 @@ const enemies: EnemyDef[] = [
 const items: ItemDef[] = [
   { id: 'al-guild-license', name: 'Guild Brewing License', slot: 'trinket', cost: 5, ward: 1, tags: ['faction0'], text: 'A stamped brass licence. Guild Enforcers wave you through; Wardens would very much like a word.' },
   { id: 'al-guild-panacea', name: 'Guild Panacea', slot: 'potion', cost: 7, use: [{ k: 'heal', n: 5 }, { k: 'cleanse', n: 3 }], tags: ['faction0'], text: 'The Guild\'s flagship cure-all, now with 10% less regret. Heal 5, cleanse 3.' },
-  { id: 'al-retort-gun', name: 'Brass Retort Gun', slot: 'weapon', cost: 9, sigils: ['S', 'A'], ranged: true, bonusZones: ['hands'], tags: ['faction0'], text: 'Fires boiling reagents in a neat arc. Patent pending.' },
-  { id: 'al-ashen-brand', name: 'Ashen Brand', slot: 'weapon', cost: 8, sigils: ['M', 'G'], bonusZones: ['heart'], tags: ['faction1'], text: 'A Warden\'s branding iron, always hot. Leaves a mark on everything it touches, including the conversation.' },
+  { id: 'al-retort-gun', name: 'Brass Retort Gun', slot: 'weapon', cost: 9, sigils: ['S', 'A'], ranged: true, bonusZones: ['arms'], tags: ['faction0'], text: 'Fires boiling reagents in a neat arc. Patent pending.' },
+  { id: 'al-ashen-brand', name: 'Ashen Brand', slot: 'weapon', cost: 8, sigils: ['M', 'G'], bonusZones: ['body'], tags: ['faction1'], text: 'A Warden\'s branding iron, always hot. Leaves a mark on everything it touches, including the conversation.' },
   { id: 'al-cinder-mantle', name: 'Cinder Mantle', slot: 'apparel', cost: 10, armor: 1, ward: 2, tags: ['faction1'], text: 'Grey wool soaked in pyre ash. Wildmagic will not touch it, and neither will most people.' },
   { id: 'al-warden-ash', name: 'Pouch of Pyre Ash', slot: 'potion', cost: 4, use: [{ k: 'cleanse', n: 5 }, { k: 'damage', n: 1 }], tags: ['faction1'], text: 'Rub it on your skin. It burns the magic out, and a little of you with it. Cleanse 5, take 1 damage.' },
 ];

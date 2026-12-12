@@ -24,7 +24,7 @@ export function demoContent(): Content {
   }
   tiles[layout.findIndex((l) => l.hex.q === 0 && l.hex.r === 0)]!.icons = ['town'];
   const enemies: EnemyDef[] = (['beast', 'humanoid', 'blob', 'flyer', 'golem', 'undead'] as const).map((body, k) => ({
-    id: `e-${body}`, name: `A ${body}`, level: 1 + (k % 3), weak: ['crown'], abilities: [], text: '',
+    id: `e-${body}`, name: `A ${body}`, level: 1 + (k % 3), weak: ['head'], abilities: [], text: '',
     look: { body, color: [0x8a5a2a, 0x8c3a32, 0x5a3a92, 0xe8d36a, 0x9aa3ad, 0x3a5a4a][k]! },
   }));
   const wanderers: WandererDef[] = [

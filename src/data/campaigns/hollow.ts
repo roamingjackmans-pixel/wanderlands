@@ -169,42 +169,42 @@ export const HOLLOW: CampaignDef = {
 
   enemies: [
     {
-      id: 'beast', name: 'Pickled Bear', level: 1, weak: ['heart', 'crown'], abilities: ['blitz'],
+      id: 'beast', name: 'Pickled Bear', level: 1, weak: ['body', 'head'], abilities: ['blitz'],
       text: 'A bear that fell into a brine vat and came out preserved, glassy-eyed and furious about it. It sloshes.',
       look: { body: 'beast', color: 0x9aa65a },
     },
     {
-      id: 'raider', name: 'Ladle Brigand', level: 2, weak: ['hands', 'feet'], abilities: ['loot', 'flee'],
+      id: 'raider', name: 'Ladle Brigand', level: 2, weak: ['arms', 'legs'], abilities: ['loot', 'flee'],
       text: 'A potion-smuggler with a bandolier of unlabelled bottles and no fear of what is in them.',
       look: { body: 'humanoid', color: 0x7a4a3a },
     },
     {
-      id: 'horror', name: 'Tallow Wretch', level: 3, weak: ['crown'], abilities: ['wild', 'blitz'],
+      id: 'horror', name: 'Tallow Wretch', level: 3, weak: ['head'], abilities: ['wild', 'blitz'],
       text: 'A candle that remembers being a person. It drips toward you, wick lit, weeping wax, hungry for warmth.',
       look: { body: 'blob', color: 0xe8dcb0 },
     },
     {
-      id: 'faction0', name: 'Hearthbound Warden', level: 'X', side: 0, weak: ['feet', 'heart'], abilities: ['ranged'],
+      id: 'faction0', name: 'Hearthbound Warden', level: 'X', side: 0, weak: ['legs', 'body'], abilities: ['ranged'],
       text: 'A wall-guard in a waxed coat with a flask-mortar on one shoulder. Polite, armed and very interested in your import licence.',
       look: { body: 'humanoid', color: 0xd98a2b },
     },
     {
-      id: 'faction1', name: 'Crownsworn Dead', level: 'X', side: 1, weak: ['crown', 'hands'], abilities: ['armored'],
+      id: 'faction1', name: 'Crownsworn Dead', level: 'X', side: 1, weak: ['head', 'arms'], abilities: ['armored'],
       text: 'A skeleton in rusted royal livery who has been marching in step for three hundred years and sees no reason to stop now.',
       look: { body: 'undead', color: 0x7b5fb0 },
     },
     {
-      id: 'hollow-skullchoir', name: 'The Choir of Skulls', level: 3, omenClass: 'faction1', weak: ['heart'], abilities: ['ranged', 'wild', 'blitz'],
+      id: 'hollow-skullchoir', name: 'The Choir of Skulls', level: 3, omenClass: 'faction1', weak: ['body'], abilities: ['ranged', 'wild', 'blitz'],
       text: 'Two hundred skulls stacked into a tower, singing the king\'s name in perfect harmony. The conductor is a skull on a stick. It does not need a stick.',
       look: { body: 'undead', color: 0xc9c2e8 },
     },
     {
-      id: 'hollow-cauldron', name: 'Mother Cauldron', level: 3, omenClass: 'horror', weak: ['feet', 'hands'], abilities: ['wild', 'loot'],
+      id: 'hollow-cauldron', name: 'Mother Cauldron', level: 3, omenClass: 'horror', weak: ['legs', 'arms'], abilities: ['wild', 'loot'],
       text: 'A walking iron pot brimming with a century of failed potions. It ladles itself at you. It has never once been washed.',
       look: { body: 'blob', color: 0x4f7a5a },
     },
     {
-      id: 'hollow-gravewheel', name: 'The Gravewheel', level: 2, omenClass: 'horror', weak: ['crown', 'heart'], abilities: ['blitz', 'armored'],
+      id: 'hollow-gravewheel', name: 'The Gravewheel', level: 2, omenClass: 'horror', weak: ['head', 'body'], abilities: ['blitz', 'armored'],
       text: 'A wheel of bones and headstones twenty feet high, rolling endlessly in search of its cart. Everything in its path becomes part of the rim.',
       look: { body: 'golem', color: 0x8d8478 },
     },
@@ -228,7 +228,7 @@ export const HOLLOW: CampaignDef = {
       text: 'A little lit candle with a face in the flame. It whispers the answers it knew in life, and some it learned after.',
     },
     {
-      id: 'hollow-crownsworn-blade', name: 'Crownsworn Notched Sword', slot: 'weapon', cost: 7, sigils: ['M', 'S'], bonusZones: ['heart'], tags: ['faction1'],
+      id: 'hollow-crownsworn-blade', name: 'Crownsworn Notched Sword', slot: 'weapon', cost: 7, sigils: ['M', 'S'], bonusZones: ['body'], tags: ['faction1'],
       text: 'A royal guard\'s sword with a notch for every century of service. It still knows where the heart is.',
     },
     {

@@ -6,12 +6,12 @@ import type { DieFace, GameMode, Terrain } from '../core/types';
  * Fight hits come from zones instead: a face hits when any of its zones is one of the enemy's weak zones.
  */
 export const DIE_FACES: DieFace[] = [
-  { zones: ['crown'], hit: true, wound: false },
-  { zones: ['heart'], hit: true, wound: false },
-  { zones: ['hands', 'feet'], hit: true, wound: false },
-  { zones: ['feet'], hit: false, wound: true },
-  { zones: ['hands'], hit: false, wound: false },
-  { zones: ['crown', 'heart'], hit: false, wound: true },
+  { zones: ['head'], hit: true, wound: false },
+  { zones: ['body'], hit: true, wound: false },
+  { zones: ['arms', 'legs'], hit: true, wound: false },
+  { zones: ['legs'], hit: false, wound: true },
+  { zones: ['arms'], hit: false, wound: false },
+  { zones: ['head', 'body'], hit: false, wound: true },
 ];
 
 export const DICE = 3;

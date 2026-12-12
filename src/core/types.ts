@@ -16,7 +16,8 @@ export interface Hex { q: number; r: number }
 export interface Pos { q: number; r: number; s: number }
 
 /** Where a rune die can strike. Enemies are weak in some zones; a die face hitting a weak zone is a hit. */
-export type Zone = 'crown' | 'heart' | 'hands' | 'feet';
+/** Body parts a rune die can strike (each face shows a little body with the parts it hits filled in). */
+export type Zone = 'head' | 'body' | 'arms' | 'legs';
 
 /** One face of a rune die. `hit` counts as a success in skill tests; `wound` means the enemy strikes you in a fight. */
 export interface DieFace { zones: Zone[]; hit: boolean; wound: boolean }

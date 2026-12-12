@@ -11,11 +11,11 @@ function drawZone(c: CanvasRenderingContext2D, z: Zone, x: number, y: number, s:
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100);
   c.fillStyle = '#3a1d0c'; c.strokeStyle = '#3a1d0c'; c.lineWidth = 8; c.lineJoin = 'round';
   c.beginPath();
-  if (z === 'crown') {
+  if (z === 'head') {
     c.moveTo(-40, 25); c.lineTo(-45, -25); c.lineTo(-20, 0); c.lineTo(0, -35); c.lineTo(20, 0); c.lineTo(45, -25); c.lineTo(40, 25); c.closePath(); c.fill();
-  } else if (z === 'heart') {
+  } else if (z === 'body') {
     c.moveTo(0, 35); c.bezierCurveTo(-60, -5, -30, -50, 0, -18); c.bezierCurveTo(30, -50, 60, -5, 0, 35); c.fill();
-  } else if (z === 'hands') {
+  } else if (z === 'arms') {
     c.moveTo(-28, 38); c.lineTo(-30, -5);
     for (let i = 0; i < 4; i++) { const fx = -24 + i * 15; c.lineTo(fx, -38 + Math.abs(i - 1.5) * 6); c.lineTo(fx + 10, -38 + Math.abs(i - 1.5) * 6); c.lineTo(fx + 10, -5); }
     c.lineTo(36, -12); c.lineTo(42, -2); c.lineTo(28, 38); c.closePath(); c.fill();

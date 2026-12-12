@@ -101,13 +101,13 @@ describe('xp, dice, track', () => {
   });
   it('counts successes, hits and wounds', () => {
     const faces: DieFace[] = [
-      { zones: ['crown'], hit: true, wound: false },
-      { zones: ['heart'], hit: false, wound: true },
-      { zones: ['feet', 'hands'], hit: false, wound: false },
+      { zones: ['head'], hit: true, wound: false },
+      { zones: ['body'], hit: false, wound: true },
+      { zones: ['legs', 'arms'], hit: false, wound: false },
     ];
     expect(countRoll([0, 0, 1], faces, 'test')).toEqual({ got: 2, wounds: 0 });
-    expect(countRoll([0, 1, 2], faces, 'fight', ['heart'])).toEqual({ got: 1, wounds: 1 });
-    expect(countRoll([0, 1, 2], faces, 'fight', ['heart'], ['feet'])).toEqual({ got: 2, wounds: 1 });
+    expect(countRoll([0, 1, 2], faces, 'fight', ['body'])).toEqual({ got: 1, wounds: 1 });
+    expect(countRoll([0, 1, 2], faces, 'fight', ['body'], ['legs'])).toEqual({ got: 2, wounds: 1 });
   });
   it('finds the next power events and ending side', () => {
     const ev: PowerEvent[] = [
