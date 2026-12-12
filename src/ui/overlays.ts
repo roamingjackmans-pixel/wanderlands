@@ -2,7 +2,7 @@
 // discards. Built from GameState.pending; only the named player gets live buttons, everyone else sees it read-only.
 import { ABILITY_TEXT, agendaDetail, enemyDetail, enemyFigure, itemDetail, itemLines, needText, withDetail } from './details';
 import type { Action, DieFace, GameState, Sigil, Zone } from '../core/types';
-import { WOUND_DAMAGE_PER_LEVEL, starsForTest } from '../data/balance';
+import { starsForTest } from '../data/balance';
 import { bodyFigure, fightDieView, partsOf, partsText, type DieView } from './body';
 import type { Content } from '../data';
 import { btn, h } from './dom';
@@ -142,7 +142,6 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
   let title = 'Skill test';
   let head: HTMLElement | null = null;
   let level = 1;
-  let wild = false;
   if (fight) {
     const e = g.enemies.find((n) => n.uid === p.enemy);
     const def = e ? c.enemies[e.kind] : undefined;
@@ -150,7 +149,6 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     const wpn = g.players[p.player]?.equipped.weapon;
     bonus = (wpn && c.items[wpn]?.bonusZones) || [];
     level = def ? (x.enemyLevel?.(def.id) ?? (typeof def.level === 'number' ? def.level : 1)) : 1;
-    wild = !!def?.abilities.includes('wild');
     title = `Fight: ${def?.name ?? 'enemy'}`;
     if (def) {
       head = withDetail(h('div', { class: 'fight-head', tabindex: 0, 'aria-label': `${def.name}: hover for details` },
@@ -169,7 +167,6 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
   }
   const cnt = countRoll(p.dice, x.faces, p.purpose, weak, bonus);
   if (x.score !== null) cnt.got = x.score;
-  const dmg = level * WOUND_DAMAGE_PER_LEVEL;
   const chips = p.dice.map((f, i) => {
     const face = x.faces[f];
     if (!face) return null;
@@ -192,7 +189,6 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     // a fight shows no tally: you read the thrown dice yourself, and the blows play out on the table after Accept
     !fight ? h('div', { class: `tally ${cnt.got >= p.need ? 'pass' : 'short'}` }, `${word}: ${cnt.got} / ${p.need} needed`) : null,
     !fight ? h('p', { class: 'small muted test-note' }, 'Each star is a success.') : null,
-    fight ? h('p', { class: 'small muted fight-note' }, `Matching dice deal their stars. Every star also hurts you (×${dmg} ${wild ? 'Wildmagic' : 'damage'}, less 1 per armor), so aim for just enough.`) : null,
     !fight ? h('div', { class: 'dice-chips' }, ...chips) : null,
     mine ? h('div', { class: 'row roll-buttons' },
       btn(x.throwDice ? `Throw chosen again (${p.rerolls} left)` : `Reroll selected (${p.rerolls} left)`, () => (x.throwDice ? x.throwDice() : x.act({ a: 'reroll', dice: [...x.selected] })), { disabled: p.rerolls <= 0 || x.selected.size === 0 }),
