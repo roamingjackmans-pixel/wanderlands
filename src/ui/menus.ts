@@ -439,7 +439,7 @@ const HOWTO: [string, string[]][] = [
     'Sigils you hold give rerolls: click dice on the table to choose them (they glow), then press and hold on one to pick the chosen dice up, shake and throw them again. Press Accept and the blows play out on the board.',
   ]],
   ['Health and Wildmagic', [
-    'Damage and Wildmagic fill the same bar. When it is full you collapse: you lose your pack, heal, and wake at the start tile.',
+    'Damage and Wildmagic fill the same bar. When it is full you collapse: you lose your unequipped items, all damage heals, and you wake at the start tile. The blow that dropped you adds no Wildmagic.',
     'Ward on apparel and trinkets cancels some Wildmagic.',
   ]],
   ['Growing stronger', [

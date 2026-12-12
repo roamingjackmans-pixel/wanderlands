@@ -598,7 +598,7 @@ describe('fights', () => {
 });
 
 describe('health and growth', () => {
-  it('defeat drops the pack, heals, keeps wildmagic, returns to start and ends the turn', () => {
+  it('defeat drops the pack, heals, gives no new wildmagic, returns to start and ends the turn', () => {
     let g = start(2);
     const p = g.players[0]!;
     p.damage = 15;
@@ -611,7 +611,7 @@ describe('health and growth', () => {
     expect(q.inventory).toEqual([]);
     expect(q.equipped.apparel).toBe('plate');
     expect(q.damage).toBe(0);
-    expect(q.wild).toBe(1);
+    expect(q.wild).toBe(0); // the wildmagic step that dropped you adds none
     expect(q.hex).toEqual(P('start', 0));
     expect(q.defeats).toBe(1);
     expect(g.turn).toBe(1);
@@ -619,12 +619,15 @@ describe('health and growth', () => {
     expect(g.events.some((e) => e.e === 'defeated')).toBe(true);
   });
 
-  it('wildmagic alone never leaves you defeated after the reset', () => {
+  it('falling to Wildmagic keeps what you carried before the blow, and adds none', () => {
     const g = start(1, 'solo');
-    g.players[0]!.wild = 15;
-    runEffects(g, 0, [{ k: 'wild', n: 3 }]);
-    expect(g.players[0]!.wild).toBe(12);
+    g.players[0]!.wild = 5;
+    g.players[0]!.damage = 4;
+    runEffects(g, 0, [{ k: 'wild', n: 20 }]);
+    expect(g.players[0]!.defeats).toBe(1);
+    expect(g.players[0]!.wild).toBe(5);
     expect(g.players[0]!.damage).toBe(0);
+    expect(isDefeated(g.players[0]!)).toBe(false);
   });
 
   it('levels up: two sigil choices, a held sigil gives a perk instead', () => {

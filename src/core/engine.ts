@@ -614,23 +614,25 @@ export function availableActions(g: GameState, seat: number): Available {
 
 function hurt(g: GameState, p: PlayerState, n: number, wild: boolean): void {
   if (n <= 0) return;
+  const wildBefore = p.wild;
   if (wild) {
     n = Math.max(0, n - wardOf(g, p));
     if (n <= 0) return;
     p.wild += n;
   } else p.damage += n;
   ev(g, { e: 'damage', seat: p.seat, n, wild: wild || undefined });
-  if (isDefeated(p)) defeat(g, p);
+  if (isDefeated(p)) defeat(g, p, wildBefore);
 }
 
-function defeat(g: GameState, p: PlayerState): void {
+/** Falling: the unequipped pack is lost, every wound heals, and you wake on the start space. The blow that dropped you
+ *  adds no Wildmagic (`wildBefore`: what you carried before it); equipped items stay. */
+function defeat(g: GameState, p: PlayerState, wildBefore: number): void {
   ev(g, { e: 'defeated', seat: p.seat });
   log(g, p.seat, `${p.name} collapses and wakes at the start, their pack lost.`);
   g.discards.items.push(...p.inventory);
   p.inventory = [];
   p.damage = 0;
-  // Friendly rule: wildmagic stays, but never so much that you would be defeated again at once.
-  if (p.wild >= p.maxHp) p.wild = p.maxHp - B.DEFEAT_WILD_GAP;
+  p.wild = Math.min(p.wild, wildBefore);
   const from = p.hex;
   p.hex = startPos(g);
   ev(g, { e: 'move', seat: p.seat, path: [from, { ...p.hex }] });
@@ -1506,9 +1508,9 @@ function step(g: GameState, seat: number, act: Action): string | null {
       for (const b of r.path.slice(1)) {
         if (!samePos(p.hex, to)) break;
         if (spaceFeature(g, b)?.ground === 'wild') {
-          const before = p.wild;
+          const before = p.wild, fell = p.defeats;
           hurt(g, p, B.WILD_GROUND, true);
-          log(g, seat, p.wild > before ? `${p.name} crosses wildmagic ground: +${p.wild - before} Wildmagic.` : `${p.name} crosses wildmagic ground, but is warded against it.`);
+          if (p.defeats === fell) log(g, seat, p.wild > before ? `${p.name} crosses wildmagic ground: +${p.wild - before} Wildmagic.` : `${p.name} crosses wildmagic ground, but is warded against it.`);
         }
       }
       // blitz enemies strike as you arrive on their space (unless the wildmagic already sent you back to the start)

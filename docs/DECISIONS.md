@@ -76,3 +76,8 @@
   faction a shield, the second a flame): before, raiders and both factions shared the crossed blades. Any unallied
   enemy on your space, awake or dormant, blocks camp, the market, encounters and quest actions; you can still fight
   or move away.
+- **D22 Falling gives no Wildmagic; scenery is named** (owner's requests, 2026-12-12): when your bar fills you lose
+  your unequipped items, every wound heals and you wake on the start space; the blow that dropped you adds no
+  Wildmagic (you keep what you carried before it), so the old "drop to max HP − 4" rule is gone. Tile models (the
+  crater pit, trees, peaks…) are decoration: the crater now lies flat in the tile and every hover card says what the
+  tile's scenery is and that it does nothing. The fight strip drops its rules note (How to play keeps it).

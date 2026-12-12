@@ -146,7 +146,7 @@ three dice (12.5% before rerolls).
 Damage and Wildmagic fill the same bar. When damage + Wildmagic reaches max HP (16) you are **defeated**:
 - you lose your whole pack (equipped items stay) and all damage heals;
 - you return to space 0 of the start tile and your turn ends;
-- Wildmagic stays, but if it alone would still fill the bar it drops to 12 (max HP − 4), so you are never stuck.
+- falling gives no Wildmagic: the blow that dropped you adds none, and the Wildmagic you already had stays.
 
 Ward (on apparel and trinkets) cancels that much of each Wildmagic gain.
 
