@@ -8,13 +8,13 @@ vi.mock('../src/data/index', () => ({
 }));
 
 import {
-  apply, availableActions, botAction, enemyLevel, explorable, influence, isDefeated, legalMoves, newGame,
-  registerContent, runEffects, teamInfluence, goalFor,
+  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isSpace, legalMoves,
+  newGame, registerContent, runEffects, spaceGraph, teamInfluence, goalFor,
 } from '../src/core/engine';
 import { migrate, SAVE_VERSION } from '../src/core/save';
-import type { Action, GameMode, GameState, Hex, Pending } from '../src/core/types';
+import type { Action, GameMode, GameState, Hex, Pending, Pos } from '../src/core/types';
 import { FIX, fixtureContent } from './fixture';
-import { CAMP_HEAL, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
+import { CAMP_HEAL, ENEMY_STEPS, MOVE_SPACES, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
 
 registerContent(FIX, fixtureContent());
 
@@ -39,6 +39,12 @@ function err(g: GameState, seat: number, act: Action): string {
 }
 const h = (q: number, r: number): Hex => ({ q, r });
 const sortHex = (l: Hex[]) => l.map((x) => `${x.q},${x.r}`).sort();
+const sortPos = (l: Pos[]) => l.map((x) => `${x.q},${x.r},${x.s}`).sort();
+/** A space of a fixture tile, by tile id (see tests/fixture.ts for the layout and space counts). */
+function P(tile: string, s: number): Pos {
+  const l = fixtureContent().campaign.layout.find((x) => x.tile === tile)!;
+  return { q: l.hex.q, r: l.hex.r, s };
+}
 function roll(g: GameState): Extract<Pending, { kind: 'roll' }> {
   if (g.pending.kind !== 'roll') throw new Error('expected roll, got ' + g.pending.kind);
   return g.pending;
@@ -56,7 +62,8 @@ describe('setup', () => {
     expect(p.equipped.weapon).toBe('stick');
     expect(p.inventory).toEqual(['tonic']);
     expect(p.agendas).toHaveLength(1);
-    expect(p.hex).toEqual(h(0, 0));
+    expect(p.hex).toEqual(P('start', 0));
+    expect(g.players.every((x) => isSpace(g, x.hex))).toBe(true);
     expect(g.tiles.find((t) => t.tile === 'start')!.faceUp).toBe(true);
     expect(g.tiles.find((t) => t.tile === 'tower')!.faceUp).toBe(false);
     expect(g.shopRow).toHaveLength(4);
@@ -90,25 +97,70 @@ describe('turns and actions', () => {
     expect(g.players[0]!.damage).toBe(10 - CAMP_HEAL);
   });
 
-  it('moves up to 2 steps, heavy terrain costs both, enemies block passage', () => {
+  it('moves up to MOVE_SPACES (3) spaces along the space graph, face-up tiles only', () => {
+    expect(MOVE_SPACES).toBe(3); // the expectations below are worked out for 3
     let g = start(1, 'solo');
-    expect(sortHex(legalMoves(g, 0))).toEqual(sortHex([h(1, 0), h(2, 0), h(0, 1), h(-1, 0)]));
-    // an active enemy on the grove stops you there
-    g.enemies.push({ uid: 99, kind: 'rat', hex: h(1, 0), active: true });
-    expect(sortHex(legalMoves(g, 0))).toEqual(sortHex([h(1, 0), h(0, 1), h(-1, 0)]));
-    expect(err(g, 0, { a: 'move', to: h(2, 0) })).toMatch(/reach/);
-    g = ok(g, 0, { a: 'move', to: h(1, 0) });
-    expect(g.players[0]!.hex).toEqual(h(1, 0));
-    expect(g.events.some((e) => e.e === 'move')).toBe(true);
+    // start:0 is the centre of the start tile; tower, shrine and crater are still facedown
+    expect(sortPos(legalMoves(g, 0))).toEqual(sortPos([
+      P('start', 1), P('start', 2), P('start', 3), P('start', 4), P('grove', 2), P('grove', 0), P('grove', 1),
+      P('blight', 0), P('blight', 1), P('blight', 2), P('bog', 0),
+    ]));
+    expect(err(g, 0, { a: 'move', to: P('field', 1) })).toMatch(/reach/); // 4 spaces away
+    expect(err(g, 0, { a: 'move', to: P('crater', 0) })).toMatch(/reach/); // facedown
+    g = ok(g, 0, { a: 'move', to: P('grove', 0) });
+    expect(g.players[0]!.hex).toEqual(P('grove', 0));
+    expect(g.events).toContainEqual({ e: 'move', seat: 0, path: [P('start', 0), P('start', 1), P('grove', 2), P('grove', 0)] });
   });
 
-  it('entering blighted terrain gives wildmagic unless warded', () => {
+  it('entering a mountain or marsh space from another tile costs 2', () => {
+    const g = start(1, 'solo');
+    expect(legalMoves(g, 0)).toContainEqual(P('bog', 0)); // start:2 (1) + marsh (2) = 3
+    expect(legalMoves(g, 0)).not.toContainEqual(P('bog', 1)); // the marsh used up the move
+    g.players[0]!.hex = P('bog', 0);
+    expect(legalMoves(g, 0)).toContainEqual(P('peak', 2)); // bog:1 (1, same tile) + mountain (2) = 3
+    expect(legalMoves(g, 0)).not.toContainEqual(P('peak', 1));
+    g.players[0]!.hex = P('peak', 2);
+    expect(legalMoves(g, 0)).toContainEqual(P('peak', 1)); // inside a mountain tile, spaces cost 1
+  });
+
+  it('an active hostile enemy stops you on its space (dormant ones do not)', () => {
     let g = start(1, 'solo');
-    const g2 = ok(g, 0, { a: 'move', to: h(-1, 0) });
+    g.enemies.push({ uid: 99, kind: 'rat', hex: P('start', 1), active: false });
+    expect(legalMoves(g, 0)).toContainEqual(P('grove', 2));
+    g.enemies[0]!.active = true;
+    expect(legalMoves(g, 0)).toContainEqual(P('start', 1));
+    expect(legalMoves(g, 0)).not.toContainEqual(P('grove', 2));
+    expect(err(g, 0, { a: 'move', to: P('grove', 2) })).toMatch(/reach/);
+    g = ok(g, 0, { a: 'move', to: P('start', 1) });
+    expect(g.players[0]!.hex).toEqual(P('start', 1));
+    expect(g.events.some((e) => e.e === 'dice')).toBe(false); // not blitz: no attack
+  });
+
+  it('rejects malformed move targets', () => {
+    const g = start(1, 'solo');
+    expect(err(g, 0, { a: 'move', to: { q: 0, r: 0, s: 9 } })).toMatch(/reach/);
+    expect(err(g, 0, { a: 'move', to: null as unknown as Pos })).toBeTruthy();
+    // a stringly space number is read as the real space, and the state keeps a number
+    const g2 = ok(g, 0, { a: 'move', to: { q: 0, r: 0, s: '1' } as unknown as Pos });
+    expect(g2.players[0]!.hex).toEqual(P('start', 1));
+  });
+
+  it('entering a blighted tile from another tile gives wildmagic unless warded', () => {
+    let g = start(1, 'solo');
+    const g2 = ok(g, 0, { a: 'move', to: P('blight', 0) });
     expect(g2.players[0]!.wild).toBe(1);
+    const g3 = ok(g2, 0, { a: 'move', to: P('blight', 2) }); // inside the same tile: nothing more
+    expect(g3.players[0]!.wild).toBe(1);
     g.players[0]!.equipped.apparel = 'cloak'; // ward 1
-    g = ok(g, 0, { a: 'move', to: h(-1, 0) });
+    g = ok(g, 0, { a: 'move', to: P('blight', 0) });
     expect(g.players[0]!.wild).toBe(0);
+  });
+
+  it('the space graph is built once per layout', () => {
+    const g = start(1, 'solo');
+    const g2 = ok(g, 0, { a: 'camp' });
+    expect(spaceGraph(g2)).toBe(spaceGraph(g));
+    expect(spaceGraph(g).get('0,0,0')).toHaveLength(4);
   });
 
   it('explore flips an adjacent facedown tile and spawns its enemies dormant', () => {
@@ -117,15 +169,22 @@ describe('turns and actions', () => {
     expect(err(g, 0, { a: 'explore', hex: h(2, -1) })).toMatch(/adjacent/);
     g = ok(g, 0, { a: 'explore', hex: h(1, -1) });
     expect(g.tiles.find((t) => t.tile === 'tower')!.faceUp).toBe(true);
-    expect(g.enemies).toEqual([{ uid: 1, kind: 'wolf', hex: h(1, -1), active: false }]);
+    expect(g.enemies).toEqual([{ uid: 1, kind: 'wolf', hex: P('tower', 2), active: false }]); // its last space
     expect(g.events).toContainEqual({ e: 'flip', hex: h(1, -1) });
   });
 
-  it('aggressive enemies strike when you move onto them', () => {
+  it('explore works from any space of your tile', () => {
+    const g = start(1, 'solo');
+    g.players[0]!.hex = P('start', 3);
+    expect(sortHex(explorable(g, 0))).toEqual(sortHex([h(1, -1), h(0, -1), h(-1, 1)]));
+  });
+
+  it('blitz enemies strike when you move onto their space', () => {
     let g = start(1, 'solo');
-    g.enemies.push({ uid: 5, kind: 'wolf', hex: h(1, 0), active: true });
-    g = ok(g, 0, { a: 'move', to: h(1, 0) });
+    g.enemies.push({ uid: 5, kind: 'wolf', hex: P('start', 1), active: true });
+    g = ok(g, 0, { a: 'move', to: P('start', 1) });
     expect(g.events.filter((e) => e.e === 'dice')).toHaveLength(1);
+    expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 5, seat: 0, ranged: false });
   });
 });
 
@@ -146,15 +205,28 @@ describe('encounters', () => {
     expect(err(g, 0, { a: 'encounter', deck: 'town' })).toMatch(/One encounter/);
   });
 
-  it('cannot encounter with an active enemy on the tile', () => {
+  it('encounters only on the space holding the icon', () => {
     const g = start(1, 'solo');
-    g.enemies.push({ uid: 9, kind: 'rat', hex: h(0, 0), active: true });
+    expect(availableActions(g, 0).encounter).toEqual(['town']); // start:0 holds the town icon
+    g.players[0]!.hex = P('start', 1);
+    expect(availableActions(g, 0).encounter).toEqual([]);
+    expect(err(g, 0, { a: 'encounter', deck: 'town' })).toMatch(/nothing like that/);
+    // an active enemy elsewhere on the tile does not block the icon space
+    g.players[0]!.hex = P('start', 0);
+    g.enemies.push({ uid: 9, kind: 'rat', hex: P('start', 1), active: true });
+    expect(availableActions(g, 0).encounter).toEqual(['town']);
+    expect(availableActions(g, 0).camp).toBe(true);
+  });
+
+  it('cannot encounter with an active enemy on the space', () => {
+    const g = start(1, 'solo');
+    g.enemies.push({ uid: 9, kind: 'rat', hex: P('start', 0), active: true });
     expect(err(g, 0, { a: 'encounter', deck: 'town' })).toMatch(/enemy/);
   });
 
   it('enforces requirements and forced options', () => {
     let g = start(1, 'solo');
-    g.players[0]!.hex = h(-1, 0);
+    g.players[0]!.hex = P('blight', 0);
     g.decks.crypt = ['c1'];
     g.players[0]!.sigils.push('C');
     g = ok(g, 0, { a: 'encounter', deck: 'crypt' });
@@ -171,7 +243,7 @@ describe('encounters', () => {
   it('runs a skill test with rerolls from sigils and familiars', () => {
     let g = start(2);
     g.turn = 1; // the sage (sigil I)
-    g.players[1]!.hex = h(1, 0);
+    g.players[1]!.hex = P('grove', 0);
     g.players[1]!.equipped.familiar = 'toad';
     g.decks.wild = ['w1'];
     g = ok(g, 1, { a: 'encounter', deck: 'wild' });
@@ -197,7 +269,7 @@ describe('encounters', () => {
 
   it('a failed test applies the fail effects', () => {
     let g = start(1, 'solo');
-    g.players[0]!.hex = h(1, 0);
+    g.players[0]!.hex = P('grove', 0);
     g.decks.wild = ['w1'];
     g = ok(g, 0, { a: 'encounter', deck: 'wild' });
     g = ok(g, 0, { a: 'choose', option: 0 });
@@ -252,7 +324,7 @@ describe('encounters', () => {
 describe('fights', () => {
   it('kills an enemy, takes wounds, gains xp', () => {
     let g = start(1, 'solo');
-    g.enemies.push({ uid: 3, kind: 'rat', hex: h(0, 0), active: true });
+    g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 0), active: true });
     expect(availableActions(g, 0).fight).toEqual([3]);
     g = ok(g, 0, { a: 'fight', enemy: 3 });
     const r = roll(g);
@@ -268,7 +340,7 @@ describe('fights', () => {
 
   it('armor cancels wounds; damage scales with level; armored needs one more hit', () => {
     let g = start(1, 'solo');
-    g.enemies.push({ uid: 3, kind: 'brute', hex: h(0, 0), active: true });
+    g.enemies.push({ uid: 3, kind: 'brute', hex: P('start', 0), active: true });
     g.players[0]!.equipped.apparel = 'cloak';
     g = ok(g, 0, { a: 'fight', enemy: 3 });
     expect(roll(g).need).toBe(3); // level 3 +1 armored, capped at 3 dice
@@ -280,7 +352,7 @@ describe('fights', () => {
 
   it('wild enemies give wildmagic; fleeing survivors go dormant', () => {
     let g = start(1, 'solo');
-    g.enemies.push({ uid: 4, kind: 'ghost', hex: h(0, 0), active: true });
+    g.enemies.push({ uid: 4, kind: 'ghost', hex: P('start', 0), active: true });
     g = ok(g, 0, { a: 'fight', enemy: 4 });
     roll(g).dice = [4, 4, 3];
     g = ok(g, 0, { a: 'acceptRoll' });
@@ -289,12 +361,15 @@ describe('fights', () => {
     expect(g.enemies[0]!.active).toBe(false);
   });
 
-  it('ranged weapons reach adjacent enemies', () => {
+  it('fights need the same space; ranged weapons reach awake enemies on a touching space', () => {
     const g = start(1, 'solo');
-    g.enemies.push({ uid: 4, kind: 'rat', hex: h(1, 0), active: true });
-    expect(availableActions(g, 0).fight).toEqual([]);
+    g.enemies.push({ uid: 4, kind: 'rat', hex: P('start', 1), active: true });
+    g.enemies.push({ uid: 5, kind: 'rat', hex: P('grove', 2), active: true }); // 2 spaces away
+    g.enemies.push({ uid: 6, kind: 'rat', hex: P('start', 2), active: false }); // touching but dormant
+    g.enemies.push({ uid: 7, kind: 'rat', hex: P('start', 0), active: false }); // same space: dormant may be fought
+    expect(availableActions(g, 0).fight).toEqual([7]);
     g.players[0]!.equipped.weapon = 'bow';
-    expect(availableActions(g, 0).fight).toEqual([4]);
+    expect(fightable(g, 0)).toEqual([4, 7]);
   });
 
   it('X-level enemies grow with their faction', () => {
@@ -314,14 +389,14 @@ describe('health and growth', () => {
     p.damage = 15;
     p.inventory = ['tonic', 'bow'];
     p.equipped.apparel = 'plate';
-    g = ok(g, 0, { a: 'move', to: h(-1, 0) });
+    g = ok(g, 0, { a: 'move', to: P('blight', 0) });
     const q = g.players[0]!;
     expect(isDefeated(q)).toBe(false);
     expect(q.inventory).toEqual([]);
     expect(q.equipped.apparel).toBe('plate');
     expect(q.damage).toBe(0);
     expect(q.wild).toBe(1);
-    expect(q.hex).toEqual(h(0, 0));
+    expect(q.hex).toEqual(P('start', 0));
     expect(q.defeats).toBe(1);
     expect(g.turn).toBe(1);
     expect(g.discards.items).toEqual(expect.arrayContaining(['tonic', 'bow']));
@@ -339,7 +414,7 @@ describe('health and growth', () => {
   it('levels up: two sigil choices, a held sigil gives a perk instead', () => {
     let g = start(1, 'solo');
     g.players[0]!.xp = 3; // needs 3 + 1 sigil = 4
-    g.enemies.push({ uid: 3, kind: 'rat', hex: h(0, 0), active: true });
+    g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 0), active: true });
     g = ok(g, 0, { a: 'fight', enemy: 3 });
     roll(g).dice = [0, 0, 0];
     g = ok(g, 0, { a: 'acceptRoll' });
@@ -363,7 +438,7 @@ describe('health and growth', () => {
     g = ok(g, 0, { a: 'usePerk', perk: 'p-c' });
     expect(g.players[0]!.glimmer).toBe(6);
     expect(g.players[0]!.perks).toEqual(['p-m']);
-    g.enemies.push({ uid: 3, kind: 'rat', hex: h(0, 0), active: true });
+    g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 0), active: true });
     g = ok(g, 0, { a: 'fight', enemy: 3 });
     expect(roll(g).rerolls).toBe(2);
   });
@@ -373,7 +448,7 @@ describe('quests', () => {
   it('quest action opens the library card, steps advance, kills complete', () => {
     let g = start(1, 'solo');
     g = ok(g, 0, { a: 'explore', hex: h(0, -1) });
-    g = ok(g, 0, { a: 'move', to: h(0, -1) }); // turn ends (solo): round 2
+    g = ok(g, 0, { a: 'move', to: P('shrine', 1) }); // start:4 → shrine:1; turn ends (solo): round 2
     expect(availableActions(g, 0).quests).toEqual(['q1']);
     g = ok(g, 0, { a: 'quest', questId: 'q1' });
     expect(g.pending).toEqual({ kind: 'encounter', player: 0, card: 'q1card', questId: 'q1' });
@@ -394,25 +469,118 @@ describe('quests', () => {
 });
 
 describe('end of round and factions', () => {
-  it('the omen activates matching enemies, which then close in', () => {
+  it('the omen wakes only its kinds, which close in up to ENEMY_STEPS spaces, then attack', () => {
+    expect(ENEMY_STEPS).toBe(3); // the expectations below are worked out for 3
     let g = start(1, 'solo');
-    g.decks.agendas = ['f0', 'flat'];
-    g.enemies.push({ uid: 7, kind: 'cultist', hex: h(2, 0), active: false });
-    g.enemies.push({ uid: 8, kind: 'rat', hex: h(3, 0), active: false });
+    g.decks.agendas = ['f0', 'f0', 'f0', 'f0'];
+    g.enemies.push({ uid: 7, kind: 'cultist', hex: P('field', 3), active: false }); // 6 spaces from start:0
+    g.enemies.push({ uid: 8, kind: 'rat', hex: P('field', 0), active: true }); // awake, but not named: stays put
+    g.enemies.push({ uid: 9, kind: 'rat', hex: P('grove', 1), active: false });
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.round).toBe(2);
-    expect(g.events).toContainEqual({ e: 'omen', agenda: 'f0', activates: ['cultist'] });
+    expect(g.events).toContainEqual({ e: 'omen', agenda: 'f0', kinds: ['cultist'], activates: ['cultist'], acted: [7] });
     const c = g.enemies.find((e) => e.uid === 7)!;
     expect(c.active).toBe(true);
-    expect(c.hex).toEqual(h(1, 0));
-    expect(g.enemies.find((e) => e.uid === 8)!.active).toBe(false);
+    expect(c.hex).toEqual(P('grove', 1)); // 3 of the 6 spaces: field:0/2 → field:1 → grove:1
+    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(3);
+    expect(g.enemies.find((e) => e.uid === 8)!.hex).toEqual(P('field', 0));
+    expect(g.enemies.find((e) => e.uid === 9)!.active).toBe(false);
+    expect(g.events.some((e) => e.e === 'enemyMove' && e.uid !== 7)).toBe(false);
     expect(g.discards.agendas).toContain('f0');
     expect(g.power[0]).toBe(1); // a faction omen feeds its faction
-    // next round: the cultist reaches the wanderer's tile, then attacks the round after
     g = ok(g, 0, { a: 'endTurn' });
-    expect(g.enemies.find((e) => e.uid === 7)!.hex).toEqual(h(0, 0));
+    expect(g.enemies.find((e) => e.uid === 7)!.hex).toEqual(P('start', 0)); // not blitz: arrives without attacking
+    expect(g.events.some((e) => e.e === 'dice' || e.e === 'enemyAttack')).toBe(false);
     g = ok(g, 0, { a: 'endTurn' });
+    expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 7, seat: 0, ranged: false });
     expect(g.events.some((e) => e.e === 'dice')).toBe(true);
+  });
+
+  it('an omen with no enemies of its kind on the board is still shown', () => {
+    let g = start(1, 'solo');
+    g.decks.agendas = ['flat', 'all'];
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.events).toContainEqual({ e: 'omen', agenda: 'flat', kinds: ['rat'], activates: [], acted: [] });
+    expect(g.log.some((l) => l.text === 'Omen: Old Debt — no Ash Rats on the board.')).toBe(true);
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.events).toContainEqual({ e: 'omen', agenda: 'all', kinds: [], activates: [], acted: [] });
+  });
+
+  it('targets the nearest wanderer; ties go to the one with the least HP left (Wildmagic counts), then seat order', () => {
+    const setup = (dmg0: number, wild1: number) => {
+      const g = start(2);
+      g.decks.agendas = ['flat'];
+      g.players[0]!.hex = P('start', 1);
+      g.players[0]!.damage = dmg0;
+      g.players[1]!.hex = P('start', 2);
+      g.players[1]!.wild = wild1;
+      g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 0), active: false });
+      return g;
+    };
+    let g = setup(3, 4);
+    expect(enemyTarget(g, 3)).toEqual({ seat: 1, distance: 1 });
+    g = ok(ok(g, 0, { a: 'endTurn' }), 1, { a: 'endTurn' });
+    expect(g.enemies[0]!.hex).toEqual(P('start', 2));
+    expect(enemyTarget(setup(5, 4), 3)).toEqual({ seat: 0, distance: 1 });
+    expect(enemyTarget(setup(2, 2), 3)).toEqual({ seat: 0, distance: 1 });
+    // nearer beats weaker
+    const far = setup(0, 10);
+    far.players[1]!.hex = P('grove', 1);
+    expect(enemyTarget(far, 3)).toEqual({ seat: 0, distance: 1 });
+  });
+
+  it('ranged enemies attack from a touching space (closing in first if needed)', () => {
+    let g = start(1, 'solo');
+    g.decks.agendas = ['map', 'map'];
+    g.enemies.push({ uid: 3, kind: 'archer', hex: P('start', 1), active: false });
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: true });
+    expect(g.enemies[0]!.hex).toEqual(P('start', 1));
+    // two spaces away: it steps to a touching space and shoots at once
+    g.players[0]!.hex = P('grove', 0);
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.enemies[0]!.hex).toEqual(P('grove', 2));
+    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(1);
+    expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: true });
+  });
+
+  it('a blitz enemy several spaces away charges and attacks in the same activation', () => {
+    let g = start(1, 'solo');
+    g.decks.agendas = ['f1'];
+    g.enemies.push({ uid: 3, kind: 'wolf', hex: P('grove', 0), active: false }); // 3 spaces from start:0
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.enemies[0]!.hex).toEqual(P('start', 0));
+    expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(3);
+    expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: false });
+  });
+
+  it('special enemies answer to their omen class', () => {
+    let g = start(1, 'solo');
+    g.decks.agendas = ['flat']; // names 'rat'
+    g.enemies.push({ uid: 3, kind: 'ogre', hex: P('grove', 0), active: false }); // omenClass 'rat'
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.events).toContainEqual({ e: 'omen', agenda: 'flat', kinds: ['rat'], activates: ['ogre'], acted: [3] });
+    expect(g.enemies[0]!.active).toBe(true);
+    expect(g.log.some((l) => l.text === 'Omen: Old Debt — Ash Rats stir.')).toBe(true);
+  });
+
+  it('blitz enemies attack as they move onto your space; others only once already there', () => {
+    let g = start(1, 'solo');
+    g.decks.agendas = ['f1'];
+    g.enemies.push({ uid: 3, kind: 'wolf', hex: P('start', 1), active: false });
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.enemies[0]!.hex).toEqual(P('start', 0));
+    expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: false });
+    expect(g.events.findIndex((e) => e.e === 'enemyMove')).toBeLessThan(g.events.findIndex((e) => e.e === 'enemyAttack'));
+
+    let h2 = start(1, 'solo');
+    h2.decks.agendas = ['flat', 'flat'];
+    h2.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 1), active: false });
+    h2 = ok(h2, 0, { a: 'endTurn' });
+    expect(h2.enemies[0]!.hex).toEqual(P('start', 0));
+    expect(h2.events.some((e) => e.e === 'enemyAttack')).toBe(false);
+    h2 = ok(h2, 0, { a: 'endTurn' });
+    expect(h2.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: false });
   });
 
   it('revealed faction agendas make that faction ignore you', () => {
@@ -420,10 +588,12 @@ describe('end of round and factions', () => {
     g.players[0]!.agendas = ['f0'];
     g = ok(g, 0, { a: 'revealAgenda', id: 'f0' });
     expect(g.players[0]!.revealed).toBe('f0');
-    g.enemies.push({ uid: 7, kind: 'cultist', hex: h(0, 0), active: true });
+    g.decks.agendas = ['f0'];
+    g.enemies.push({ uid: 7, kind: 'cultist', hex: P('start', 0), active: true });
     expect(availableActions(g, 0).encounter).toEqual(['town']);
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.events.some((e) => e.e === 'dice')).toBe(false);
+    expect(g.events).toContainEqual({ e: 'omen', agenda: 'f0', kinds: ['cultist'], activates: [], acted: [] });
   });
 
   it('reshuffling the agenda deck feeds the trailing faction', () => {
@@ -554,6 +724,22 @@ describe('purity, determinism, saves', () => {
     expect(migrate({ version: 99 })).toBeNull();
     expect(migrate(null)).toBeNull();
     expect(migrate({ ...g, players: 'x' })).toBeNull();
+  });
+
+  it('upgrades a version 1 save: tile positions become space 0 of that tile', () => {
+    const g = start(2);
+    g.enemies.push({ uid: 4, kind: 'rat', hex: P('grove', 2), active: true });
+    const old = JSON.parse(JSON.stringify(g));
+    old.version = 1;
+    for (const x of [...old.players, ...old.enemies]) x.hex = { q: x.hex.q, r: x.hex.r };
+    const back = migrate(JSON.stringify(old))!;
+    expect(back).not.toBeNull();
+    expect(back.version).toBe(SAVE_VERSION);
+    expect(back.players.map((p) => p.hex)).toEqual([P('start', 0), P('start', 0)]);
+    expect(back.enemies[0]!.hex).toEqual(P('grove', 0));
+    expect(apply(back, 0, { a: 'camp' }).ok).toBe(true);
+    const broken = { ...old, players: [{ ...old.players[0], hex: 'x' }] };
+    expect(migrate(broken)).toBeNull(); // the caller keeps the raw save
   });
 });
 

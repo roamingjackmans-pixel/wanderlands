@@ -17,9 +17,11 @@ export const DIE_FACES: DieFace[] = [
 export const DICE = 3;
 export const MAX_HP = 16;
 export const ACTIONS_PER_TURN = 2;
-export const MOVE_STEPS = 2;
-/** Terrain that costs both move steps to enter. */
+/** Spaces a wanderer may move with one move action (along the space graph, src/core/spaces.ts). */
+export const MOVE_SPACES = 3;
+/** Terrain whose spaces cost HEAVY_TERRAIN_COST to enter from another tile. */
 export const HEAVY_TERRAIN: Terrain[] = ['mountain', 'marsh'];
+export const HEAVY_TERRAIN_COST = 2;
 /** Terrain that gives wildmagic when entered (unless warded). */
 export const BLIGHT_TERRAIN: Terrain[] = ['blighted'];
 export const BLIGHT_WILD = 1;
@@ -50,8 +52,12 @@ export const X_MAX = 4;
 export const ARMORED_EXTRA = 1;
 /** Fight: each un-armored wound deals this × enemy level damage. */
 export const WOUND_DAMAGE_PER_LEVEL = 1;
-/** Enemy attack in the omen phase (or aggressive ambush): dice = level × this; each wound = 1 damage. */
+/** Enemy attack (activation or blitz ambush): dice = level × this + ENEMY_ATTACK_EXTRA_DICE; each wound = 1 damage. */
 export const ENEMY_ATTACK_DICE_PER_LEVEL = 1;
+/** ...plus this many dice on every enemy attack. */
+export const ENEMY_ATTACK_EXTRA_DICE = 1;
+/** Spaces an activated enemy moves toward its target (it stops on reaching a wanderer; blitz enemies attack then). */
+export const ENEMY_STEPS = 3;
 
 /** After a defeat, if wildmagic alone would still fill the bar, it drops to maxHp − this (keeps the game friendly). */
 export const DEFEAT_WILD_GAP = 4;
@@ -67,7 +73,7 @@ export const OMEN_POWER_EVERY = 1;
 export const RESHUFFLE_POWER = 1;
 
 /** Influence needed to win. */
-export const SOLO_GOAL = 13;
+export const SOLO_GOAL = 12;
 export const RIVAL_GOALS = [11, 10, 9, 8]; // by player count 1..4
 export const TEAM_GOAL_BASE = 7;
 export const TEAM_GOAL_PER_PLAYER = 5;

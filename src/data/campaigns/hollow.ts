@@ -58,7 +58,7 @@ export const HOLLOW: CampaignDef = {
 
   tiles: [
     {
-      id: 'hollow-kettlewick', name: 'Kettlewick', terrain: 'plains', icons: ['town'], tags: ['start', 'kettlewick'],
+      id: 'hollow-kettlewick', name: 'Kettlewick', terrain: 'plains', spaces: 5, icons: ['town'], tags: ['start', 'kettlewick'],
       text: 'The first and loudest of the Hearthbound towns: a ring of walls around a ring of kettles around a council that never stops arguing about prices.',
     },
     {
@@ -70,7 +70,7 @@ export const HOLLOW: CampaignDef = {
       text: 'Salt pans where the crater runoff dries into crusts of pale, faintly humming brine. The Hearthbound scrape it up by the cartload.',
     },
     {
-      id: 'hollow-sallowmere', name: 'Sallowmere', terrain: 'plains', icons: ['town'], tags: ['sallowmere'],
+      id: 'hollow-sallowmere', name: 'Sallowmere', terrain: 'plains', spaces: 4, icons: ['town'], tags: ['sallowmere'],
       text: 'A lakeside market-town famous for its tonics, its grandmothers and its grandmothers\' tonics.',
     },
     {
@@ -169,7 +169,7 @@ export const HOLLOW: CampaignDef = {
 
   enemies: [
     {
-      id: 'beast', name: 'Pickled Bear', level: 1, weak: ['heart', 'crown'], abilities: ['aggressive'],
+      id: 'beast', name: 'Pickled Bear', level: 1, weak: ['heart', 'crown'], abilities: ['blitz'],
       text: 'A bear that fell into a brine vat and came out preserved, glassy-eyed and furious about it. It sloshes.',
       look: { body: 'beast', color: 0x9aa65a },
     },
@@ -179,7 +179,7 @@ export const HOLLOW: CampaignDef = {
       look: { body: 'humanoid', color: 0x7a4a3a },
     },
     {
-      id: 'horror', name: 'Tallow Wretch', level: 3, weak: ['crown'], abilities: ['wild', 'aggressive'],
+      id: 'horror', name: 'Tallow Wretch', level: 3, weak: ['crown'], abilities: ['wild', 'blitz'],
       text: 'A candle that remembers being a person. It drips toward you, wick lit, weeping wax, hungry for warmth.',
       look: { body: 'blob', color: 0xe8dcb0 },
     },
@@ -194,17 +194,17 @@ export const HOLLOW: CampaignDef = {
       look: { body: 'undead', color: 0x7b5fb0 },
     },
     {
-      id: 'hollow-skullchoir', name: 'The Choir of Skulls', level: 3, weak: ['heart'], abilities: ['ranged', 'wild', 'aggressive'],
+      id: 'hollow-skullchoir', name: 'The Choir of Skulls', level: 3, omenClass: 'faction1', weak: ['heart'], abilities: ['ranged', 'wild', 'blitz'],
       text: 'Two hundred skulls stacked into a tower, singing the king\'s name in perfect harmony. The conductor is a skull on a stick. It does not need a stick.',
       look: { body: 'undead', color: 0xc9c2e8 },
     },
     {
-      id: 'hollow-cauldron', name: 'Mother Cauldron', level: 3, weak: ['feet', 'hands'], abilities: ['wild', 'loot'],
+      id: 'hollow-cauldron', name: 'Mother Cauldron', level: 3, omenClass: 'horror', weak: ['feet', 'hands'], abilities: ['wild', 'loot'],
       text: 'A walking iron pot brimming with a century of failed potions. It ladles itself at you. It has never once been washed.',
       look: { body: 'blob', color: 0x4f7a5a },
     },
     {
-      id: 'hollow-gravewheel', name: 'The Gravewheel', level: 2, weak: ['crown', 'heart'], abilities: ['aggressive', 'armored'],
+      id: 'hollow-gravewheel', name: 'The Gravewheel', level: 2, omenClass: 'horror', weak: ['crown', 'heart'], abilities: ['blitz', 'armored'],
       text: 'A wheel of bones and headstones twenty feet high, rolling endlessly in search of its cart. Everything in its path becomes part of the rim.',
       look: { body: 'golem', color: 0x8d8478 },
     },

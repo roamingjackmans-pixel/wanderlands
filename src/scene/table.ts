@@ -1,14 +1,15 @@
 // The 3D first-person table (see docs/CONTRACTS.md "3D table"). Owns the renderer, the room, the board, the dice,
 // the avatars and the camera; turns mouse input into hex/enemy/die clicks and piece drags.
 import * as THREE from 'three';
-import type { AvatarLook, Emote, GameEvent, GameState, Hex } from '../core/types';
+import type { AvatarLook, Emote, GameEvent, GameState, Hex, Pos } from '../core/types';
+import { posKey } from '../core/spaces';
 import type { Content } from '../data';
 import { Avatar, disposeAvatarShared } from './avatar';
-import { Board, TILE_TOP } from './board';
+import { Board, SPOT_R, TILE_TOP } from './board';
 import { Dice } from './dice';
 import { buildRoom, candleCluster, mug, type Room } from './room';
 import {
-  SEAT_R, TABLE_Y, clamp, damp, disposeCaches, disposeMerged, lerp, mergeStatic, reducedMotion, seatAngle, seatToWorld, setViewSeat, smooth, worldToHex,
+  HEX, SEAT_R, TABLE_Y, clamp, damp, disposeCaches, disposeMerged, lerp, mergeStatic, reducedMotion, seatAngle, seatToWorld, setViewSeat, smooth, worldToHex,
 } from './util';
 
 const DEG = Math.PI / 180;
@@ -28,7 +29,10 @@ export class Table {
   onDieClick?: (index: number) => void;
   onHexClick?: (h: Hex) => void;
   onEnemyClick?: (uid: number) => void;
-  onPieceDrop?: (h: Hex) => void;
+  /** You clicked a space (a spot on a face-up tile, or a piece standing on a highlighted spot). */
+  onSpaceClick?: (p: Pos) => void;
+  /** You dragged your own piece onto a highlighted space (it snaps to the nearest one). */
+  onPieceDrop?: (p: Pos) => void;
   /** Extra: the hex under the mouse (null when off the board). For UI tooltips. */
   onHover?: (h: Hex | null) => void;
 
@@ -74,6 +78,7 @@ export class Table {
   private hoverHex: Hex | null = null; private hoverKey = '';
   private dropTimer = 0;
   private dragHex: Hex | null = null;
+  private dragPos: Pos | null = null;
   private tilePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TILE_TOP);
 
   // other seats look around by themselves when nobody drives their head (solo bots, or a quiet remote player)
@@ -196,10 +201,12 @@ export class Table {
       switch (ev.e) {
         case 'flip': await this.board.flipTile(ev.hex); break;
         case 'move': await this.board.movePiece(ev.seat, ev.path); break;
+        case 'enemyAttack': await this.board.enemyAttack(ev.uid, ev.seat, ev.ranged); break;
+        case 'omen': await this.board.omen(ev.activates?.length ? ev.activates : ev.kinds ?? [], ev.acted ?? []); break;
         case 'dice': await this.rollDice(ev.dice, ev.seat, ev.rerolled); break;
         case 'damage': this.board.popNumber(ev.seat, `-${ev.n}`, ev.wild ? '#b98aff' : '#ff5a4a'); await this.wait(0.35); break;
         case 'heal': this.board.popNumber(ev.seat, `+${ev.n}`, '#7aff8a'); await this.wait(0.3); break;
-        case 'enemyMove': await this.board.moveEnemy(ev.uid, ev.to); break;
+        case 'enemyMove': await this.board.moveEnemy(ev.uid, ev.to, ev.from); break;
         case 'enemySpawn': await this.board.spawnEnemy(ev.uid); break;
         case 'enemyDie': await this.board.killEnemy(ev.uid); break;
         case 'defeated': await this.board.defeated(ev.seat); break;
@@ -208,7 +215,11 @@ export class Table {
         default: break;
       }
     }
+    this.board.settle();
   }
+
+  /** Show the last setGame state as it is, without animating its events (fast mode, or after a timeout). */
+  settleEvents(): void { this.board.settle(); }
 
   rollDice(faces: number[], seat: number, rerolled?: number[]): Promise<void> {
     return this.dice.roll(faces, seat, rerolled, this.reduced);
@@ -228,7 +239,8 @@ export class Table {
   /** Extra: which dice are currently selected for a reroll. */
   selectedDice(): number[] { return [0, 1, 2].filter((i) => this.dice.isSelected(i)); }
 
-  setHighlights(move: Hex[], explore: Hex[]): void { this.board.setHighlights(move, explore); }
+  /** Warm gold rings on reachable spaces, cool blue rings round flippable (face-down) tiles. */
+  setHighlights(move: Pos[], explore: Hex[]): void { this.board.setHighlights(move, explore); }
 
   setDragEnabled(on: boolean): void {
     this.dragEnabled = on;
@@ -590,7 +602,7 @@ export class Table {
   }
 
   /** Raycast the board; returns what's under the mouse. */
-  private hit(): { kind: 'die' | 'piece' | 'enemy' | 'tile' | null; obj: THREE.Object3D | null; hex: Hex | null; seat?: number; uid?: number; die?: number } {
+  private hit(): { kind: 'die' | 'piece' | 'enemy' | 'tile' | 'space' | null; obj: THREE.Object3D | null; hex: Hex | null; pos?: Pos; seat?: number; uid?: number; die?: number } {
     this.ray.setFromCamera(this.mouse, this.camera);
     if (this.dice.canSelect) {
       this.hits.length = 0;
@@ -606,16 +618,19 @@ export class Table {
       while (root.parent && root.parent !== this.board.pieceGroup && root.parent !== this.board.enemyGroup) root = root.parent;
       if (ud.piece !== undefined) {
         const p = this.board.game?.players.find((x) => x.seat === ud.piece);
-        return { kind: 'piece', obj: root, hex: p?.hex ?? null, seat: ud.piece as number };
+        return { kind: 'piece', obj: root, hex: p ? { q: p.hex.q, r: p.hex.r } : null, pos: p?.hex, seat: ud.piece as number };
       }
       if (ud.enemy !== undefined) {
         const e = this.board.game?.enemies.find((x) => x.uid === ud.enemy);
-        return { kind: 'enemy', obj: root, hex: e?.hex ?? null, uid: ud.enemy as number };
+        return { kind: 'enemy', obj: root, hex: e ? { q: e.hex.q, r: e.hex.r } : null, pos: e?.hex, uid: ud.enemy as number };
       }
     }
-    // tiles via the tile-top plane (cheap and robust; matches what you see when zoomed in low)
+    // tiles via the tile-top plane (cheap and robust; matches what you see when zoomed in low); a spot on a face-up
+    // tile counts as its space (highlighted spots catch the pointer from a little further out)
     if (this.ray.ray.intersectPlane(this.tilePlane, this.v1)) {
       const h = worldToHex(this.v1.x, this.v1.z);
+      const sp = this.board.spaceAt(this.v1.x, this.v1.z);
+      if (sp && sp.d < SPOT_R * HEX * (this.board.moveSet.has(posKey(sp.pos)) ? 1.9 : 1.25)) return { kind: 'space', obj: null, hex: { q: sp.pos.q, r: sp.pos.r }, pos: sp.pos };
       if (this.board.hexExists(h)) return { kind: 'tile', obj: null, hex: h };
     }
     return { kind: null, obj: null, hex: null };
@@ -630,21 +645,27 @@ export class Table {
       if (p && this.ray.ray.intersectPlane(this.plane, this.v1)) {
         const r = Math.hypot(this.v1.x, this.v1.z);
         if (r > 0.95) this.v1.multiplyScalar(0.95 / r);
-        p.position.lerp(this.v1.setY(TILE_TOP + 0.04), 0.6);
+        // snap to the nearest highlighted space close to the cursor; else a flippable tile under it
+        const sp = this.board.spaceAt(this.v1.x, this.v1.z, true);
+        this.dragPos = sp && sp.d < HEX * 0.55 ? sp.pos : null;
+        if (this.dragPos) this.board.spotPos(this.dragPos, this.v1);
+        p.position.lerp(this.v1.setY(TILE_TOP + (this.dragPos ? 0.012 : 0.03)), 0.6);
         const h = worldToHex(this.v1.x, this.v1.z);
         this.dragHex = this.board.hexExists(h) ? h : null;
         this.board.setHover(this.dragHex, 'tile', null);
+        this.board.hoverSpace(this.dragPos);
       }
       this.plane.constant = -TABLE_Y;
       return;
     }
     const h = this.hit();
-    const k = `${h.kind}|${h.hex ? `${h.hex.q},${h.hex.r}` : ''}|${h.seat ?? ''}|${h.uid ?? ''}`;
+    const k = `${h.kind}|${h.hex ? `${h.hex.q},${h.hex.r}` : ''}|${h.pos?.s ?? ''}|${h.seat ?? ''}|${h.uid ?? ''}`;
     if (k !== this.hoverKey) {
       const prevHex = this.hoverHex;
       this.hoverKey = k;
       this.hoverHex = h.hex;
-      this.board.setHover(h.kind === 'die' ? null : h.hex, h.kind === 'die' ? null : h.kind, h.obj);
+      this.board.setHover(h.kind === 'die' ? null : h.hex, h.kind === 'die' ? null : h.kind === 'space' ? 'tile' : h.kind, h.obj);
+      if (h.kind === 'space') this.board.hoverSpace(h.pos ?? null);
       if ((prevHex?.q !== h.hex?.q) || (prevHex?.r !== h.hex?.r)) this.onHover?.(h.hex);
     }
     const canDrag = h.kind === 'piece' && h.seat === this.mySeat && this.dragEnabled;
@@ -659,7 +680,7 @@ export class Table {
     const onPiece = h.kind === 'piece' && h.seat === this.mySeat && this.dragEnabled;
     this.pressed = { x: e.clientX, y: e.clientY, button: 0, onPiece };
     if (onPiece) {
-      this.dragging = true; this.dragHex = null;
+      this.dragging = true; this.dragHex = null; this.dragPos = null;
       this.board.setPieceAnim(this.mySeat, true);
       this.canvas.style.cursor = 'grabbing';
       this.mouseDirty = true;
@@ -688,25 +709,28 @@ export class Table {
       this.pick(); // the hex under the piece where it was let go (same plane the drag uses)
       this.dragging = false;
       let dropped = false;
-      const h = this.dragHex; this.dragHex = null;
-      this.board.setHover(null, null, null); this.hoverKey = '';
-      {
-        const p = this.board.game?.players.find((x) => x.seat === this.mySeat);
-        if (h && this.board.hexExists(h) && moved > 6 && p && (p.hex.q !== h.q || p.hex.r !== h.r)) {
-          dropped = true;
-          // settle onto the dropped hex until the app answers with setGame (or snap back after a moment)
-          const obj = this.board.pieceObj(this.mySeat);
-          this.board.piecePos(this.mySeat, h, this.v2);
-          obj?.position.copy(this.v2);
-          this.board.setPieceAnim(this.mySeat, false); // before the callback: a synchronous setGame must place it
-          if (this.dropTimer) clearTimeout(this.dropTimer);
-          this.dropTimer = window.setTimeout(() => { this.dropTimer = 0; this.board.snapPiece(this.mySeat); }, 900);
-          this.onPieceDrop?.(h); // setGame (sync or later) clears the snap-back timer and places the piece
-        }
+      const h = this.dragHex, sp = this.dragPos; this.dragHex = null; this.dragPos = null;
+      this.board.setHover(null, null, null); this.board.hoverSpace(null); this.hoverKey = '';
+      const me = this.board.game?.players.find((x) => x.seat === this.mySeat);
+      if (sp && moved > 6 && me && posKey(me.hex) !== posKey(sp)) {
+        dropped = true;
+        // settle onto the dropped space until the app answers with setGame (or snap back after a moment)
+        const obj = this.board.pieceObj(this.mySeat);
+        this.board.spotPos(sp, this.v2);
+        obj?.position.copy(this.v2);
+        this.board.setPieceAnim(this.mySeat, false); // before the callback: a synchronous setGame must place it
+        if (this.dropTimer) clearTimeout(this.dropTimer);
+        this.dropTimer = window.setTimeout(() => { this.dropTimer = 0; this.board.snapPiece(this.mySeat); }, 900);
+        this.onPieceDrop?.(sp); // setGame (sync or later) clears the snap-back timer and places the piece
+      } else if (h && moved > 6 && this.board.exploreSet.has(`${h.q},${h.r}`)) {
+        // dropped on a flippable tile: explore it (the piece stays where it was)
+        this.board.snapPiece(this.mySeat);
+        dropped = true;
+        this.onHexClick?.(h);
       }
       if (!dropped) {
         this.board.snapPiece(this.mySeat);
-        if (moved <= 6) { const p = this.board.game?.players.find((x) => x.seat === this.mySeat); if (p) this.onHexClick?.(p.hex); }
+        if (moved <= 6 && me) this.onHexClick?.({ q: me.hex.q, r: me.hex.r });
       }
       this.pressed = null; this.mouseDirty = true;
       return;
@@ -715,6 +739,8 @@ export class Table {
       const h = this.hit();
       if (h.kind === 'die' && h.die !== undefined) { this.dice.toggle(h.die); this.onDieClick?.(h.die); }
       else if (h.kind === 'enemy' && h.uid !== undefined) this.onEnemyClick?.(h.uid);
+      else if (h.kind === 'space' && h.pos) this.onSpaceClick?.(h.pos);
+      else if (h.kind === 'piece' && h.pos && this.board.moveSet.has(posKey(h.pos))) this.onSpaceClick?.(h.pos);
       else if (h.hex) this.onHexClick?.(h.hex);
     }
     this.pressed = null;
@@ -767,7 +793,7 @@ export class Table {
   private onContext = (e: Event): void => e.preventDefault();
   /** Pointer lost (alt-tab, touch cancel): drop nothing, put the piece back, stop looking. */
   private onCancel = (): void => {
-    this.lookDrag = false; this.pressed = null; this.dragHex = null;
+    this.lookDrag = false; this.pressed = null; this.dragHex = null; this.dragPos = null; this.board.hoverSpace(null);
     if (this.dragging) { this.dragging = false; this.board.snapPiece(this.mySeat); }
     this.mouseDirty = true;
   };

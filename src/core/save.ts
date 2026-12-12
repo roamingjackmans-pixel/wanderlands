@@ -2,11 +2,13 @@
 // GameState or null. It never throws and never wipes anything: callers keep the raw save if this returns null.
 import type { GameState } from './types';
 
-export const SAVE_VERSION = 1;
+/** 1: wanderers and enemies stood on a tile (Hex). 2: they stand on a space of a tile (Pos: hex + space index). */
+export const SAVE_VERSION = 2;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isArr = Array.isArray;
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isPos = (x: unknown): boolean => isObj(x) && isNum(x.q) && isNum(x.r) && isNum(x.s);
 
 export function migrate(raw: unknown): GameState | null {
   try {
@@ -15,15 +17,23 @@ export function migrate(raw: unknown): GameState | null {
     if (!isObj(v)) return null;
     const s = structuredClone(v);
     if (!isNum(s.version) || s.version > SAVE_VERSION || s.version < 1) return null;
-    // version 1 is current; future versions upgrade step by step here.
+    // upgrade step by step, oldest first
+    if (s.version === 1) {
+      // v1 → v2: positions were tiles; everyone stands on space 0 of the tile they were on
+      const toPos = (h: unknown): unknown => (isObj(h) && isNum(h.q) && isNum(h.r) ? { q: h.q, r: h.r, s: isNum(h.s) ? h.s : 0 } : h);
+      if (isArr(s.players)) for (const p of s.players) if (isObj(p)) p.hex = toPos(p.hex);
+      if (isArr(s.enemies)) for (const e of s.enemies) if (isObj(e)) e.hex = toPos(e.hex);
+      s.version = 2;
+    }
     if (typeof s.campaign !== 'string') return null;
     if (!isArr(s.players) || s.players.length < 1 || s.players.length > 4) return null;
     if (!isArr(s.tiles) || !isArr(s.enemies)) return null;
+    if (!s.enemies.every((e) => isObj(e) && isPos(e.hex))) return null;
     if (!isNum(s.turn) || !isNum(s.round) || !isNum(s.rngState)) return null;
     if (!isObj(s.decks) || !isObj(s.pending) || typeof s.pending.kind !== 'string') return null;
     if (!isArr(s.power) || s.power.length !== 2) return null;
     for (const p of s.players) {
-      if (!isObj(p) || !isObj(p.hex) || !isNum(p.damage) || !isNum(p.wild) || !isNum(p.maxHp)) return null;
+      if (!isObj(p) || !isPos(p.hex) || !isNum(p.damage) || !isNum(p.wild) || !isNum(p.maxHp)) return null;
       if (!isArr(p.inventory) || !isArr(p.agendas) || !isArr(p.sigils) || !isObj(p.equipped)) return null;
       p.perks ??= [];
       p.traits ??= [];

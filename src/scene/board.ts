@@ -1,19 +1,28 @@
 // The board on the felt: hex tiles (rune backs / terrain tops with little props), flip animations, highlight rings,
 // wanderer miniatures, enemy tokens, the faction power track, a hover label and floating damage numbers.
 import * as THREE from 'three';
-import type { AvatarLook, EnemyDef, FactionSide, GameState, Hex, SpaceIcon, Terrain, TileDef, WandererDef } from '../core/types';
+import type { AvatarLook, EnemyDef, FactionSide, GameEvent, GameState, Hex, Pos, SpaceIcon, Terrain, TileDef, WandererDef } from '../core/types';
+import { buildSpaceGraph, iconAt, localSpaces, posKey, samePos, type SpaceGraph } from '../core/spaces';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Content } from '../data';
 import {
-  BOARD_K, HEX, TABLE_Y, canvasTex, clamp, damp, disposeMerged, easeOut, geo, hash, hexStr, hexToWorld, lerp, mat, mergeStatic, mesh, rimMaterial,
-  seatAngle, smooth, type Anim,
+  BOARD_K, HEX, TABLE_Y, canvasTex, clamp, damp, disposeMerged, easeOut, geo, hash, hexStr, hexToWorld, lerp, mat, mergeStatic, mesh, nearestSpace,
+  rimMaterial, seatAngle, smooth, spaceToWorld, type Anim,
 } from './util';
 
 const key = (h: Hex): string => `${h.q},${h.r}`;
 const TILE_R = HEX * 0.95, TILE_H = 0.016;
-/** Pieces and enemy tokens: a touch larger than the props so they read from the seat. */
-const PIECE_S = BOARD_K * 1.15, ENEMY_S = BOARD_K * 1.12;
-const SPREAD = 0.038 * BOARD_K * 1.25;
+/** Pieces and enemy tokens: each sits on one space (3–6 per tile), so they are small; zoom in for a close look. */
+const PIECE_S = BOARD_K * 0.42, ENEMY_S = BOARD_K * 0.4;
+/** Several pieces on one space fan out this far (world units). */
+const SPREAD = 0.0115;
+/** A space's painted spot: radius in hex units (spaces.ts) and in props-local units (the props group is scaled BOARD_K). */
+export const SPOT_R = 0.16;
+const SPOT_L = SPOT_R * 0.1;
+/** Props are shrunk to this and kept off the spots. */
+const PROP_K = 0.45;
+/** Enemy token base radius (model units) – the edge it tips over on. */
+const E_BASE = 0.036;
 export const TILE_TOP = TABLE_Y + TILE_H;
 
 const TERRAIN_COL: Record<Terrain, [string, string]> = {
@@ -72,6 +81,17 @@ function iconTex(i: SpaceIcon): THREE.CanvasTexture {
   });
 }
 
+/** A carved, painted round spot: a dark groove with a pale worn inside. */
+function spotTex(): THREE.CanvasTexture {
+  return canvasTex(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 6, 32, 32, 30);
+    g.addColorStop(0, 'rgba(245,228,186,0.42)'); g.addColorStop(0.72, 'rgba(225,200,150,0.5)'); g.addColorStop(0.8, 'rgba(30,18,8,0.85)');
+    g.addColorStop(0.93, 'rgba(30,18,8,0.85)'); g.addColorStop(1, 'rgba(30,18,8,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(32, 32, 31, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(255,240,200,0.35)'; c.lineWidth = 1.5; c.beginPath(); c.arc(32, 32, 20, 0, Math.PI * 2); c.stroke();
+  });
+}
+
 function glowTex(): THREE.CanvasTexture {
   return canvasTex(64, 64, (c) => {
     const g = c.createRadialGradient(32, 32, 4, 32, 32, 32);
@@ -81,8 +101,13 @@ function glowTex(): THREE.CanvasTexture {
 }
 
 interface TileObj { root: THREE.Group; flip: THREE.Group; props: THREE.Group; hex: Hex; terrain: Terrain | null; faceUp: boolean; id: string; anim: boolean }
-interface PieceObj { root: THREE.Group; seat: number; hex: Hex; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number; mine: boolean; own: THREE.Material[] }
-interface EnemyObj { root: THREE.Group; figure: THREE.Group; uid: number; hex: Hex; active: boolean; anim: boolean; kind: string; dim: number }
+interface PieceObj { root: THREE.Group; seat: number; hex: Pos; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number; mine: boolean; own: THREE.Material[]; hold: boolean }
+/** An enemy token. `tip` tips the whole token over its base edge (dormant: lying on its side); `shown` is the
+ *  activity being drawn (it can lag the state while an omen waits to play); `mats` are this token's own materials (dimmed). */
+interface EnemyObj {
+  root: THREE.Group; tip: THREE.Group; figure: THREE.Group; uid: number; hex: Pos; active: boolean; shown: boolean; anim: boolean; kind: string; dim: number;
+  hold: boolean; dying: boolean; glow: THREE.Mesh; glowT: number; mats: { m: THREE.MeshStandardMaterial; c: THREE.Color; e: number }[]; lastDim: number;
+}
 
 export class Board {
   readonly group = new THREE.Group();
@@ -96,6 +121,16 @@ export class Board {
   private terrainMats = new Map<string, THREE.Material[]>();
   private backMat: THREE.MeshStandardMaterial;
   private sideMat = mat(0x3a2a1a, { rough: 0.8 });
+  private spotMat = new THREE.MeshStandardMaterial({ map: spotTex(), roughness: 0.7, transparent: true, depthWrite: false });
+  private spotRings: THREE.Mesh[] = [];
+  /** Highlighted spaces / tiles (for drag snapping and clicks). */
+  readonly moveSet = new Set<string>();
+  readonly exploreSet = new Set<string>();
+  private graph: { key: string; g: SpaceGraph } | null = null;
+  /** The events of the state last shown in full (holds only apply to a state's events once). */
+  private settled: GameEvent[] | null = null;
+  private glowMat: THREE.MeshBasicMaterial | null = null;
+  private spark: THREE.Sprite | null = null;
   private iconMats = new Map<SpaceIcon, THREE.MeshStandardMaterial>();
   private rings: THREE.Mesh[] = [];
   private ringMove: THREE.MeshBasicMaterial;
@@ -189,12 +224,28 @@ export class Board {
     const body = mesh(geo('b:tile', () => new THREE.CylinderGeometry(TILE_R, TILE_R, TILE_H, 6)), this.terrainMat(terrain), 0, 0, 0, o.flip, false);
     body.userData.hex = o.hex;
     const P = o.props, h = (n: number) => hash(o.hex.q * 7 + 13, o.hex.r * 11 + 5, n);
-    const at = (n: number, r = 0.055): [number, number] => { const a = h(n) * Math.PI * 2, d = 0.015 + h(n + 50) * r; return [Math.cos(a) * d, Math.sin(a) * d]; };
+    // spaces (hex units) — props keep clear of them, out toward the tile edges
+    const sdef = def ?? { id: o.id };
+    const spots = localSpaces(sdef);
+    const at = (n: number, keep = 0.3): [number, number] => {
+      let bx = 0, by = 0, bd = -1;
+      for (let k = 0; k < 16; k++) {
+        const a = h(n * 17 + k) * Math.PI * 2;
+        const dev = ((((a + Math.PI / 6) % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3)) - Math.PI / 6; // from the nearest edge middle
+        const rr = (0.5 + h(n * 17 + k + 300) * 0.36) * (0.8 / Math.cos(dev));
+        const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        let d = 9;
+        for (const s of spots) d = Math.min(d, Math.hypot(x - s.x, y - s.y));
+        if (d > keep) return [x * 0.1, y * 0.1];
+        if (d > bd) { bd = d; bx = x; by = y; }
+      }
+      return [bx * 0.1, by * 0.1];
+    };
     const trunk = mat(0x4a3020), leaf = mat(0x2f5a24, { flat: true }), leaf2 = mat(0x3d6e2a, { flat: true }), stone = mat(0x8a857c, { flat: true }), snow = mat(0xeef0f4);
     switch (terrain) {
       case 'forest':
         for (let i = 0; i < 5; i++) {
-          const [x, z] = at(i, 0.05); const s = 0.7 + h(i + 9) * 0.5;
+          const [x, z] = at(i); const s = 0.7 + h(i + 9) * 0.5;
           const t = new THREE.Group(); t.position.set(x, 0, z); t.scale.setScalar(s); P.add(t);
           mesh(geo('b:trunk', () => new THREE.CylinderGeometry(0.004, 0.006, 0.02, 5)), trunk, 0, 0.01, 0, t);
           mesh(geo('b:pine1', () => new THREE.ConeGeometry(0.02, 0.035, 6)), i % 2 ? leaf : leaf2, 0, 0.032, 0, t);
@@ -202,50 +253,58 @@ export class Board {
         }
         break;
       case 'plains':
-        for (let i = 0; i < 7; i++) { const [x, z] = at(i, 0.06); mesh(geo('b:tuft', () => new THREE.ConeGeometry(0.005, 0.016, 4)), mat(0xb8b860, { flat: true }), x, 0.008, z, P, false); }
-        { const [x, z] = at(20, 0.04); mesh(geo('b:hay', () => new THREE.CylinderGeometry(0.01, 0.01, 0.014, 10).rotateZ(Math.PI / 2)), mat(0xd8b060), x, 0.007, z, P); }
+        for (let i = 0; i < 7; i++) { const [x, z] = at(i, 0.22); mesh(geo('b:tuft', () => new THREE.ConeGeometry(0.005, 0.016, 4)), mat(0xb8b860, { flat: true }), x, 0.008, z, P, false); }
+        { const [x, z] = at(20); mesh(geo('b:hay', () => new THREE.CylinderGeometry(0.01, 0.01, 0.014, 10).rotateZ(Math.PI / 2)), mat(0xd8b060), x, 0.007, z, P); }
         break;
       case 'ruins':
-        for (let i = 0; i < 3; i++) { const [x, z] = at(i, 0.05); const hh = 0.02 + h(i + 3) * 0.03; mesh(geo(`b:pillar${Math.round(hh * 1000)}`, () => new THREE.CylinderGeometry(0.007, 0.008, hh, 7)), stone, x, hh / 2, z, P); }
-        for (let i = 0; i < 4; i++) { const [x, z] = at(i + 10, 0.06); const r = mesh(geo('b:rubble', () => new THREE.BoxGeometry(0.012, 0.008, 0.01)), stone, x, 0.004, z, P, false); r.rotation.y = h(i) * 3; }
-        mesh(geo('b:arch', () => new THREE.TorusGeometry(0.018, 0.004, 4, 10, Math.PI)), stone, 0.02, 0.0, -0.02, P);
+        for (let i = 0; i < 3; i++) { const [x, z] = at(i); const hh = 0.02 + h(i + 3) * 0.03; mesh(geo(`b:pillar${Math.round(hh * 1000)}`, () => new THREE.CylinderGeometry(0.007, 0.008, hh, 7)), stone, x, hh / 2, z, P); }
+        for (let i = 0; i < 4; i++) { const [x, z] = at(i + 10, 0.22); const r = mesh(geo('b:rubble', () => new THREE.BoxGeometry(0.012, 0.008, 0.01)), stone, x, 0.004, z, P, false); r.rotation.y = h(i) * 3; }
+        { const [x, z] = at(31); mesh(geo('b:arch', () => new THREE.TorusGeometry(0.018, 0.004, 4, 10, Math.PI)), stone, x, 0.0, z, P).rotation.y = h(32) * 3; }
         break;
       case 'blighted': {
-        for (let i = 0; i < 4; i++) { const [x, z] = at(i, 0.05); const c = mesh(geo('b:crystal', () => new THREE.OctahedronGeometry(0.01).scale(0.7, 2, 0.7)), this.blightMat, x, 0.014, z, P, false); c.rotation.z = (h(i + 4) - 0.5) * 0.6; }
-        const [x, z] = at(30, 0.04);
+        for (let i = 0; i < 4; i++) { const [x, z] = at(i); const c = mesh(geo('b:crystal', () => new THREE.OctahedronGeometry(0.01).scale(0.7, 2, 0.7)), this.blightMat, x, 0.014, z, P, false); c.rotation.z = (h(i + 4) - 0.5) * 0.6; }
+        const [x, z] = at(30);
         const dt = mesh(geo('b:deadTree', () => new THREE.CylinderGeometry(0.002, 0.005, 0.045, 4)), mat(0x2a2418), x, 0.022, z, P); dt.rotation.z = 0.2;
         break;
       }
       case 'mountain':
         for (let i = 0; i < 3; i++) {
-          const [x, z] = at(i, 0.035); const s = 0.8 + h(i + 2) * 0.5;
+          const [x, z] = at(i, 0.34); const s = 0.8 + h(i + 2) * 0.4;
           const m = new THREE.Group(); m.position.set(x, 0, z); m.scale.setScalar(s); P.add(m);
           mesh(geo('b:mtn', () => new THREE.ConeGeometry(0.035, 0.06, 6)), stone, 0, 0.03, 0, m);
           mesh(geo('b:snow', () => new THREE.ConeGeometry(0.0125, 0.02, 6)), snow, 0, 0.051, 0, m, false);
         }
         break;
-      case 'marsh':
-        mesh(geo('b:pool', () => new THREE.CircleGeometry(0.035, 14).rotateX(-Math.PI / 2)), mat(0x2a5a6a, { rough: 0.1, metal: 0.3 }), 0.01, 0.001, 0.01, P, false);
-        for (let i = 0; i < 8; i++) { const [x, z] = at(i, 0.06); mesh(geo('b:reed', () => new THREE.CylinderGeometry(0.0015, 0.0015, 0.03, 3)), mat(0x6a7a3a), x, 0.015, z, P, false); }
+      case 'marsh': {
+        const [px, pz] = at(40, 0.36);
+        mesh(geo('b:pool', () => new THREE.CircleGeometry(0.035, 14).rotateX(-Math.PI / 2)), mat(0x2a5a6a, { rough: 0.1, metal: 0.3 }), px, 0.001, pz, P, false);
+        for (let i = 0; i < 8; i++) { const [x, z] = at(i, 0.22); mesh(geo('b:reed', () => new THREE.CylinderGeometry(0.0015, 0.0015, 0.03, 3)), mat(0x6a7a3a), x, 0.015, z, P, false); }
         break;
-      case 'crater':
-        mesh(geo('b:craterRim', () => new THREE.TorusGeometry(0.045, 0.01, 6, 16).rotateX(Math.PI / 2)), mat(0x4a3020, { flat: true }), 0, 0.004, 0, P);
-        mesh(geo('b:craterGem', () => new THREE.OctahedronGeometry(0.014)), mat(0xff7a5a, { emissive: 0xff5a2a, ei: 1.2 }), 0, 0.016, 0, P, false);
+      }
+      case 'crater': {
+        const [x, z] = at(40, 0.34);
+        mesh(geo('b:craterRim', () => new THREE.TorusGeometry(0.045, 0.01, 6, 16).rotateX(Math.PI / 2)), mat(0x4a3020, { flat: true }), x, 0.004, z, P);
+        mesh(geo('b:craterGem', () => new THREE.OctahedronGeometry(0.014)), mat(0xff7a5a, { emissive: 0xff5a2a, ei: 1.2 }), x, 0.016, z, P, false);
         break;
+      }
     }
     // towns get huts
     const icons = def?.icons ?? [];
     if (icons.includes('town')) {
       for (let i = 0; i < 3; i++) {
-        const [x, z] = at(i + 40, 0.045);
+        const [x, z] = at(i + 40);
         const hut = new THREE.Group(); hut.position.set(x, 0, z); hut.rotation.y = h(i + 41) * 3; P.add(hut);
         mesh(geo('b:hut', () => new THREE.BoxGeometry(0.02, 0.016, 0.018)), mat(0xc8b090), 0, 0.008, 0, hut);
         mesh(geo('b:roof', () => new THREE.ConeGeometry(0.017, 0.016, 4).rotateY(Math.PI / 4)), mat(0x8a3a24, { flat: true }), 0, 0.024, 0, hut);
       }
     }
-    icons.forEach((ic, i) => {
-      const a = -Math.PI / 2 + 0.55 + i * 0.5; // along the near edge
-      const d = mesh(geo('b:iconDisc', () => new THREE.CircleGeometry(0.017, 20).rotateX(-Math.PI / 2)), this.iconMat(ic), Math.cos(a) * 0.066, 0.0015, Math.sin(a) * -0.066 + 0.0, P, false);
+    // props are decoration: small, so the spots and the pieces on them read first
+    for (const c of P.children) { c.scale.multiplyScalar(PROP_K); c.position.y *= PROP_K; }
+    // the spaces: carved round spots; the tile's icons (town / wild / crypt) sit on its first spaces
+    spots.forEach((s, i) => {
+      const ic = def ? iconAt(def, i) : null;
+      const d = mesh(geo('b:spot', () => new THREE.CircleGeometry(SPOT_L, 24).rotateX(-Math.PI / 2)), ic ? this.iconMat(ic) : this.spotMat,
+        s.x * 0.1, 0.0012 + i * 0.00002, s.y * 0.1, P, false);
       d.userData.hex = o.hex;
     });
     // one draw call per material per tile instead of one per prop (props cast no shadow: too small to read)
@@ -261,7 +320,7 @@ export class Board {
     const look = w?.look ?? { color: 0xa0a0a0, hat: 'none', body: 'robe' };
     const c = mat(look.color, { rough: 0.55 }), dark = mat(0x1e1812, { rough: 0.6 });
     mesh(geo('b:pBase', () => new THREE.CylinderGeometry(0.03, 0.033, 0.008, 20)), dark, 0, 0.004, 0, root);
-    const ring = mesh(geo('b:pRing', () => new THREE.TorusGeometry(0.031, 0.004, 6, 24).rotateX(Math.PI / 2)), mat(tint, { emissive: tint, ei: 0.45, rough: 0.4 }), 0, 0.008, 0, root, false);
+    const ring = mesh(geo('b:pRing', () => new THREE.TorusGeometry(0.031, 0.0055, 6, 24).rotateX(Math.PI / 2)), mat(tint, { emissive: tint, ei: 0.75, rough: 0.4 }), 0, 0.008, 0, root, false);
     const body = look.body;
     const bodyG = body === 'robe' || body === 'cloak' ? geo('b:pRobe', () => new THREE.ConeGeometry(0.018, 0.05, 12)) : geo('b:pBody', () => new THREE.CapsuleGeometry(0.012, 0.024, 4, 10));
     mesh(bodyG, body === 'plate' ? mat(look.color, { metal: 0.7, rough: 0.35 }) : c, 0, 0.034, 0, root);
@@ -295,7 +354,7 @@ export class Board {
       });
     }
     this.pieceGroup.add(root);
-    return { root, seat, hex: { q: 0, r: 0 }, anim: false, ring, wanderer: w?.id ?? '', tint, mine, own };
+    return { root, seat, hex: { q: 0, r: 0, s: 0 }, anim: false, ring, wanderer: w?.id ?? '', tint, mine, own, hold: false };
   }
 
   // ------------------------------------------------------------------------------------------------- enemies
@@ -308,9 +367,14 @@ export class Board {
   private buildEnemy(e: { uid: number; kind: string }, def: EnemyDef | undefined): EnemyObj {
     const root = new THREE.Group(); root.scale.setScalar(ENEMY_S);
     const col = def?.look.color ?? 0x8a3a3a;
-    mesh(geo('b:eBase', () => new THREE.CylinderGeometry(0.034, 0.036, 0.01, 6)), mat(0x3a1010, { rough: 0.5 }), 0, 0.005, 0, root);
-    mesh(geo('b:eRim', () => new THREE.TorusGeometry(0.034, 0.003, 4, 6).rotateX(Math.PI / 2)), mat(0xd04a30, { emissive: 0xb02a14, ei: 0.9 }), 0, 0.01, 0, root, false);
-    const fig = new THREE.Group(); fig.position.y = 0.01; root.add(fig);
+    // a glow under the token while it acts (omen); its own material so each can fade on its own
+    this.glowMat ??= new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xff7a3a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const glow = new THREE.Mesh(geo('b:eGlow', () => new THREE.PlaneGeometry(0.16, 0.16).rotateX(-Math.PI / 2)), this.glowMat.clone());
+    glow.position.y = 0.0015; glow.visible = false; glow.renderOrder = 3; root.add(glow);
+    const tip = new THREE.Group(); root.add(tip);
+    mesh(geo('b:eBase', () => new THREE.CylinderGeometry(0.034, E_BASE, 0.01, 6)), mat(0x3a1010, { rough: 0.5 }), 0, 0.005, 0, tip);
+    mesh(geo('b:eRim', () => new THREE.TorusGeometry(0.034, 0.0045, 4, 6).rotateX(Math.PI / 2)), mat(0xe04a30, { emissive: 0xc02a14, ei: 1.1 }), 0, 0.01, 0, tip, false);
+    const fig = new THREE.Group(); fig.position.y = 0.01; tip.add(fig);
     const m = mat(col, { rough: 0.55, flat: true }), eye = mat(0xffe060, { emissive: 0xffc020, ei: 1.2 });
     const eyes = (y: number, z: number, x = 0.007) => { for (const s of [-1, 1]) mesh(geo('b:eEye', () => new THREE.SphereGeometry(0.003, 6, 4)), eye, s * x, y, z, fig, false); };
     switch (def?.look.body ?? 'beast') {
@@ -351,8 +415,20 @@ export class Board {
         break;
     }
     root.traverse((o) => { o.userData.enemy = e.uid; });
+    // own materials so a dormant token can dim without dimming every other one of its kind
+    const mats: EnemyObj['mats'] = [];
+    const swap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    tip.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || Array.isArray(m.material)) return;
+      const base = m.material as THREE.MeshStandardMaterial;
+      if (!base.isMeshStandardMaterial) return;
+      let r = swap.get(base);
+      if (!r) { r = base.clone(); swap.set(base, r); mats.push({ m: r, c: base.color.clone(), e: base.emissiveIntensity }); }
+      m.material = r;
+    });
     this.enemyGroup.add(root);
-    return { root, figure: fig, uid: e.uid, hex: { q: 0, r: 0 }, active: false, anim: false, kind: e.kind, dim: 0 };
+    return { root, tip, figure: fig, uid: e.uid, hex: { q: 0, r: 0, s: 0 }, active: false, shown: false, anim: false, kind: e.kind, dim: 0, hold: false, dying: false, glow, glowT: 0, mats, lastDim: -1 };
   }
 
   // ------------------------------------------------------------------------------------------------- track
@@ -454,35 +530,47 @@ export class Board {
   }
 
   // ------------------------------------------------------------------------------------------------- sync
+  /**
+   * Full sync to a state. A new state's events haven't been animated yet, so whatever they will animate is held where
+   * it was (a moving piece or enemy, a flipping tile, a dying or spawning enemy, enemies an omen is about to wake) until
+   * playEvents gets to it, or settle() shows everything as it is.
+   */
   sync(g: GameState | null, c: Content | null): void {
     const contentChanged = c !== this.content;
     this.game = g; this.content = c;
-    if (contentChanged) {
+    if (contentChanged || !g) {
       for (const t of this.tiles.values()) { disposeMerged(t.root); this.tileGroup.remove(t.root); }
       this.tiles.clear();
       for (const p of this.pieces.values()) this.dropPiece(p);
       this.pieces.clear();
-      for (const e of this.enemies.values()) this.enemyGroup.remove(e.root);
+      for (const e of this.enemies.values()) this.dropEnemy(e);
       this.enemies.clear();
-      this.buildTrack();
+      this.graph = null;
+      if (contentChanged) this.buildTrack();
+      if (!g) return;
     }
-    if (!g) {
-      for (const t of this.tiles.values()) { disposeMerged(t.root); this.tileGroup.remove(t.root); }
-      this.tiles.clear();
-      for (const p of this.pieces.values()) this.dropPiece(p);
-      this.pieces.clear();
-      for (const e of this.enemies.values()) this.enemyGroup.remove(e.root);
-      this.enemies.clear();
-      return;
+    const evs = g.events ?? [];
+    const fresh = evs !== this.settled && evs.length > 0;
+    const held = { seats: new Set<number>(), uids: new Set<number>(), flips: new Set<string>(), dying: new Set<number>(), spawn: new Set<number>(), wake: new Set<string>() };
+    if (fresh) {
+      for (const e of evs) {
+        if (e.e === 'move') held.seats.add(e.seat);
+        else if (e.e === 'enemyMove' || e.e === 'enemyAttack') held.uids.add(e.uid);
+        else if (e.e === 'flip') held.flips.add(key(e.hex));
+        else if (e.e === 'enemyDie') held.dying.add(e.uid);
+        else if (e.e === 'enemySpawn') held.spawn.add(e.uid);
+        else if (e.e === 'omen') for (const k of [...(e.activates ?? []), ...(e.kinds ?? [])]) held.wake.add(k);
+      }
     }
     // tiles
     const seen = new Set<string>();
     for (const ts of g.tiles) {
       const k = key(ts.hex); seen.add(k);
       let o = this.tiles.get(k);
-      if (!o) { o = this.buildTile(ts); this.tiles.set(k, o); }
+      if (!o) { o = this.buildTile(held.flips.has(k) ? { ...ts, faceUp: false } : ts); this.tiles.set(k, o); }
       else if (o.id !== ts.tile) { o.id = ts.tile; o.terrain = null; this.dressTile(o); }
-      if (!o.anim && o.faceUp !== ts.faceUp) { o.faceUp = ts.faceUp; o.flip.rotation.z = ts.faceUp ? 0 : Math.PI; o.props.visible = ts.faceUp; }
+      if (held.flips.has(k)) continue;
+      if (!o.anim && o.faceUp !== ts.faceUp) { o.flip.rotation.z = ts.faceUp ? 0 : Math.PI; o.props.visible = ts.faceUp; }
       o.faceUp = ts.faceUp;
     }
     for (const [k, o] of this.tiles) if (!seen.has(k)) { disposeMerged(o.root); this.tileGroup.remove(o.root); this.tiles.delete(k); }
@@ -494,77 +582,177 @@ export class Board {
       let o = this.pieces.get(p.seat);
       if (o && (o.wanderer !== p.wanderer || o.tint !== tint || o.mine !== (p.seat === this.mySeat))) { this.dropPiece(o); o = undefined; }
       if (!o) { o = this.buildPiece(p.seat, c?.wanderers[p.wanderer], tint); this.pieces.set(p.seat, o); o.hex = p.hex; this.placePiece(o, p.hex); }
-      if (!o.anim) { o.hex = p.hex; this.placePiece(o, p.hex); }
       o.hex = p.hex;
+      o.hold = held.seats.has(p.seat);
     }
     for (const [s, o] of this.pieces) if (!seats.has(s)) { this.dropPiece(o); this.pieces.delete(s); }
-    for (const o of this.pieces.values()) if (!o.anim) this.placePiece(o, o.hex);
     // enemies
     const uids = new Set<number>();
     for (const e of g.enemies) {
       uids.add(e.uid);
       let o = this.enemies.get(e.uid);
-      if (!o) { o = this.buildEnemy(e, c?.enemies[e.kind]); this.enemies.set(e.uid, o); o.dim = e.active ? 0 : 1; }
-      o.hex = e.hex; o.active = e.active;
-      if (!o.anim) this.placeEnemy(o, e.hex);
+      const isNew = !o;
+      if (!o) { o = this.buildEnemy(e, c?.enemies[e.kind]); this.enemies.set(e.uid, o); o.shown = e.active; o.dim = e.active ? 0 : 1; }
+      o.active = e.active;
+      if (!(o.shown !== e.active && held.wake.has(e.kind))) o.shown = e.active;
+      if (isNew && held.spawn.has(e.uid)) o.root.scale.setScalar(0.001);
+      if (isNew && !held.spawn.has(e.uid)) this.placeEnemyNow(o, e.hex);
+      if (isNew && held.spawn.has(e.uid)) this.placeEnemyNow(o, e.hex);
+      o.hold = !isNew && held.uids.has(e.uid);
+      o.hex = e.hex;
     }
-    for (const [u, o] of this.enemies) if (!uids.has(u) && !o.anim) { this.enemyGroup.remove(o.root); this.enemies.delete(u); }
+    for (const [u, o] of this.enemies) {
+      if (uids.has(u)) { o.dying = false; continue; }
+      if (held.dying.has(u) || o.anim) { o.dying = true; continue; }
+      this.dropEnemy(o); this.enemies.delete(u);
+    }
+    this.placeAll();
     // power
     this.markerTarget = [g.power[0], g.power[1]];
+    if (!fresh) this.settled = evs;
+  }
+
+  /** Show the state as it is: release every hold (after the events played, or when they are skipped). */
+  settle(): void {
+    const g = this.game;
+    if (!g) return;
+    this.settled = g.events ?? [];
+    for (const o of this.pieces.values()) o.hold = false;
+    for (const [u, o] of this.enemies) {
+      o.hold = false; o.shown = o.active;
+      if (o.dying && !o.anim) { this.dropEnemy(o); this.enemies.delete(u); }
+    }
+    for (const t of this.tiles.values()) {
+      const ts = g.tiles.find((x) => x.hex.q === t.hex.q && x.hex.r === t.hex.r);
+      if (ts && !t.anim && t.faceUp !== ts.faceUp) { t.faceUp = ts.faceUp; t.flip.rotation.z = ts.faceUp ? 0 : Math.PI; t.props.visible = ts.faceUp; }
+    }
+    for (const o of this.enemies.values()) if (!o.anim && o.root.scale.x < ENEMY_S * 0.5 && !o.dying) o.root.scale.setScalar(ENEMY_S);
+    this.placeAll();
+  }
+
+  /** Put every piece and enemy that isn't animating or held on its space (several on one space fan out). */
+  private placeAll(): void {
+    for (const o of this.pieces.values()) if (!o.anim && !o.hold) this.placePiece(o, o.hex);
+    for (const o of this.enemies.values()) if (!o.anim && !o.hold && !o.dying) this.placeEnemyNow(o, o.hex);
   }
 
   private dropPiece(o: PieceObj): void { this.pieceGroup.remove(o.root); for (const m of o.own) m.dispose(); o.own.length = 0; }
+  private dropEnemy(o: EnemyObj): void {
+    this.enemyGroup.remove(o.root);
+    for (const x of o.mats) x.m.dispose();
+    (o.glow.material as THREE.Material).dispose();
+    o.mats.length = 0;
+  }
 
-  /** World spot for a piece, fanned out when several share a tile. */
-  piecePos(seat: number, h: Hex, out: THREE.Vector3): THREE.Vector3 {
-    hexToWorld(h, out, TILE_TOP);
+  /** The tile def at a hex (undefined = no tile there). */
+  defAt(h: Hex): (Pick<TileDef, 'id'> & { spaces?: number }) | undefined {
+    const t = this.tiles.get(key(h));
+    if (!t) return undefined;
+    return this.content?.tiles[t.id] ?? { id: t.id };
+  }
+  /** World spot of a space (tile-top height). */
+  spotPos(p: Pos, out: THREE.Vector3): THREE.Vector3 {
+    const def = this.defAt(p);
+    if (!def) return hexToWorld(p, out, TILE_TOP);
+    return spaceToWorld(p, def, out, TILE_TOP);
+  }
+  /** The face-up space nearest to world (x, z), optionally only highlighted ones. */
+  spaceAt(x: number, z: number, onlyHighlighted = false): { pos: Pos; d: number } | null {
+    return nearestSpace(x, z, (h) => (this.tiles.get(key(h))?.faceUp ? this.defAt(h) : undefined),
+      onlyHighlighted ? (p) => this.moveSet.has(posKey(p)) : undefined);
+  }
+
+  /** Who stands on a space, in a stable order: wanderers by seat, then enemies by uid. */
+  private occupants(p: Pos): { seats: number[]; uids: number[] } {
     const g = this.game;
-    if (!g) return out;
-    let n = 0, idx = 0;
-    for (const p of g.players) if (p.hex.q === h.q && p.hex.r === h.r) { if (p.seat === seat) idx = n; n++; }
-    const hasEnemy = g.enemies.some((e) => e.hex.q === h.q && e.hex.r === h.r);
-    if (n > 1 || hasEnemy) {
-      const a = (idx / Math.max(1, n)) * Math.PI * 2 + 0.6;
-      const r = n > 1 ? SPREAD : SPREAD * 0.92;
-      out.x += Math.cos(a) * r; out.z += Math.sin(a) * r;
-      if (n === 1 && hasEnemy) { out.x -= 0.0; }
-    }
+    const seats: number[] = [], uids: number[] = [];
+    if (!g) return { seats, uids };
+    for (const x of g.players) if (samePos(x.hex, p)) seats.push(x.seat);
+    for (const e of g.enemies) if (samePos(e.hex, p)) uids.push(e.uid);
+    return { seats, uids };
+  }
+  private fan(i: number, n: number, out: THREE.Vector3): THREE.Vector3 {
+    if (n <= 1) return out;
+    const a = (i / n) * Math.PI * 2 + 0.7, r = SPREAD * (n > 2 ? 1.25 : 1);
+    out.x += Math.cos(a) * r; out.z += Math.sin(a) * r;
     return out;
   }
-  private placePiece(o: PieceObj, h: Hex): void { this.piecePos(o.seat, h, o.root.position); }
-  private enemyPos(o: EnemyObj, h: Hex, out: THREE.Vector3): THREE.Vector3 {
-    hexToWorld(h, out, TILE_TOP);
-    const g = this.game;
-    if (g) {
-      const others = g.enemies.filter((e) => e.hex.q === h.q && e.hex.r === h.r);
-      const hasPiece = g.players.some((p) => p.hex.q === h.q && p.hex.r === h.r);
-      if (others.length > 1 || hasPiece) {
-        const i = Math.max(0, others.findIndex((e) => e.uid === o.uid));
-        const a = Math.PI + 0.6 + i * 1.2;
-        out.x += Math.cos(a) * SPREAD; out.z += Math.sin(a) * SPREAD;
-      }
-    }
-    return out;
+  /** World spot for a piece on a space, fanned out when several share it. */
+  piecePos(seat: number, p: Pos, out: THREE.Vector3): THREE.Vector3 {
+    this.spotPos(p, out);
+    const o = this.occupants(p);
+    const i = o.seats.indexOf(seat);
+    return this.fan(i < 0 ? o.seats.length : i, Math.max(o.seats.length + o.uids.length, i < 0 ? o.seats.length + o.uids.length + 1 : 0), out);
   }
-  private placeEnemy(o: EnemyObj, h: Hex): void { this.enemyPos(o, h, o.root.position); }
+  private placePiece(o: PieceObj, p: Pos): void { this.piecePos(o.seat, p, o.root.position); }
+  private enemyPos(o: EnemyObj, p: Pos, out: THREE.Vector3): THREE.Vector3 {
+    this.spotPos(p, out);
+    const oc = this.occupants(p);
+    const n = oc.seats.length + oc.uids.length;
+    const i = oc.uids.indexOf(o.uid);
+    return this.fan(i < 0 ? n : oc.seats.length + i, i < 0 ? n + 1 : n, out);
+  }
+  private placeEnemyNow(o: EnemyObj, p: Pos): void { this.enemyPos(o, p, o.root.position); }
+
+  /** Shortest walk between two spaces over the board's space graph (for enemy moves). Ends included. */
+  private walk(a: Pos, b: Pos): Pos[] {
+    const g = this.game, c = this.content;
+    if (!g || !c || samePos(a, b)) return [a, b];
+    const gk = g.tiles.map((t) => `${t.hex.q},${t.hex.r}:${t.tile}`).join('|');
+    if (!this.graph || this.graph.key !== gk) this.graph = { key: gk, g: buildSpaceGraph(g.tiles, c.tiles) };
+    const graph = this.graph.g;
+    const prev = new Map<string, Pos | null>([[posKey(a), null]]);
+    const q: Pos[] = [a];
+    while (q.length) {
+      const x = q.shift()!;
+      if (samePos(x, b)) break;
+      for (const n of graph.get(posKey(x)) ?? []) if (!prev.has(posKey(n))) { prev.set(posKey(n), x); q.push(n); }
+    }
+    if (!prev.has(posKey(b))) return [a, b];
+    const out: Pos[] = [];
+    for (let x: Pos | null = b; x; x = prev.get(posKey(x)) ?? null) out.unshift(x);
+    return out.length > 6 ? [a, b] : out;
+  }
 
   // ------------------------------------------------------------------------------------------------- highlights / hover
-  setHighlights(move: Hex[], explore: Hex[]): void {
+  /** Glow rings: warm gold on reachable spaces, cool blue round flippable tiles. */
+  setHighlights(move: Pos[], explore: Hex[]): void {
+    this.moveSet.clear(); this.exploreSet.clear();
+    for (const p of move) this.moveSet.add(posKey(p));
+    for (const h of explore) this.exploreSet.add(key(h));
     let i = 0;
-    const take = (h: Hex, m: THREE.Material) => {
+    for (const h of explore) {
       let r = this.rings[i];
       if (!r) {
-        r = new THREE.Mesh(geo('b:hlRing', () => new THREE.RingGeometry(TILE_R * 0.78, TILE_R * 0.95, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2)), m);
+        r = new THREE.Mesh(geo('b:hlRing', () => new THREE.RingGeometry(TILE_R * 0.78, TILE_R * 0.95, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2)), this.ringExplore);
         r.renderOrder = 2; this.group.add(r); this.rings.push(r);
       }
-      r.material = m; r.visible = true;
+      r.visible = true;
       hexToWorld(h, r.position, TILE_TOP + 0.002);
       r.userData.hex = h;
       i++;
-    };
-    for (const h of move) take(h, this.ringMove);
-    for (const h of explore) take(h, this.ringExplore);
+    }
     for (; i < this.rings.length; i++) this.rings[i]!.visible = false;
+    i = 0;
+    for (const p of move) {
+      let r = this.spotRings[i];
+      if (!r) {
+        r = new THREE.Mesh(geo('b:spotRing', () => new THREE.RingGeometry(SPOT_R * HEX * 1.08, SPOT_R * HEX * 1.55, 28).rotateX(-Math.PI / 2)), this.ringMove);
+        r.renderOrder = 2; this.group.add(r); this.spotRings.push(r);
+      }
+      r.visible = true;
+      this.spotPos(p, r.position); r.position.y = TILE_TOP + 0.0025;
+      r.userData.pos = p;
+      i++;
+    }
+    for (; i < this.spotRings.length; i++) this.spotRings[i]!.visible = false;
+  }
+
+  /** Show the hover ring on a space (dragging / pointing at a spot). */
+  hoverSpace(p: Pos | null): void {
+    if (!p) { this.hoverRing.visible = false; return; }
+    this.hoverRing.visible = true;
+    this.spotPos(p, this.hoverRing.position); this.hoverRing.position.y = TILE_TOP + 0.003;
   }
 
   setHover(h: Hex | null, kind: 'tile' | 'piece' | 'enemy' | null, target: THREE.Object3D | null): void {
@@ -599,7 +787,7 @@ export class Board {
       this.labelTex.needsUpdate = true;
     }
     this.label.visible = true;
-    hexToWorld(h, this.label.position, TILE_TOP + 0.12);
+    hexToWorld(h, this.label.position, TILE_TOP + 0.09);
   }
   /** Scale the label with camera distance so it stays readable but small. */
   scaleLabel(dist: number): void { const s = clamp(dist * 0.22, 0.06, 0.4); this.label.scale.set(s, s * 0.1875, 1); }
@@ -612,7 +800,7 @@ export class Board {
     p.tex.needsUpdate = true;
     const po = this.pieces.get(seat);
     if (po) p.s.position.copy(po.root.position); else p.s.position.set(0, TILE_TOP, 0);
-    p.s.position.y += 0.1; p.t = 0; p.s.visible = true;
+    p.s.position.y += 0.06; p.t = 0; p.s.visible = true;
     p.s.userData.y0 = p.s.position.y;
   }
 
@@ -638,47 +826,109 @@ export class Board {
     });
   }
 
-  movePiece(seat: number, path: Hex[]): Promise<void> {
-    const o = this.pieces.get(seat);
-    if (!o || path.length === 0) return Promise.resolve();
-    o.anim = true;
-    const pts = path.map((h, i) => (i === path.length - 1 ? this.piecePos(seat, h, new THREE.Vector3()) : hexToWorld(h, new THREE.Vector3(), TILE_TOP)));
-    if (pts.length === 1) pts.unshift(o.root.position.clone());
-    const hop = this.reduced ? 0.22 : 0.34;
+  /** Hop a token through world points (one hop per space). */
+  private hopThrough(obj: THREE.Object3D, pts: THREE.Vector3[], hop: number, height: number, done: () => void): Promise<void> {
     let t = 0;
     return new Promise((res) => {
       this.anims.push((dt) => {
         t += dt / hop;
         const seg = Math.min(Math.floor(t), pts.length - 2), u = clamp(t - seg, 0, 1);
         const a = pts[seg]!, b = pts[seg + 1]!;
-        o.root.position.lerpVectors(a, b, smooth(u));
-        o.root.position.y = a.y + Math.sin(u * Math.PI) * (this.reduced ? 0.02 : 0.05);
-        if (t >= pts.length - 1) { o.anim = false; this.placePiece(o, o.hex); res(); return true; }
+        obj.position.lerpVectors(a, b, smooth(u));
+        obj.position.y = lerp(a.y, b.y, u) + Math.sin(u * Math.PI) * height;
+        if (t >= pts.length - 1) { done(); res(); return true; }
         return false;
       });
     });
   }
 
-  moveEnemy(uid: number, to: Hex): Promise<void> {
+  /** Walk a wanderer spot to spot along its path (the path may or may not start with where it stood). */
+  movePiece(seat: number, path: Pos[]): Promise<void> {
+    const o = this.pieces.get(seat);
+    if (!o) return Promise.resolve();
+    o.hold = false;
+    if (path.length === 0) { this.placePiece(o, o.hex); return Promise.resolve(); }
+    o.anim = true;
+    const pts = path.map((p, i) => (i === path.length - 1 ? this.piecePos(seat, p, new THREE.Vector3()) : this.spotPos(p, new THREE.Vector3())));
+    const start = o.root.position.clone();
+    if (pts[0]!.distanceTo(start) < 0.004) pts[0] = start; else pts.unshift(start);
+    if (pts.length < 2) pts.push(start.clone());
+    return this.hopThrough(o.root, pts, this.reduced ? 0.2 : 0.3, this.reduced ? 0.012 : 0.025, () => { o.anim = false; this.placeAll(); });
+  }
+
+  /** Move an enemy spot to spot from `from` to `to` (the shortest walk over the spaces). */
+  moveEnemy(uid: number, to: Pos, from?: Pos): Promise<void> {
     const o = this.enemies.get(uid);
     if (!o) return Promise.resolve();
+    o.hold = false;
+    const path = from ? this.walk(from, to) : [to];
     o.anim = true;
-    const a = o.root.position.clone(), b = this.enemyPos(o, to, new THREE.Vector3());
-    let t = 0; const dur = this.reduced ? 0.3 : 0.5;
+    const pts = path.map((p, i) => (i === path.length - 1 ? this.enemyPos(o, p, new THREE.Vector3()) : this.spotPos(p, new THREE.Vector3())));
+    pts[0] = o.root.position.clone();
+    if (pts.length < 2) pts.push(this.enemyPos(o, to, new THREE.Vector3()));
+    return this.hopThrough(o.root, pts, this.reduced ? 0.22 : 0.32, this.reduced ? 0.01 : 0.022, () => { o.anim = false; this.placeAll(); });
+  }
+
+  /** An enemy strikes a wanderer: a lunge at the piece, or (ranged) a small spark flying to it. */
+  enemyAttack(uid: number, seat: number, ranged: boolean): Promise<void> {
+    const o = this.enemies.get(uid), p = this.pieces.get(seat);
+    if (!o || !p) return Promise.resolve();
+    o.hold = false;
+    if (!o.anim) this.placeEnemyNow(o, o.hex);
+    o.glowT = Math.max(o.glowT, 0.8);
+    const a = o.root.position.clone(), b = p.root.position.clone();
+    if (ranged) {
+      if (!this.spark) {
+        this.spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffb060, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        this.spark.renderOrder = 12; this.group.add(this.spark);
+      }
+      const s = this.spark;
+      s.visible = true; s.scale.setScalar(0.03);
+      a.y += 0.03; b.y += 0.03;
+      let t = 0; const dur = this.reduced ? 0.35 : 0.5;
+      return new Promise((res) => {
+        this.anims.push((dt) => {
+          t += dt / dur; const u = clamp(t, 0, 1);
+          s.position.lerpVectors(a, b, u); s.position.y += Math.sin(u * Math.PI) * 0.05;
+          s.scale.setScalar(0.025 + u * 0.02);
+          if (u >= 1) { s.visible = false; res(); return true; }
+          return false;
+        });
+      });
+    }
+    o.anim = true;
+    const dir = b.clone().sub(a); const reach = Math.max(0, dir.length() - 0.012);
+    dir.normalize().multiplyScalar(this.reduced ? reach * 0.4 : reach * 0.8);
+    let t = 0; const dur = this.reduced ? 0.4 : 0.55;
     return new Promise((res) => {
       this.anims.push((dt) => {
         t += dt / dur; const u = clamp(t, 0, 1);
-        o.root.position.lerpVectors(a, b, smooth(u)); o.root.position.y = a.y + Math.sin(u * Math.PI) * 0.04;
-        if (u >= 1) { o.anim = false; this.placeEnemy(o, o.hex); res(); return true; }
+        const k = u < 0.4 ? easeOut(u / 0.4) : 1 - smooth((u - 0.4) / 0.6);
+        o.root.position.copy(a).addScaledVector(dir, k); o.root.position.y = a.y + Math.sin(k * Math.PI * 0.5) * 0.012;
+        o.tip.rotation.x = k * 0.25;
+        if (u >= 1) { o.root.position.copy(a); o.tip.rotation.x = 0; o.anim = false; res(); return true; }
         return false;
       });
     });
+  }
+
+  /** The end-of-round omen: enemies of these kinds stand up (if dormant) and glow as they act. */
+  omen(kinds: string[], acted: number[]): Promise<void> {
+    let any = false;
+    for (const o of this.enemies.values()) {
+      if (!kinds.includes(o.kind) && !acted.includes(o.uid)) continue;
+      any = true;
+      o.shown = o.active;
+      o.glowT = 1;
+    }
+    return new Promise((r) => setTimeout(r, any ? (this.reduced ? 500 : 900) : 200));
   }
 
   spawnEnemy(uid: number): Promise<void> {
     const o = this.enemies.get(uid);
     if (!o) return Promise.resolve();
     o.anim = true; let t = 0;
+    this.placeEnemyNow(o, o.hex);
     return new Promise((res) => {
       this.anims.push((dt) => {
         t += dt / 0.45; const u = clamp(t, 0, 1);
@@ -689,18 +939,21 @@ export class Board {
     });
   }
 
+  /** It falls over (tips onto its side), then sinks away. */
   killEnemy(uid: number): Promise<void> {
     const o = this.enemies.get(uid);
     if (!o) return Promise.resolve();
     o.anim = true; let t = 0;
+    const d0 = o.dim;
     return new Promise((res) => {
       this.anims.push((dt) => {
-        t += dt / 0.6; const u = clamp(t, 0, 1);
-        o.figure.rotation.z = smooth(u) * 1.5; o.root.position.y -= 0; o.root.scale.setScalar(ENEMY_S * (1 - smooth((u - 0.4) / 0.6) * 0.99));
+        t += dt / (this.reduced ? 0.6 : 0.9); const u = clamp(t, 0, 1);
+        this.tipTo(o, Math.max(d0, easeOut(u / 0.45) ** 2));
+        o.root.scale.setScalar(ENEMY_S * (1 - smooth((u - 0.55) / 0.45) * 0.99));
         if (u >= 1) {
-          o.anim = false; this.enemyGroup.remove(o.root);
-          if (!this.game?.enemies.some((e) => e.uid === uid)) this.enemies.delete(uid);
-          else { o.root.scale.setScalar(ENEMY_S); o.figure.rotation.z = 0; this.enemyGroup.add(o.root); this.placeEnemy(o, o.hex); }
+          o.anim = false;
+          if (!this.game?.enemies.some((e) => e.uid === uid)) { this.dropEnemy(o); this.enemies.delete(uid); }
+          else { o.dying = false; o.root.scale.setScalar(ENEMY_S); this.placeEnemyNow(o, o.hex); }
           res(); return true;
         }
         return false;
@@ -716,22 +969,39 @@ export class Board {
       this.anims.push((dt) => {
         t += dt / 1.0; const u = clamp(t, 0, 1);
         o.root.rotation.z = Math.sin(Math.min(1, u * 2) * Math.PI / 2) * 1.4 * (1 - smooth((u - 0.6) / 0.4));
-        if (u >= 1) { o.root.rotation.z = 0; o.anim = false; this.placePiece(o, o.hex); res(); return true; }
+        if (u >= 1) { o.root.rotation.z = 0; o.anim = false; o.hold = false; this.placeAll(); res(); return true; }
         return false;
       });
     });
+  }
+
+  /** Tip a token: 0 = upright, 1 = lying on its side, rolled over its base edge so it rests on the tile. */
+  private tipTo(o: EnemyObj, k: number): void {
+    const a = k * (Math.PI / 2 - 0.08);
+    o.tip.rotation.z = a;
+    // rotate about the base edge at x = -E_BASE (it stays on the tile), then centre the lying figure on its spot
+    o.tip.position.set(-E_BASE + E_BASE * Math.cos(a) + k * 0.028, E_BASE * Math.sin(a) * 0.98, 0);
   }
 
   setPower(side: FactionSide, to: number): void { this.markerTarget[side] = to; }
 
   update(dt: number, t: number): void {
     for (let i = this.anims.length - 1; i >= 0; i--) if (this.anims[i]!(dt)) this.anims.splice(i, 1);
-    // enemies: dormant ones lie tipped and dim
+    // enemies: active ones stand upright, dormant ones lie on their side, dimmer; standing up / falling is eased
     for (const e of this.enemies.values()) {
-      e.dim = lerp(e.dim, e.active ? 0 : 1, damp(4, dt));
-      if (!e.anim) e.figure.rotation.z = e.dim * 1.25;
-      e.figure.position.y = 0.01 + (1 - e.dim) * (Math.sin(t * 2 + e.uid) * 0.002);
-      e.figure.position.x = e.dim * 0.012;
+      const target = e.shown ? 0 : 1;
+      if (Math.abs(e.dim - target) > 0.0005) e.dim = Math.abs(e.dim - target) < 0.002 ? target : lerp(e.dim, target, damp(this.reduced ? 9 : 5, dt));
+      if (!(e.anim && e.dying)) this.tipTo(e, smooth(e.dim));
+      e.figure.position.y = 0.01 + (1 - e.dim) * (Math.sin(t * 2 + e.uid) * 0.0015);
+      if (Math.abs(e.dim - e.lastDim) > 0.002) {
+        e.lastDim = e.dim;
+        for (const x of e.mats) { x.m.color.copy(x.c).multiplyScalar(1 - 0.5 * e.dim); x.m.emissiveIntensity = x.e * (1 - 0.75 * e.dim); }
+      }
+      if (e.glowT > 0) {
+        e.glowT = Math.max(0, e.glowT - dt / (this.reduced ? 1.0 : 1.6));
+        e.glow.visible = e.glowT > 0;
+        (e.glow.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.sin(Math.min(1, e.glowT) * Math.PI * 0.5);
+      }
     }
     // power markers slide
     let moved = false;

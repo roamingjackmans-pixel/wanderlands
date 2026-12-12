@@ -1,5 +1,6 @@
 // Cards over the table for whatever the game is waiting on: encounters, dice rolls, results, the shop, level ups,
 // discards. Built from GameState.pending; only the named player gets live buttons, everyone else sees it read-only.
+import { agendaDetail, itemDetail, itemLines, withDetail } from './details';
 import type { Action, DieFace, GameState, Sigil } from '../core/types';
 import type { Content } from '../data';
 import { btn, h } from './dom';
@@ -127,7 +128,8 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
           if (!it) return null;
           return h('div', { class: 'card parchment item' },
             h('div', { class: 'display' }, it.name), h('div', { class: 'small muted' }, it.slot),
-            h('p', { class: 'small' }, it.text),
+            h('ul', { class: 'small does' }, ...itemLines(it).filter((l) => !l.startsWith('Worth') && !l.startsWith('Starting gear')).map((l) => h('li', null, l))),
+            h('p', { class: 'small flavor' }, it.text),
             btn(`Buy · ${x.buyPrice(id)}${x.buyPrice(id) < it.cost ? ` (was ${it.cost})` : ''}`, () => x.act({ a: 'buy', item: id }), { cls: 'small', disabled: !mine || (buyer?.glimmer ?? 0) < x.buyPrice(id) || p.interactions <= 0 }));
         })),
         sellable.length ? h('div', null, h('h3', null, 'Sell from your pack'),
@@ -148,8 +150,10 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
         h('p', null, p.what === 'agenda' ? 'Choose an agenda card to discard.' : 'Choose an item to leave behind.'),
         h('div', { class: 'row wrap' }, ...list.map((id) => {
           const label = p.what === 'agenda' ? c.agendas[id]?.title ?? id : c.items[id]?.name ?? id;
-          const tip = p.what === 'agenda' ? c.agendas[id]?.text : c.items[id]?.text;
-          return btn(label, () => x.act({ a: 'discard', id }), { disabled: !mine, title: tip });
+          const a = p.what === 'agenda' ? c.agendas[id] : undefined;
+          const it = p.what === 'item' ? c.items[id] : undefined;
+          return withDetail(h('span', { class: 'slot-wrap inline' }, btn(label, () => x.act({ a: 'discard', id }), { disabled: !mine })),
+            () => (a ? agendaDetail(a, c) : it ? itemDetail(it) : null));
         })),
         waiting);
     }

@@ -234,7 +234,6 @@ function checkInvariants(E: Engine, g: GameState, where: string): void {
   };
   const c = E.getContent(g.campaign);
   if (hasUndefined(g)) fail('undefined or non-finite number in state');
-  const tileKeys = new Set(g.tiles.map((t) => `${t.hex.q},${t.hex.r}`));
   const pend = g.pending;
   for (const p of g.players) {
     if (p.damage < 0 || p.wild < 0 || p.damage > p.maxHp || p.wild > p.maxHp) fail(`seat ${p.seat} damage ${p.damage} wild ${p.wild}`);
@@ -244,11 +243,12 @@ function checkInvariants(E: Engine, g: GameState, where: string): void {
     const busy = pend.kind !== 'none';
     if (p.inventory.length > 3 && !discarding('item') && !busy) fail(`seat ${p.seat} inventory ${p.inventory.length}`);
     if (p.agendas.length > 5 && !discarding('agenda') && !busy) fail(`seat ${p.seat} agendas ${p.agendas.length}`);
-    if (!tileKeys.has(`${p.hex.q},${p.hex.r}`)) fail(`seat ${p.seat} off board`);
+    if (!E.isSpace(g, p.hex)) fail(`seat ${p.seat} not on a space: ${JSON.stringify(p.hex)}`);
+    if (!g.tiles.find((t) => t.hex.q === p.hex.q && t.hex.r === p.hex.r)?.faceUp) fail(`seat ${p.seat} on a facedown tile`);
     if (new Set(p.sigils).size !== p.sigils.length || p.sigils.length > 7) fail(`seat ${p.seat} sigils ${p.sigils}`);
     if (p.revealed && !p.agendas.includes(p.revealed)) fail(`seat ${p.seat} revealed agenda not in hand`);
   }
-  for (const e of g.enemies) if (!tileKeys.has(`${e.hex.q},${e.hex.r}`)) fail(`enemy ${e.uid} off board`);
+  for (const e of g.enemies) if (!E.isSpace(g, e.hex)) fail(`enemy ${e.uid} not on a space: ${JSON.stringify(e.hex)}`);
   if (new Set(g.enemies.map((e) => e.uid)).size !== g.enemies.length) fail('duplicate enemy uid');
   if (pend.kind !== 'none' && pend.kind !== 'gameOver' && !g.players[pend.player]) fail(`pending.player ${pend.player}`);
   if (g.turn < 0 || g.turn >= g.players.length) fail(`turn ${g.turn}`);

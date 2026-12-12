@@ -8,7 +8,7 @@
 // follow-ups (level-up / discard prompts, automatic end of turn when actions run out, victory check).
 //
 // Choices made where the brief left room (all numbers in src/data/balance.ts):
-//  - Dormant enemies on your tile may also be fought (the fight wakes them); they never block or attack.
+//  - Dormant enemies on your space may also be fought (the fight wakes them); they never block or attack.
 //  - Fight hits needed = level (+1 armored), capped at the dice rolled so every enemy is beatable.
 //  - Perks: 'reroll' perks are passive (+1 reroll when their sigil is used), 'ignoreWound' perks cancel one wound
 //    per fight/attack, Effect[] perks are spent with {a:'usePerk'}.
@@ -16,15 +16,24 @@
 //  - {k:'endTurn'} sets actionsLeft to 0; the turn ends once the table is no longer waiting on anything.
 //  - startQuest from an encounter is owned by the acting player in rivals mode, shared otherwise.
 //  - A faction agenda drawn as the omen gives that faction OMEN_FACTION_POWER power (keeps games finite).
+//  - Spaces (src/core/spaces.ts): wanderers and enemies stand on a space of a tile. Encounters need the icon's space;
+//    quests work anywhere on the tile; exploring flips a facedown tile next to your tile; trading needs the same tile.
+//  - End of round: only enemies of the omen's kinds act. Each attacks its target (the nearest wanderer it does not
+//    ignore; ties → least HP left, then seat order), from 1 space away if ranged, else on the same space; otherwise it
+//    steps 1 space closer, and a blitz enemy that steps onto wanderers attacks each of them.
 import type {
   Action, Effect, EncounterCard, EncounterOption, EnemyState, FactionSide, GameEvent, GameState, Hex, ItemDef,
-  ItemSlot, Pending, PlayerState, Requirement, SetupOptions, Sigil, TraitRule,
+  ItemSlot, Pending, PlayerState, Pos, Requirement, SetupOptions, Sigil, TileDef, TraitRule,
 } from './types';
 import { SIGILS } from './types';
 import type { Content } from '../data';
 import { contentFor } from '../data';
 import { rand, randInt, shuffle } from './rng';
 import { distance, key, neighbors, same } from './hex';
+import { buildSpaceGraph, iconAt, posKey, samePos, spaceCount, spawnSpace, tileOf } from './spaces';
+import type { SpaceGraph } from './spaces';
+
+export type { SpaceGraph } from './spaces';
 import * as B from '../data/balance';
 import { SAVE_VERSION } from './save';
 import { goalFor, influence, teamInfluence } from './score';
@@ -82,6 +91,28 @@ const tileDef = (g: GameState, h: Hex) => {
 };
 const otherSide = (s: FactionSide): FactionSide => (s === 0 ? 1 : 0);
 
+// The space graph depends only on the board layout, so it is built once per campaign (and content object) and reused.
+const graphCache = new Map<string, { content: Content; n: number; graph: SpaceGraph }>();
+/** Which spaces touch which on this game's board (all tiles, face up or not). Cached per campaign layout. */
+export function spaceGraph(g: GameState): SpaceGraph {
+  const c = C(g);
+  const hit = graphCache.get(g.campaign);
+  if (hit && hit.content === c && hit.n === g.tiles.length) return hit.graph;
+  const graph = buildSpaceGraph(g.tiles, c.tiles);
+  graphCache.set(g.campaign, { content: c, n: g.tiles.length, graph });
+  return graph;
+}
+const touching = (g: GameState, p: Pos): Pos[] => spaceGraph(g).get(posKey(p)) ?? [];
+const faceUpAt = (g: GameState, h: Hex): boolean => !!tileAt(g, h)?.faceUp;
+/** A space on this tile (spawns and arrivals use the tile's own space numbering). */
+const spaceOn = (h: Hex, s: number): Pos => ({ q: h.q, r: h.r, s });
+/** Is this a real space of a tile on the board? */
+export function isSpace(g: GameState, p: Pos): boolean {
+  const t = tileAt(g, p);
+  if (!t || !Number.isInteger(p.s) || p.s < 0) return false;
+  return p.s < spaceCount(C(g).tiles[t.tile] ?? { id: t.tile });
+}
+
 function log(g: GameState, seat: number, text: string): void {
   g.log.push({ t: g.round, seat, text });
   if (g.log.length > B.LOG_KEEP) g.log.splice(0, g.log.length - B.LOG_KEEP);
@@ -118,9 +149,9 @@ function ignores(g: GameState, e: EnemyState, p: PlayerState): boolean {
   return alignment(g, p) === def.side;
 }
 
-/** Active enemies on a hex that are hostile to this player. */
-function hostileHere(g: GameState, h: Hex, p: PlayerState): EnemyState[] {
-  return g.enemies.filter((e) => e.active && same(e.hex, h) && !ignores(g, e, p));
+/** Active enemies on a space that are hostile to this player. */
+function hostileHere(g: GameState, at: Pos, p: PlayerState): EnemyState[] {
+  return g.enemies.filter((e) => e.active && samePos(e.hex, at) && !ignores(g, e, p));
 }
 
 function itemDef(g: GameState, id: string | null): ItemDef | undefined {
@@ -230,7 +261,7 @@ export function newGame(opts: SetupOptions): GameState {
     if (id) g.shopRow.push(id);
   }
 
-  const start = startHex(g);
+  const start = startPos(g);
   opts.players.forEach((o, seat) => {
     const w = c.wanderers[o.wanderer];
     const p: PlayerState = {
@@ -276,10 +307,11 @@ export function newGame(opts: SetupOptions): GameState {
   return g;
 }
 
-function startHex(g: GameState): Hex {
+/** Space 0 of the start tile: where every wanderer begins and wakes after a defeat. */
+function startPos(g: GameState): Pos {
   const c = C(g);
   const t = g.tiles.find((t) => c.tiles[t.tile]?.tags.includes('start')) ?? g.tiles[0];
-  return t ? { ...t.hex } : { q: 0, r: 0 };
+  return t ? spaceOn(t.hex, 0) : { q: 0, r: 0, s: 0 };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -328,11 +360,18 @@ function drawSigils(g: GameState, n: number): Sigil[] {
 // ---------------------------------------------------------------------------------------------------------------
 // Board
 
-function spawnEnemy(g: GameState, kind: string, h: Hex, active: boolean): void {
+function spawnEnemy(g: GameState, kind: string, at: Pos, active: boolean): void {
   if (!C(g).enemies[kind]) return;
   const uid = g.nextUid++;
-  g.enemies.push({ uid, kind, hex: { ...h }, active });
+  g.enemies.push({ uid, kind, hex: { q: at.q, r: at.r, s: at.s }, active });
   ev(g, { e: 'enemySpawn', uid });
+}
+
+/** The space where a tile's i-th enemy appears (its last spaces, away from the icons). */
+function spawnAt(g: GameState, h: Hex, i: number): Pos {
+  const t = tileAt(g, h);
+  const def: Pick<TileDef, 'id'> & { spaces?: number } = (t && C(g).tiles[t.tile]) || { id: t?.tile ?? '' };
+  return spaceOn(h, spawnSpace(def, i));
 }
 
 function flip(g: GameState, h: Hex): void {
@@ -340,50 +379,58 @@ function flip(g: GameState, h: Hex): void {
   if (!t || t.faceUp) return;
   t.faceUp = true;
   const def = C(g).tiles[t.tile];
-  ev(g, { e: 'flip', hex: { ...h } });
-  for (const kind of def?.spawns ?? []) spawnEnemy(g, kind, h, false);
+  ev(g, { e: 'flip', hex: { q: h.q, r: h.r } });
+  (def?.spawns ?? []).forEach((kind, i) => spawnEnemy(g, kind, spawnAt(g, h, i), false));
 }
 
-/** Tiles reachable this action: ≤ MOVE_STEPS, face-up only, heavy terrain costs all steps, enemies stop movement. */
-export function legalMoves(g: GameState, seat: number): Hex[] {
-  return [...reach(g, seat).values()].map((r) => r.hex);
+/**
+ * Spaces reachable with one move action: up to MOVE_SPACES along the space graph, face-up tiles only. Entering a
+ * space on another tile of heavy terrain costs HEAVY_TERRAIN_COST. An active hostile enemy stops you on its space.
+ */
+export function legalMoves(g: GameState, seat: number): Pos[] {
+  return [...reach(g, seat).values()].map((r) => r.pos);
 }
 
-interface Reach { hex: Hex; cost: number; path: Hex[] }
+interface Reach { pos: Pos; cost: number; path: Pos[] }
 function reach(g: GameState, seat: number): Map<string, Reach> {
   const p = g.players[seat];
   const out = new Map<string, Reach>();
   if (!p) return out;
-  const best = new Map<string, number>([[key(p.hex), 0]]);
-  const queue: Reach[] = [{ hex: p.hex, cost: 0, path: [p.hex] }];
+  const c = C(g);
+  const best = new Map<string, number>([[posKey(p.hex), 0]]);
+  const queue: Reach[] = [{ pos: p.hex, cost: 0, path: [p.hex] }];
   while (queue.length) {
     queue.sort((a, b) => a.cost - b.cost);
     const cur = queue.shift()!;
-    // an active hostile enemy stops you on its tile (you can enter, not pass)
-    if (cur.cost > 0 && hostileHere(g, cur.hex, p).length) continue;
-    for (const n of neighbors(cur.hex)) {
+    // an active hostile enemy stops you on its space (you can enter, not pass)
+    if (cur.cost > 0 && hostileHere(g, cur.pos, p).length) continue;
+    for (const n of touching(g, cur.pos)) {
       const t = tileAt(g, n);
       if (!t || !t.faceUp) continue;
-      const def = C(g).tiles[t.tile];
-      const step = def && B.HEAVY_TERRAIN.includes(def.terrain) ? B.MOVE_STEPS : 1;
+      let step = 1;
+      if (n.q !== cur.pos.q || n.r !== cur.pos.r) {
+        const def = c.tiles[t.tile];
+        if (def && B.HEAVY_TERRAIN.includes(def.terrain)) step = B.HEAVY_TERRAIN_COST;
+      }
       const cost = cur.cost + step;
-      if (cost > B.MOVE_STEPS) continue;
-      const k = key(n);
+      if (cost > B.MOVE_SPACES) continue;
+      const k = posKey(n);
       if ((best.get(k) ?? Infinity) <= cost) continue;
       best.set(k, cost);
-      const r = { hex: n, cost, path: [...cur.path, n] };
-      if (!same(n, p.hex)) out.set(k, r);
+      const at = { q: n.q, r: n.r, s: n.s };
+      const r = { pos: at, cost, path: [...cur.path, at] };
+      if (!samePos(n, p.hex)) out.set(k, r);
       queue.push(r);
     }
   }
   return out;
 }
 
-/** Adjacent facedown tiles. */
+/** Facedown tiles next to the tile you stand on (explore flips one). */
 export function explorable(g: GameState, seat: number): Hex[] {
   const p = g.players[seat];
   if (!p) return [];
-  return neighbors(p.hex).filter((n) => {
+  return neighbors(tileOf(p.hex)).filter((n) => {
     const t = tileAt(g, n);
     return !!t && !t.faceUp;
   });
@@ -402,20 +449,26 @@ function questsHere(g: GameState, seat: number): string[] {
   return out;
 }
 
-function fightable(g: GameState, seat: number): number[] {
-  const p = g.players[seat]!;
+/** Enemy uids this wanderer may fight: any on their space (dormant too), or an active one on a touching space if their weapon is ranged. */
+export function fightable(g: GameState, seat: number): number[] {
+  const p = g.players[seat];
+  if (!p) return [];
   const ranged = !!itemDef(g, p.equipped.weapon)?.ranged;
+  const near = ranged ? touching(g, p.hex) : [];
   return g.enemies
-    .filter((e) => {
-      const d = distance(e.hex, p.hex);
-      if (d === 0) return true; // dormant enemies on your tile may be fought too
-      return ranged && d === 1 && e.active;
-    })
+    .filter((e) => samePos(e.hex, p.hex) || (e.active && near.some((n) => samePos(n, e.hex))))
     .map((e) => e.uid);
 }
 
+/** The encounter icon on the space a wanderer stands on (or null). */
+export function iconHere(g: GameState, seat: number): 'wild' | 'town' | 'crypt' | null {
+  const p = g.players[seat];
+  const def = p ? tileDef(g, p.hex) : undefined;
+  return def ? iconAt(def, p!.hex.s) : null;
+}
+
 export interface Available {
-  move: Hex[];
+  move: Pos[];
   explore: Hex[];
   encounter: ('wild' | 'town' | 'crypt')[];
   quests: string[];
@@ -427,12 +480,10 @@ export function availableActions(g: GameState, seat: number): Available {
   const none: Available = { move: [], explore: [], encounter: [], quests: [], fight: [], camp: false };
   const p = g.players[seat];
   if (!p || g.pending.kind !== 'none' || g.turn !== seat || g.actionsLeft <= 0) return none;
-  const def = tileDef(g, p.hex);
   const safe = hostileHere(g, p.hex, p).length === 0;
   const encounter: ('wild' | 'town' | 'crypt')[] = [];
-  if (safe && g.usedEncounterThisTurn === false) {
-    for (const icon of def?.icons ?? []) if (g.decks[icon].length) encounter.push(icon);
-  }
+  const icon = iconHere(g, seat);
+  if (safe && g.usedEncounterThisTurn === false && icon && g.decks[icon].length) encounter.push(icon);
   return {
     move: legalMoves(g, seat),
     explore: explorable(g, seat),
@@ -466,8 +517,8 @@ function defeat(g: GameState, p: PlayerState): void {
   // Friendly rule: wildmagic stays, but never so much that you would be defeated again at once.
   if (p.wild >= p.maxHp) p.wild = p.maxHp - B.DEFEAT_WILD_GAP;
   const from = p.hex;
-  p.hex = startHex(g);
-  ev(g, { e: 'move', seat: p.seat, path: [from, p.hex] });
+  p.hex = startPos(g);
+  ev(g, { e: 'move', seat: p.seat, path: [from, { ...p.hex }] });
   p.defeats++;
   if (g.turn === p.seat && g.pending.kind !== 'gameOver') g.actionsLeft = 0;
 }
@@ -726,8 +777,8 @@ function runEffect(g: GameState, seat: number, e: Effect): void {
     case 'spawn': {
       if (e.where === 'here') spawnEnemy(g, e.enemy, p.hex, true);
       else if (e.tag) {
-        const t = nearestTileWithTag(g, p.hex, e.tag);
-        if (t) spawnEnemy(g, e.enemy, t.hex, true);
+        const t = nearestTileWithTag(g, tileOf(p.hex), e.tag);
+        if (t) spawnEnemy(g, e.enemy, spawnAt(g, t.hex, 0), true);
       }
       break;
     }
@@ -735,11 +786,12 @@ function runEffect(g: GameState, seat: number, e: Effect): void {
       for (const t of g.tiles) if (!t.faceUp && c.tiles[t.tile]?.tags.includes(e.tag)) flip(g, t.hex);
       break;
     case 'teleport': {
-      const t = nearestTileWithTag(g, p.hex, e.tag);
+      const t = nearestTileWithTag(g, tileOf(p.hex), e.tag);
       if (t) {
         flip(g, t.hex);
-        ev(g, { e: 'move', seat, path: [p.hex, { ...t.hex }] });
-        p.hex = { ...t.hex };
+        const to = spaceOn(t.hex, 0);
+        ev(g, { e: 'move', seat, path: [{ ...p.hex }, to] });
+        p.hex = { ...to };
       }
       break;
     }
@@ -878,17 +930,107 @@ function finishFight(g: GameState, seat: number, pend: Extract<Pending, { kind: 
   }
 }
 
-/** An enemy strikes a wanderer: one die per level (× ENEMY_ATTACK_DICE_PER_LEVEL), each wound = 1. */
-function enemyAttack(g: GameState, e: EnemyState, p: PlayerState): void {
+/** An enemy strikes a wanderer: level × ENEMY_ATTACK_DICE_PER_LEVEL + ENEMY_ATTACK_EXTRA_DICE dice, each wound = 1. */
+function enemyAttack(g: GameState, e: EnemyState, p: PlayerState, ranged = false): void {
   const def = C(g).enemies[e.kind];
-  const n = enemyLevel(g, e.kind) * B.ENEMY_ATTACK_DICE_PER_LEVEL;
+  e.active = true;
+  ev(g, { e: 'enemyAttack', uid: e.uid, seat: p.seat, ranged });
+  const n = enemyLevel(g, e.kind) * B.ENEMY_ATTACK_DICE_PER_LEVEL + B.ENEMY_ATTACK_EXTRA_DICE;
   const dice = Array.from({ length: n }, () => rollDie(g));
   ev(g, { e: 'dice', seat: p.seat, dice });
   const wounds = dice.filter((f) => B.DIE_FACES[f]!.wound).length;
   const taken = Math.max(0, wounds - armorOf(g, p) - perkCount(g, p, 'ignoreWound'));
-  log(g, p.seat, `${def?.name ?? e.kind} attacks ${p.name}${taken ? ` for ${taken}` : ' but misses'}.`);
+  log(g, p.seat, `${def?.name ?? e.kind} ${ranged ? 'shoots at' : 'attacks'} ${p.name}${taken ? ` for ${taken}` : ' but misses'}.`);
   hurt(g, p, taken, !!def?.abilities.includes('wild'));
 }
+
+/**
+ * Moves needed from `from` to every space, over face-up tiles (enemies ignore terrain costs and each other), with the
+ * previous space on a shortest path (for stepping along it). The start space counts even if its tile is facedown.
+ */
+function enemyBfs(g: GameState, from: Pos): Map<string, { d: number; prev: Pos | null }> {
+  const out = new Map<string, { d: number; prev: Pos | null }>([[posKey(from), { d: 0, prev: null }]]);
+  const queue: Pos[] = [from];
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]!;
+    const d = out.get(posKey(cur))!.d;
+    for (const n of touching(g, cur)) {
+      const k = posKey(n);
+      if (out.has(k) || !faceUpAt(g, n)) continue;
+      out.set(k, { d: d + 1, prev: cur });
+      queue.push(n);
+    }
+  }
+  return out;
+}
+
+const hpLeft = (p: PlayerState): number => p.maxHp - p.damage - p.wild;
+/** The omen class an enemy kind answers to (campaign specials name one of the 5 generic kinds; default: its own id). */
+export function omenClassOf(g: GameState, kind: string): string {
+  return C(g).enemies[kind]?.omenClass ?? kind;
+}
+
+/**
+ * The wanderer an enemy goes for: the nearest one (moves on the space graph) it does not ignore; ties → least HP left
+ * (Wildmagic counts against it), then seat order. Null if none can be reached.
+ */
+export function enemyTarget(g: GameState, uid: number): { seat: number; distance: number } | null {
+  const e = g.enemies.find((x) => x.uid === uid);
+  if (!e) return null;
+  return pickTarget(g, e, enemyBfs(g, e.hex));
+}
+function pickTarget(g: GameState, e: EnemyState, field: Map<string, { d: number }>): { seat: number; distance: number } | null {
+  let best: { seat: number; distance: number; hp: number } | null = null;
+  for (const p of g.players) {
+    if (ignores(g, e, p)) continue;
+    const d = field.get(posKey(p.hex))?.d;
+    if (d === undefined) continue;
+    const hp = hpLeft(p);
+    if (!best || d < best.distance || (d === best.distance && hp < best.hp)) best = { seat: p.seat, distance: d, hp };
+  }
+  return best ? { seat: best.seat, distance: best.distance } : null;
+}
+
+/** One activated enemy acts: attack if it can, else step 1 space toward its target (a blitz enemy then attacks). */
+function enemyActs(g: GameState, e: EnemyState): boolean {
+  const def = C(g).enemies[e.kind];
+  const field = enemyBfs(g, e.hex);
+  const t = pickTarget(g, e, field);
+  if (!t) return false;
+  const target = g.players[t.seat]!;
+  const ranged = !!def?.abilities.includes('ranged');
+  if (t.distance === 0 || (ranged && t.distance <= 1)) {
+    enemyAttack(g, e, target, t.distance > 0);
+    return true;
+  }
+  // walk back from the target to the enemy: the shortest path, enemy end first
+  const path: Pos[] = [];
+  let at: Pos | null = target.hex;
+  for (let guard = 0; at && !samePos(at, e.hex) && guard < 1000; guard++) {
+    path.unshift(at);
+    at = field.get(posKey(at))?.prev ?? null;
+  }
+  // up to ENEMY_STEPS spaces, never past the target's space; a blitz enemy attacks whoever it steps onto (and stops)
+  const blitz = !!def?.abilities.includes('blitz');
+  for (const step of path.slice(0, B.ENEMY_STEPS)) {
+    const to = { q: step.q, r: step.r, s: step.s };
+    ev(g, { e: 'enemyMove', uid: e.uid, from: { ...e.hex }, to: { ...to } });
+    e.hex = to;
+    const met = g.players.filter((p) => samePos(p.hex, to) && !ignores(g, e, p));
+    if (blitz && met.length) {
+      for (const p of met) enemyAttack(g, e, p);
+      break;
+    }
+    if (met.length) break; // reached a wanderer: it waits there (attacks at its next activation)
+    if (ranged && samePos(to, path[path.length - 2] ?? e.hex)) {
+      enemyAttack(g, e, target, true); // a ranged enemy that closes to a touching space shoots at once
+      break;
+    }
+  }
+  return true;
+}
+
+const plural = (name: string): string => (/^the /i.test(name) || /s$/.test(name) ? name : `${name}s`);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Turn flow
@@ -913,50 +1055,28 @@ function endOfRound(g: GameState): void {
     if (b <= a && (g.pending as Pending).kind !== 'gameOver') addPower(g, 1, B.RESHUFFLE_POWER, g.turn);
     if ((g.pending as Pending).kind === 'gameOver') return;
   }
-  const activates: string[] = [];
   if (omen) {
+    // the omen names enemy kinds: every enemy of those kinds wakes (stands up) and acts, oldest first; no one else acts
     const def = c.agendas[omen];
-    for (const e of g.enemies) {
-      if (def?.omen.includes(e.kind)) {
-        if (!e.active) activates.push(e.kind);
-        e.active = true;
-      }
+    const kinds = [...(def?.omen ?? [])];
+    const acting = g.enemies.filter((e) => kinds.includes(omenClassOf(g, e.kind))).sort((a, b) => a.uid - b.uid);
+    const activates: string[] = [];
+    for (const e of acting) {
+      if (!e.active && !activates.includes(e.kind)) activates.push(e.kind);
+      e.active = true;
     }
-    ev(g, { e: 'omen', agenda: omen, activates });
-    log(g, g.turn, `Omen: ${def?.title ?? omen}.`);
-  }
-  // active enemies act in spawn order
-  for (const e of [...g.enemies].sort((a, b) => a.uid - b.uid)) {
-    if (!e.active || !g.enemies.includes(e)) continue;
-    const def = c.enemies[e.kind];
-    const ranged = !!def?.abilities.includes('ranged');
-    const targets = g.players.filter((p) => !ignores(g, e, p));
-    if (!targets.length) continue;
-    const inRange = targets.filter((p) => distance(p.hex, e.hex) <= (ranged ? 1 : 0));
-    if (inRange.length) {
-      for (const p of inRange) enemyAttack(g, e, p);
-      continue;
+    const omenEv: Extract<GameEvent, { e: 'omen' }> = { e: 'omen', agenda: omen, kinds, activates, acted: [] };
+    ev(g, omenEv);
+    const names = kinds.map((k) => plural(c.enemies[k]?.name ?? k));
+    const title = def?.title ?? omen;
+    if (!kinds.length) log(g, g.turn, `Omen: ${title} — nothing stirs.`);
+    else if (!acting.length) log(g, g.turn, `Omen: ${title} — no ${names.join(' or ')} on the board.`);
+    else log(g, g.turn, `Omen: ${title} — ${names.join(' and ')} stir.`);
+    for (const e of acting) {
+      if (!g.enemies.includes(e)) continue;
+      if (enemyActs(g, e)) omenEv.acted.push(e.uid);
     }
-    let target = targets[0]!;
-    for (const p of targets) if (distance(p.hex, e.hex) < distance(target.hex, e.hex)) target = p;
-    let best: Hex | null = null;
-    let bd = distance(e.hex, target.hex);
-    for (const n of neighbors(e.hex)) {
-      if (!tileAt(g, n)) continue;
-      const d = distance(n, target.hex);
-      if (d < bd) {
-        bd = d;
-        best = n;
-      }
-    }
-    if (best) {
-      ev(g, { e: 'enemyMove', uid: e.uid, from: { ...e.hex }, to: { ...best } });
-      e.hex = { ...best };
-    }
-  }
-  if (omen) {
     g.discards.agendas.push(omen);
-    const def = c.agendas[omen];
     if (def?.rule.k === 'faction' && B.OMEN_FACTION_POWER && g.round % B.OMEN_POWER_EVERY === 0) addPower(g, def.rule.side, B.OMEN_FACTION_POWER, g.turn);
   }
   g.round++;
@@ -1177,18 +1297,23 @@ function step(g: GameState, seat: number, act: Action): string | null {
   if (g.actionsLeft <= 0) return 'No actions left.';
   switch (act.a) {
     case 'move': {
-      const r = reach(g, seat).get(key(act.to));
-      if (!r) return 'You cannot reach that tile.';
+      const r = reach(g, seat).get(posKey(act.to));
+      if (!r) return 'You cannot reach that space.';
       g.actionsLeft--;
-      p.hex = { ...act.to };
-      ev(g, { e: 'move', seat, path: r.path.map((h) => ({ ...h })) });
-      for (const h of r.path.slice(1)) {
-        const d = tileDef(g, h);
+      const to = { ...r.pos };
+      p.hex = { ...to };
+      ev(g, { e: 'move', seat, path: r.path.map((x) => ({ ...x })) });
+      // entering a blighted tile from another tile gives wildmagic
+      for (let i = 1; i < r.path.length; i++) {
+        const a = r.path[i - 1]!;
+        const b = r.path[i]!;
+        if (same(a, b)) continue;
+        const d = tileDef(g, b);
         if (d && B.BLIGHT_TERRAIN.includes(d.terrain)) hurt(g, p, B.BLIGHT_WILD, true);
       }
-      // aggressive enemies strike as you arrive
-      for (const e of hostileHere(g, p.hex, p)) {
-        if (c.enemies[e.kind]?.abilities.includes('aggressive') && same(p.hex, act.to)) enemyAttack(g, e, p);
+      // blitz enemies strike as you arrive on their space (unless the blight already sent you back to the start)
+      if (samePos(p.hex, to)) {
+        for (const e of hostileHere(g, p.hex, p)) if (c.enemies[e.kind]?.abilities.includes('blitz')) enemyAttack(g, e, p);
       }
       return null;
     }
@@ -1203,7 +1328,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
     }
     case 'encounter': {
       if (g.usedEncounterThisTurn) return 'One encounter per turn.';
-      if (!tileDef(g, p.hex)?.icons.includes(act.deck)) return 'There is nothing like that here.';
+      if (iconHere(g, seat) !== act.deck) return 'There is nothing like that on your space.';
       if (hostileHere(g, p.hex, p).length) return 'An enemy blocks you.';
       const id = g.decks[act.deck].shift();
       if (!id) return 'That deck is empty.';

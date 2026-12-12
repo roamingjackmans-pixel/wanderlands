@@ -162,7 +162,7 @@ describe.skipIf(!HAVE_SERVER)('netsync (host + 2 guests through the Shoallhell r
     expect(seenA).toEqual([...seenA].sort((x, y) => x - y));
 
     // guest intents reach the host with the right seat, in order
-    a.sendIntent({ a: 'move', to: { q: 1, r: 0 } });
+    a.sendIntent({ a: 'move', to: { q: 1, r: 0, s: 0 } });
     a.sendIntent({ a: 'endTurn' });
     b.sendIntent({ a: 'camp' });
     await until<void>(5000, 'intents at host', (fire) => {

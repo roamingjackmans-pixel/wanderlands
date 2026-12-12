@@ -9,8 +9,11 @@
 export type Sigil = 'M' | 'A' | 'G' | 'I' | 'C' | 'K' | 'S';
 export const SIGILS: Sigil[] = ['M', 'A', 'G', 'I', 'C', 'K', 'S'];
 
-/** Axial hex coordinates. Neighbours and distance live in src/core/hex.ts. */
+/** Axial hex coordinates of a tile. Neighbours and distance live in src/core/hex.ts. */
 export interface Hex { q: number; r: number }
+
+/** A space on a tile (each tile has 3–6; see src/core/spaces.ts). Wanderers and enemies stand on spaces. */
+export interface Pos { q: number; r: number; s: number }
 
 /** Where a rune die can strike. Enemies are weak in some zones; a die face hitting a weak zone is a hit. */
 export type Zone = 'crown' | 'heart' | 'hands' | 'feet';
@@ -128,7 +131,7 @@ export interface ItemDef {
   slot: ItemSlot;
   cost: number; // glimmer
   text: string;
-  /** weapon: sigils that grant rerolls in fights; ranged hits adjacent tiles. */
+  /** weapon: sigils that grant rerolls in fights; ranged also reaches enemies on a touching space. */
   sigils?: Sigil[];
   ranged?: boolean;
   /** weapon: extra zones every die counts as (makes hits easier). */
@@ -144,7 +147,11 @@ export interface ItemDef {
   tags?: string[]; // e.g. 'faction0', 'starter', 'rare'
 }
 
-export type EnemyAbility = 'aggressive' | 'armored' | 'wild' | 'ranged' | 'loot' | 'flee';
+/**
+ * blitz: fights you the moment it moves onto your space, or you onto its space. ranged: attacks from a neighbouring
+ * space when activated. Neither: it only attacks when activated while already on your space.
+ */
+export type EnemyAbility = 'blitz' | 'armored' | 'wild' | 'ranged' | 'loot' | 'flee';
 
 export interface EnemyDef {
   id: string;
@@ -152,6 +159,8 @@ export interface EnemyDef {
   /** Fixed level, or 'X': level = 1 + floor(power of `side` / 3). */
   level: number | 'X';
   side?: FactionSide; // belongs to a faction (aligned wanderers are ignored by it)
+  /** Which omen class it answers to (beast, raider, horror, faction0, faction1); default: its own id. Lets bosses act. */
+  omenClass?: string;
   weak: Zone[]; // zones where dice faces count as hits
   abilities: EnemyAbility[];
   text: string;
@@ -227,8 +236,10 @@ export interface TileDef {
   icons: SpaceIcon[];
   /** Tags quests and effects look for: e.g. 'start', 'saltglass', 'crater', 'tower'. */
   tags: string[];
-  /** Enemy kinds spawned (facedown/dormant) when this tile is revealed. */
+  /** Enemy kinds spawned (dormant) on this tile's last spaces when it is revealed. */
   spawns?: string[];
+  /** Spaces on this tile, 3–6 (default: picked from the id). Icons sit on the first spaces, in order. */
+  spaces?: number;
   text?: string;
 }
 
@@ -279,8 +290,8 @@ export interface TileState { hex: Hex; tile: string; faceUp: boolean }
 export interface EnemyState {
   uid: number;
   kind: string;
-  hex: Hex;
-  active: boolean; // dormant (facedown) enemies don't move or fight until activated
+  hex: Pos; // the space it stands on
+  active: boolean; // dormant enemies lie on their side and don't move or fight until an omen activates their kind
 }
 
 export interface QuestState { id: string; step: number; done: boolean; failed: boolean; owner: number | null }
@@ -289,7 +300,7 @@ export interface PlayerState {
   seat: number; // 0..3 around the table
   name: string;
   wanderer: string;
-  hex: Hex;
+  hex: Pos; // the space the wanderer stands on
   maxHp: number;
   damage: number; // hit points lost
   wild: number; // wildmagic absorbed; defeated when damage + wild >= maxHp
@@ -362,12 +373,13 @@ export interface GameState {
 }
 
 export type GameEvent =
-  | { e: 'move'; seat: number; path: Hex[] }
+  | { e: 'move'; seat: number; path: Pos[] }
   | { e: 'flip'; hex: Hex }
   | { e: 'dice'; seat: number; dice: number[]; rerolled?: number[] }
   | { e: 'damage'; seat: number; n: number; wild?: boolean }
   | { e: 'heal'; seat: number; n: number }
-  | { e: 'enemyMove'; uid: number; from: Hex; to: Hex }
+  | { e: 'enemyMove'; uid: number; from: Pos; to: Pos }
+  | { e: 'enemyAttack'; uid: number; seat: number; ranged: boolean } // an enemy strikes a wanderer (its dice follow as a 'dice' event or damage)
   | { e: 'enemySpawn'; uid: number }
   | { e: 'enemyDie'; uid: number }
   | { e: 'defeated'; seat: number }
@@ -375,12 +387,13 @@ export type GameEvent =
   | { e: 'levelUp'; seat: number }
   | { e: 'item'; seat: number; id: string }
   | { e: 'quest'; id: string; done: boolean }
-  | { e: 'omen'; agenda: string; activates: string[] }
+  /** End of round: the omen names enemy kinds; every one of them on the board activates (none on the board: still shown). */
+  | { e: 'omen'; agenda: string; kinds: string[]; activates: string[]; acted: number[] }
   | { e: 'story'; title: string; text: string };
 
 /** What a player (or a guest over the network) asks the rules to do. Only the host's engine applies these. */
 export type Action =
-  | { a: 'move'; to: Hex } // up to 2 spaces (path checked by the engine)
+  | { a: 'move'; to: Pos } // up to 2 spaces (path checked by the engine)
   | { a: 'explore'; hex: Hex } // flip an adjacent facedown tile
   | { a: 'encounter'; deck: 'wild' | 'town' | 'crypt' }
   | { a: 'quest'; questId: string } // quest action at your tile

@@ -19,7 +19,7 @@ const names = {
 
 function player(p: Partial<PlayerState> = {}): PlayerState {
   return {
-    seat: 0, name: 'Pip', wanderer: 'w', hex: { q: 0, r: 0 }, maxHp: 16, damage: 0, wild: 0, xp: 0, sigils: ['M'], perks: [], traits: [],
+    seat: 0, name: 'Pip', wanderer: 'w', hex: { q: 0, r: 0, s: 0 }, maxHp: 16, damage: 0, wild: 0, xp: 0, sigils: ['M'], perks: [], traits: [],
     equipped: { weapon: null, apparel: null, familiar: null }, inventory: [], glimmer: 3, agendas: [], revealed: null, kills: 0, questsDone: 0,
     bot: false, defeats: 0, ...p,
   };
@@ -192,7 +192,7 @@ describe('profile tips and panels', () => {
     expect(migrateProfile({ look: { name: 'A' }, totals: { runs: 3, wins: 0 } }).tipsDone).toBe(true);
     const p = migrateProfile({ tipsDone: false, fold: { quests: true, log: 'x' }, totals: { runs: 3 } });
     expect(p.tipsDone).toBe(false);
-    expect(p.fold).toEqual({ quests: true, log: false });
+    expect(p.fold).toEqual({ quests: true, log: false, track: false });
     expect(migrateProfile({ settings: { pushToTalk: 'Escape' } }).settings.pushToTalk).toBeNull();
     expect(migrateProfile({ look: 'bad', settings: 5, totals: 'x' }).created).toBe(false);
   });

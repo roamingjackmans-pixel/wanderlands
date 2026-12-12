@@ -59,7 +59,7 @@ export const VERDANT: CampaignDef = {
 
   tiles: [
     {
-      id: 'verdant-cogsbridge', name: 'Cogsbridge Commons', terrain: 'plains', icons: ['town'], tags: ['start', 'parley'],
+      id: 'verdant-cogsbridge', name: 'Cogsbridge Commons', terrain: 'plains', spaces: 5, icons: ['town'], tags: ['start', 'parley'],
       text: 'A market built inside a fallen iron bridge. Golem-wardens and druid-heralds glare at each other across the turnip stalls.',
     },
     {
@@ -123,7 +123,7 @@ export const VERDANT: CampaignDef = {
       text: 'Red dust, red sky, red rain. The golems that wander in here come out a different colour, or not at all.',
     },
     {
-      id: 'verdant-sporehall', name: 'The Sporehall', terrain: 'forest', icons: ['town'], tags: ['sporehall'],
+      id: 'verdant-sporehall', name: 'The Sporehall', terrain: 'forest', spaces: 4, icons: ['town'], tags: ['sporehall'],
       text: 'A town inside a mushroom the size of a cathedral. Rent is paid in compost and gossip.',
     },
     {
@@ -147,7 +147,7 @@ export const VERDANT: CampaignDef = {
       text: 'A meadow growing out of a shattered glass dome. Fey knights picnic here, armed.',
     },
     {
-      id: 'verdant-mill', name: 'Mill of Many Gears', terrain: 'ruins', icons: ['town'], tags: ['mill'],
+      id: 'verdant-mill', name: 'Mill of Many Gears', terrain: 'ruins', spaces: 4, icons: ['town'], tags: ['mill'],
       text: 'A water mill bolted to a golem torso. It grinds flour, gossip and, on bad days, visitors.',
     },
     {
@@ -178,7 +178,7 @@ export const VERDANT: CampaignDef = {
 
   enemies: [
     {
-      id: 'beast', name: 'Bramblehound', level: 1, weak: ['heart', 'feet'], abilities: ['aggressive'],
+      id: 'beast', name: 'Bramblehound', level: 1, weak: ['heart', 'feet'], abilities: ['blitz'],
       text: 'A dog-shaped thicket with a bark worse than its bite. Its bite is also bad.',
       look: { body: 'beast', color: 0x5d7a2e },
     },
@@ -188,7 +188,7 @@ export const VERDANT: CampaignDef = {
       look: { body: 'humanoid', color: 0x8c5a32 },
     },
     {
-      id: 'horror', name: 'Hollowbark Gloam', level: 3, weak: ['heart'], abilities: ['wild', 'aggressive'],
+      id: 'horror', name: 'Hollowbark Gloam', level: 3, weak: ['heart'], abilities: ['wild', 'blitz'],
       text: 'A tree that grew around a ghost and kept it. It hums lullabies in the voices of people who walked too close.',
       look: { body: 'blob', color: 0x3b3a52 },
     },
@@ -198,22 +198,22 @@ export const VERDANT: CampaignDef = {
       look: { body: 'golem', color: 0x9aa3ad },
     },
     {
-      id: 'faction1', name: 'Court Thornknight', level: 'X', side: 1, weak: ['feet', 'hands'], abilities: ['aggressive', 'flee'],
+      id: 'faction1', name: 'Court Thornknight', level: 'X', side: 1, weak: ['feet', 'hands'], abilities: ['blitz', 'flee'],
       text: 'A fey knight in bark armour riding a stag that is, on closer inspection, mostly hedge.',
       look: { body: 'humanoid', color: 0x4fa34a },
     },
     {
-      id: 'verdant-mosswyrm', name: 'Ondrel the Moss-Wyrm', level: 4, weak: ['crown'], abilities: ['armored', 'wild', 'aggressive'],
+      id: 'verdant-mosswyrm', name: 'Ondrel the Moss-Wyrm', level: 4, omenClass: 'horror', weak: ['crown'], abilities: ['armored', 'wild', 'blitz'],
       text: 'A dragon made of a hillside. Flowers bloom where it exhales and wither where it inhales. It has been asleep for a century and woke up cranky.',
       look: { body: 'beast', color: 0x6f9a3a },
     },
     {
-      id: 'verdant-hydra', name: 'The Clockwork Hydra', level: 3, weak: ['heart', 'hands'], abilities: ['armored', 'ranged'],
+      id: 'verdant-hydra', name: 'The Clockwork Hydra', level: 3, omenClass: 'faction0', weak: ['heart', 'hands'], abilities: ['armored', 'ranged'],
       text: 'A Conclave waterworks pump that was given too many heads and not enough supervision. Cut one off and two more are ordered from the catalogue.',
       look: { body: 'golem', color: 0xb5823c },
     },
     {
-      id: 'verdant-lanternmoth', name: 'Lantern-Moth Swarm', level: 2, weak: ['crown', 'feet'], abilities: ['flee', 'wild'],
+      id: 'verdant-lanternmoth', name: 'Lantern-Moth Swarm', level: 2, omenClass: 'beast', weak: ['crown', 'feet'], abilities: ['flee', 'wild'],
       text: 'A cloud of moths that glow with soaked-up wildmagic. They are drawn to bright ideas, and you just had one.',
       look: { body: 'flyer', color: 0xe8d36a },
     },

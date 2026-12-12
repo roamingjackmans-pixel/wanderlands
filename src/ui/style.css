@@ -390,3 +390,21 @@ button.tag { cursor: pointer; min-height: 30px; }
 .detail-tip .rule { background: rgba(232,166,74,.18); border-radius: 6px; padding: 4px 6px; }
 .hud .sigils .sigil { cursor: help; }
 .hud .sigils .sigil:focus-visible { outline: 2px solid #e8a64a; outline-offset: 2px; }
+.slot-wrap.inline { display: inline-block; }
+.shop-row .item .does { margin: 4px 0; padding-left: 16px; text-align: left; }
+.shop-row .item .does li { margin: 2px 0; }
+.shop-row .item .flavor { font-style: italic; opacity: .8; }
+.top .turn { position: relative; padding-right: 40px; }
+.top .fold-toggle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); min-width: 36px; min-height: 36px; border-radius: 8px; border: 1px solid rgba(232,166,74,.45); background: rgba(0,0,0,.25); color: inherit; font-size: 16px; cursor: pointer; }
+.top .fold-toggle:hover, .top .fold-toggle:focus-visible { background: rgba(232,166,74,.25); outline: none; }
+.top.folded { padding-top: 6px; padding-bottom: 6px; }
+/* ---- end-of-round omen card (app.ts showOmen) */
+.omen-card { position: fixed; z-index: 6; left: 50%; top: 200px; transform: translateX(-50%); min-width: 260px; max-width: min(520px, 90vw); padding: 10px 18px 12px;
+  border-radius: 10px; background: rgba(30, 16, 24, .94); border: 1px solid #b07ad8; box-shadow: 0 0 24px rgba(150, 90, 220, .35), 0 8px 20px rgba(0, 0, 0, .55);
+  text-align: center; pointer-events: none; animation: omen-in .35s ease-out; transition: opacity .5s; }
+.omen-card.out { opacity: 0; }
+.omen-card .omen-head { font-size: 1.08em; }
+.omen-card .omen-tag { display: inline-block; padding: 1px 8px; margin-right: 4px; border-radius: 6px; background: #6a3a9a; color: #f4e4ff; font-size: .78em; letter-spacing: .08em; text-transform: uppercase; vertical-align: 2px; }
+.omen-card .omen-line { margin-top: 4px; }
+@keyframes omen-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .omen-card { animation: none; } }

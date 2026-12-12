@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { FORE, UPPER, reach } from '../src/scene/avatar';
-import { HEX, SEAT_R, SIDE_TILT, hexToWorld, mergeStatic, seatAngle, seatToWorld, setViewSeat, worldToHex } from '../src/scene/util';
+import { HEX, SEAT_R, SIDE_TILT, hexToWorld, mergeStatic, nearestSpace, seatAngle, seatToWorld, setViewSeat, spaceToWorld, worldToHex } from '../src/scene/util';
+import { localSpaces, spaceCount } from '../src/core/spaces';
 
 describe('seat layout', () => {
   it('keeps you and the far seat opposite and pulls the side seats toward the far side', () => {
@@ -40,6 +41,41 @@ describe('hex maths', () => {
     const v = new THREE.Vector3();
     hexToWorld({ q: 3, r: 0 }, v);
     expect(Math.hypot(v.x, v.z) + HEX).toBeLessThan(0.8);
+  });
+});
+
+describe('spaces on the board', () => {
+  const SPOT_R = 0.16; // board.ts spot radius, hex units
+  const defs = Array.from({ length: 40 }, (_, i) => ({ id: `tile-${i}` }));
+  it('spots sit inside their tile and never overlap', () => {
+    for (const d of defs) {
+      const sp = localSpaces(d);
+      expect(sp.length).toBe(spaceCount(d));
+      for (const a of sp) expect(Math.hypot(a.x, a.y) + SPOT_R).toBeLessThan(0.82); // the drawn tile's inradius
+      for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) expect(Math.hypot(sp[i]!.x - sp[j]!.x, sp[i]!.y - sp[j]!.y)).toBeGreaterThan(SPOT_R * 2.2);
+    }
+  });
+  it('world spot of a space is its tile centre plus the layout offset, and picking finds it again', () => {
+    const v = new THREE.Vector3(), c = new THREE.Vector3();
+    const at = new Map<string, { id: string }>();
+    let i = 0;
+    for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) at.set(`${q},${r}`, defs[i++ % defs.length]!);
+    const defOf = (h: { q: number; r: number }) => at.get(`${h.q},${h.r}`);
+    for (const [k, d] of at) {
+      const [q, r] = k.split(',').map(Number) as [number, number];
+      localSpaces(d).forEach((l, s) => {
+        spaceToWorld({ q, r, s }, d, v);
+        hexToWorld({ q, r }, c);
+        expect(v.x - c.x).toBeCloseTo(l.x * HEX, 9);
+        expect(v.z - c.z).toBeCloseTo(l.y * HEX, 9);
+        const hit = nearestSpace(v.x + HEX * 0.05, v.z - HEX * 0.04, defOf)!;
+        expect(hit.pos).toEqual({ q, r, s });
+      });
+    }
+    expect(nearestSpace(5, 5, defOf)).toBeNull();
+    // a filter limits picking to (say) highlighted spaces
+    const only = nearestSpace(0, 0, defOf, (p) => p.q === 1 && p.r === 0)!;
+    expect(only.pos.q).toBe(1);
   });
 });
 

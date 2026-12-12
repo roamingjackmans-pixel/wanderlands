@@ -1,7 +1,8 @@
 // Standalone table demo: open /games/wanderlands/scene-demo.html (or any page importing this with ?scene-demo).
 // Builds a hand-made GameState-like board and content so the table can be viewed without the rest of the game.
 // Dev handle: window.__demo = { table, game, content, look } for screenshots and poking from the console.
-import type { AvatarLook, CampaignDef, EnemyDef, GameState, Hex, Terrain, TileDef, WandererDef } from '../core/types';
+import type { AvatarLook, CampaignDef, EnemyDef, GameState, Pos, Terrain, TileDef, WandererDef } from '../core/types';
+import { buildSpaceGraph, posKey } from '../core/spaces';
 import type { Content } from '../data';
 import { Table } from './table';
 
@@ -41,21 +42,21 @@ export function demoContent(): Content {
 }
 
 export function demoGame(c: Content): GameState {
-  const P = (seat: number, w: string, hex: Hex) => ({
+  const P = (seat: number, w: string, hex: Pos) => ({
     seat, name: ['You', 'Brakka', 'Quill', 'Moss'][seat]!, wanderer: w, hex, maxHp: 16, damage: 0, wild: 0, xp: 0, sigils: [], perks: [], traits: [],
     equipped: { weapon: null, apparel: null, familiar: null }, inventory: [], glimmer: 4, agendas: [], revealed: null, kills: 0, questsDone: 0, bot: false, defeats: 0,
   });
   return {
     version: 1, seed: 1, rngState: 1, campaign: 'demo', mode: 'rivals', round: 2, turn: 0, actionsLeft: 2, usedEncounterThisTurn: false, campsThisTurn: 0,
-    players: [P(0, 'sirelle', { q: 0, r: 1 }), P(1, 'grukka', { q: 1, r: 0 }), P(2, 'nib', { q: 0, r: 0 }), P(3, 'pell', { q: -1, r: 0 })],
+    players: [P(0, 'sirelle', { q: 0, r: 1, s: 0 }), P(1, 'grukka', { q: 1, r: 0, s: 1 }), P(2, 'nib', { q: 0, r: 0, s: 1 }), P(3, 'pell', { q: 0, r: 0, s: 1 })],
     tiles: c.campaign.layout.map((l) => ({ hex: l.hex, tile: l.tile, faceUp: !!l.faceUp })),
     enemies: [
-      { uid: 1, kind: 'e-beast', hex: { q: 1, r: -1 }, active: true },
-      { uid: 2, kind: 'e-humanoid', hex: { q: -1, r: 2 }, active: true },
-      { uid: 3, kind: 'e-blob', hex: { q: 2, r: 0 }, active: false },
-      { uid: 4, kind: 'e-flyer', hex: { q: -2, r: 1 }, active: true },
-      { uid: 5, kind: 'e-golem', hex: { q: 0, r: -2 }, active: true },
-      { uid: 6, kind: 'e-undead', hex: { q: 1, r: 1 }, active: true },
+      { uid: 1, kind: 'e-beast', hex: { q: 1, r: -1, s: 0 }, active: true },
+      { uid: 2, kind: 'e-humanoid', hex: { q: -1, r: 2, s: 1 }, active: true },
+      { uid: 3, kind: 'e-blob', hex: { q: 1, r: 0, s: 2 }, active: false },
+      { uid: 4, kind: 'e-flyer', hex: { q: -1, r: 1, s: 0 }, active: true },
+      { uid: 5, kind: 'e-golem', hex: { q: 0, r: -1, s: 2 }, active: false },
+      { uid: 6, kind: 'e-undead', hex: { q: 1, r: 0, s: 1 }, active: true },
     ],
     nextUid: 7, power: [4, 7], firedPowerEvents: [], quests: [], flags: [],
     decks: { wild: [], town: [], crypt: [], items: [], agendas: [], perks: [], sigils: [] }, discards: { agendas: [], items: [] }, shopRow: [],
@@ -76,15 +77,28 @@ export function startDemo(canvas: HTMLCanvasElement): Table {
   const table = new Table(canvas);
   table.setSeats(DEMO_LOOKS, 0);
   table.setGame(game, content);
-  table.setHighlights([{ q: 0, r: 2 }, { q: 1, r: 1 }, { q: -1, r: 1 }], [{ q: 1, r: 2 }, { q: -1, r: 3 }]);
+  // reachable: up to 2 spaces from my piece over face-up tiles; flippable: face-down tiles next to my tile
+  const graph = buildSpaceGraph(game.tiles, content.tiles);
+  const up = (p: Pos) => game.tiles.some((t) => t.faceUp && t.hex.q === p.q && t.hex.r === p.r);
+  const reach = (from: Pos): Pos[] => {
+    const seen = new Map<string, Pos>([[posKey(from), from]]);
+    let front = [from];
+    for (let d = 0; d < 2; d++) front = front.flatMap((p) => (graph.get(posKey(p)) ?? []).filter((n) => up(n) && !seen.has(posKey(n)) && (seen.set(posKey(n), n), true)));
+    seen.delete(posKey(from));
+    return [...seen.values()];
+  };
+  const me = game.players[0]!.hex;
+  const flippable = game.tiles.filter((t) => !t.faceUp && Math.abs(t.hex.q - me.q) + Math.abs(t.hex.r - me.r) + Math.abs(t.hex.q + t.hex.r - me.q - me.r) <= 4).map((t) => t.hex);
+  table.setHighlights(reach(me), flippable);
   table.setDragEnabled(true);
   table.onHexClick = (h) => console.log('hex', h.q, h.r);
+  table.onSpaceClick = (p) => { console.log('space', p.q, p.r, p.s); game.players[0]!.hex = p; table.setGame(game, content); table.setHighlights(reach(p), flippable); };
   table.onEnemyClick = (u) => console.log('enemy', u);
   table.onDieClick = (i) => console.log('die', i);
-  table.onPieceDrop = (h) => {
-    const me = game.players[0]!;
-    me.hex = h;
+  table.onPieceDrop = (p) => {
+    game.players[0]!.hex = p;
     table.setGame(game, content);
+    table.setHighlights(reach(p), flippable);
   };
   (window as unknown as { __demo: unknown }).__demo = { table, game, content, looks: DEMO_LOOKS };
   return table;

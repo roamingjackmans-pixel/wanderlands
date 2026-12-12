@@ -6,24 +6,33 @@ the values below are the current ones. Bot balance results: `docs/balance/report
 ## Setup
 - The board is the campaign layout. The start tile (tag `start`, at 0,0) and any `faceUp` tiles begin revealed; their
   enemies spawn **dormant**.
-- Each wanderer starts on the start tile with **16 HP**, their starting sigil, trait and gear (weapon, apparel and
+- Each wanderer starts on **space 0 of the start tile** with **16 HP**, their starting sigil, trait and gear (weapon, apparel and
   familiar equipped, anything else in the pack), **4 glimmer** and **1 agenda card**.
 - Shuffled decks: wild / town / crypt encounters, items (everything with a cost above 0 that is not tagged `starter`),
   agendas (cards needing more players than are at the table are removed), perks, and a sigil bag (2 of each sigil, less
   the starting sigils). The shop row shows 4 items. The campaign's starting quests are shared by everyone.
 - Both factions start at 0 power.
 
+## Spaces
+Every hex tile holds **3–6 spaces** (`src/core/spaces.ts`; a tile's `spaces` sets it, otherwise it is picked from the
+tile id). Town tiles have at least 4, the start tile 5. A tile's icon sits on its **first space** (space 0); its
+enemies appear on its **last spaces**. Spaces touch inside a tile by its layout (3: all touch; 4: a ring; 5–6: a centre
+touching a ring), and across each tile edge the closest pair of spaces touch (often a second pair too). Wanderers and
+enemies always stand on a space.
+
 ## A turn
 **2 actions**, in any mix, repeats allowed. When the actions run out the turn passes by itself.
-- **Move**: up to 2 steps over face-up tiles. Mountain and marsh take both steps to enter. You may step onto a tile
-  with an awake hostile enemy, but you stop there. Each blighted tile entered gives 1 Wildmagic (ward cancels it).
-  Aggressive enemies attack as soon as you arrive on their tile.
-- **Explore**: flip an adjacent hidden tile. Its enemies appear dormant.
-- **Encounter**: needs the tile's icon (town / wild / crypt) and no awake hostile enemy there. Once per turn. Draws the
-  top card of that deck.
-- **Quest**: on a tile whose tag matches the current step of an open quest, opens that quest's library card.
-- **Fight**: any enemy on your tile (a dormant one wakes up), or an awake enemy next to you if your weapon is ranged.
-- **Camp**: no awake hostile enemy on your tile. Heals 3. At most twice a turn. After camping, you can trade items and
+- **Move**: up to **3 spaces** along touching spaces, face-up tiles only. Entering a space on another tile whose
+  terrain is mountain or marsh costs **2** of the 3. You may step onto a space with an awake hostile enemy, but you
+  stop there (you can't pass through it). Each time you enter a blighted tile from another tile you take 1 Wildmagic
+  (ward cancels it). **Blitz** enemies attack as soon as you arrive on their space.
+- **Explore**: flip a hidden tile next to the tile you stand on (from any of its spaces). Its enemies appear dormant.
+- **Encounter**: stand on the space holding the icon (town / wild / crypt), with no awake hostile enemy on that space.
+  Once per turn. Draws the top card of that deck.
+- **Quest**: anywhere on a tile whose tag matches the current step of an open quest; opens that quest's library card.
+- **Fight**: any enemy on your space (a dormant one wakes up), or an awake enemy on a touching space if your weapon is
+  ranged.
+- **Camp**: no awake hostile enemy on your space. Heals 3. At most twice a turn. After camping, you can trade items and
   glimmer with wanderers on the same tile this turn.
 - **Free** (no action needed): drink a potion, equip an item from your pack, use a perk, reveal a faction agenda, end
   your turn early.
@@ -61,23 +70,35 @@ unless marked keep (then they go to the bottom of their deck).
 
 ## Enemies and omens
 - Enemy level is fixed, or **X** = 1 + floor(that faction's power / 3), at most 4.
-- **End of round** (after every seat has played):
-  1. Draw the top agenda card as the **omen**. Every enemy whose kind is on the omen wakes up.
-  2. Every awake enemy, oldest first, attacks wanderers on its tile (or adjacent ones, if ranged). If none are in
-     range, it moves one tile toward the nearest wanderer it does not ignore.
-  3. The omen goes to the agenda discard. If it was a faction agenda, that faction gains **+1 power**.
-- **Enemy attack**: 1 die per enemy level. Each wound face does 1 damage (armor and ignore-wound perks cancel wounds;
+- **End of round** (after every seat has played): an **activation**.
+  1. Draw the top agenda card as the **omen**. Its omen list names enemy classes: beast, raider, horror, faction0,
+     faction1. Campaign specials answer to one of them (`omenClass`: bosses mostly horror). Every enemy of those classes on
+     the board wakes (stands up) and acts; **no other enemy acts**, awake or not. If none of those kinds are on the
+     board, nothing happens, but the omen is still shown (`Omen: … — no Glass-tusk Boars on the board`).
+  2. Each of them, oldest first, picks a **target**: the nearest wanderer it does not ignore, counted in moves along
+     touching spaces over face-up tiles (enemies ignore terrain costs). Ties go to the wanderer with the **least HP
+     left** (max HP − damage − Wildmagic), then to seat order from the first player.
+  3. Then: a **ranged** enemy 0–1 spaces from its target attacks it (without moving). Any enemy on its target's space
+     attacks it. Otherwise it moves up to **3 spaces** along the shortest path toward the target, stopping on the first
+     space with a wanderer it does not ignore. A **blitz** enemy that steps onto wanderers attacks each of them at once;
+     a **ranged** enemy that comes within 1 space of its target shoots it at once; others wait on the wanderer's space
+     and attack at their next activation.
+  4. The omen goes to the agenda discard. If it was a faction agenda, that faction gains **+1 power**.
+- **Blitz** enemies also attack a wanderer who moves onto their space (see Move).
+- **Enemy attack**: 1 die per enemy level, +1. Each wound face does 1 damage (armor and ignore-wound perks cancel wounds;
   `wild` enemies give Wildmagic instead).
 - When the agenda deck runs out, the discard is reshuffled and the faction with less power gains +1 (both if tied).
   If no omen can be drawn at all (every agenda card is in someone's hand), the trailing faction gains +1 the same way,
   so the clock always ticks.
+- Enemies spawned by an effect appear on the space of the wanderer (`here`) or on the first spawn space of the nearest
+  tile with the tag; a teleport puts you on space 0 of the target tile.
 - **Revealing a faction agenda** (free) pledges you to that faction: its enemies ignore you (no attacks, no chasing,
   no blocking).
 
 ## Health, Wildmagic, defeat
 Damage and Wildmagic fill the same bar. When damage + Wildmagic reaches max HP (16) you are **defeated**:
 - you lose your whole pack (equipped items stay) and all damage heals;
-- you return to the start tile and your turn ends;
+- you return to space 0 of the start tile and your turn ends;
 - Wildmagic stays, but if it alone would still fill the bar it drops to 12 (max HP − 4), so you are never stuck.
 
 Ward (on apparel and trinkets) cancels that much of each Wildmagic gain.
@@ -118,7 +139,7 @@ You get agenda cards from encounter effects and **+1 for every quest you complet
 
 | Mode | Goal |
 |---|---|
-| Solo | 13 |
+| Solo | 12 |
 | Rivals | 11 / 10 / 9 / 8 for 1 / 2 / 3 / 4 players, each on their own |
 | Team | 7 + 5 × players, pooled (2p 17, 3p 22, 4p 27) |
 

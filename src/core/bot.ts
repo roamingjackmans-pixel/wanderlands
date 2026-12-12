@@ -1,9 +1,10 @@
 // A greedy bot (simulations, tests, empty chairs). Deterministic: no randomness of its own.
 // It always returns an action; when nothing sensible is legal it ends the turn, so games never stall.
-import type { Action, Effect, EncounterOption, FactionSide, GameState, Hex, Pending, PlayerState } from './types';
-import { availableActions, choosableOptions, enemyLevel, explorable, getContent, rollScore } from './engine';
+import type { Action, Effect, EncounterOption, FactionSide, GameState, Hex, Pending, PlayerState, Pos } from './types';
+import { availableActions, choosableOptions, enemyLevel, getContent, iconHere, rollScore, spaceGraph } from './engine';
 import { agendaPoints } from './score';
-import { distance, same } from './hex';
+import { distance, key, neighbors, same } from './hex';
+import { iconAt, posKey, samePos, spaceCount } from './spaces';
 import * as B from '../data/balance';
 import type { Content } from '../data';
 
@@ -178,18 +179,37 @@ export function botAction(g: GameState, seat: number): Action {
   if (fightable.length) return { a: 'fight', enemy: fightable[0]!.uid };
   if (av.encounter.length) return { a: 'encounter', deck: av.encounter[0]! };
 
-  const quest = questTarget(g, seat);
-  if (quest) {
-    const step = stepToward(av.move, p.hex, quest);
+  const board = tileMap(g);
+  const quest = questGoals(g, seat, board);
+  if (quest.hidden.length) {
+    // a quest tile is still facedown: flip it if it is next to us
+    const ex = av.explore.find((h) => quest.hidden.some((q) => same(q, h)));
+    if (ex) return { a: 'explore', hex: ex };
+  }
+  if (quest.goals.length) {
+    const step = moveToward(g, av.move, p.hex, quest.goals, board);
     if (step) return { a: 'move', to: step };
+  }
+  if (quest.hidden.length) {
     // blocked by hidden tiles: uncover the one closest to the target
-    const ex = [...explorable(g, seat)].sort((a, b) => distance(a, quest) - distance(b, quest))[0];
-    if (ex && av.explore.length && distance(ex, quest) < distance(p.hex, quest)) return { a: 'explore', hex: ex };
+    const goal = nearestHex(p.hex, quest.hidden);
+    const ex = goal ? [...av.explore].sort((a, b) => distance(a, goal) - distance(b, goal))[0] : undefined;
+    if (ex && goal && distance(ex, goal) < distance(p.hex, goal)) return { a: 'explore', hex: ex };
+  }
+  // an encounter space within one move, while this turn's encounter is unused
+  if (!g.usedEncounterThisTurn && !iconHere(g, seat)) {
+    const icon = av.move.find((m) => {
+      const t = board.get(key(m));
+      const def = t ? c.tiles[t.tile] : undefined;
+      const i = def ? iconAt(def, m.s) : null;
+      return !!i && g.decks[i].length > 0 && !g.enemies.some((e) => e.active && samePos(e.hex, m));
+    });
+    if (icon) return { a: 'move', to: icon };
   }
   if (av.explore.length) return { a: 'explore', hex: av.explore[0]! };
-  const target = wanderTarget(g, seat);
-  if (target) {
-    const step = stepToward(av.move, p.hex, target);
+  const target = wanderGoals(g, seat, board);
+  if (target.length) {
+    const step = moveToward(g, av.move, p.hex, target, board);
     if (step) return { a: 'move', to: step };
   }
   if (av.camp && p.damage > 0) return { a: 'camp' };
@@ -197,14 +217,60 @@ export function botAction(g: GameState, seat: number): Action {
   return { a: 'endTurn' };
 }
 
-function stepToward(moves: Hex[], from: Hex, target: Hex): Hex | null {
-  let best: Hex | null = null;
-  let bd = distance(from, target);
-  for (const h of moves) {
-    const d = distance(h, target);
-    if (d < bd) {
-      bd = d;
-      best = h;
+type Board = Map<string, GameState['tiles'][number]>;
+function tileMap(g: GameState): Board {
+  const m: Board = new Map();
+  for (const t of g.tiles) m.set(key(t.hex), t);
+  return m;
+}
+
+/** Every space of a tile. */
+function spacesOf(g: GameState, t: GameState['tiles'][number]): Pos[] {
+  const def = getContent(g.campaign).tiles[t.tile] ?? { id: t.tile };
+  return Array.from({ length: spaceCount(def) }, (_, s) => ({ q: t.hex.q, r: t.hex.r, s }));
+}
+
+/** Moves needed to reach any goal space, from every face-up space (multi-source BFS on the space graph). */
+function goalField(g: GameState, goals: Pos[], board: Board): Map<string, number> {
+  const graph = spaceGraph(g);
+  const out = new Map<string, number>();
+  const queue: Pos[] = [];
+  for (const s of goals) {
+    const k = posKey(s);
+    if (out.has(k)) continue;
+    out.set(k, 0);
+    queue.push(s);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]!;
+    const d = out.get(posKey(cur))!;
+    for (const n of graph.get(posKey(cur)) ?? []) {
+      const k = posKey(n);
+      if (out.has(k) || !board.get(key(n))?.faceUp) continue;
+      out.set(k, d + 1);
+      queue.push(n);
+    }
+  }
+  return out;
+}
+
+/** The legal move that gets closest to the goals (and strictly closer than standing still), avoiding awake enemies. */
+function moveToward(g: GameState, moves: Pos[], from: Pos, goals: Pos[], board: Board): Pos | null {
+  const field = goalField(g, goals, board);
+  let best: Pos | null = null;
+  let bd = field.get(posKey(from)) ?? Infinity;
+  for (const m of moves) {
+    const d = field.get(posKey(m));
+    if (d === undefined) continue;
+    const danger = d > 0 && g.enemies.some((e) => e.active && samePos(e.hex, m)) ? 0.5 : 0;
+    // on the way, prefer stopping on a space with an encounter left (it may be taken next action)
+    const t = board.get(key(m));
+    const def = t ? getContent(g.campaign).tiles[t.tile] : undefined;
+    const icon = def ? iconAt(def, m.s) : null;
+    const bonus = icon && g.decks[icon].length && !g.usedEncounterThisTurn ? 0.3 : 0;
+    if (d + danger - bonus < bd) {
+      bd = d + danger - bonus;
+      best = m;
     }
   }
   return best;
@@ -221,36 +287,60 @@ function questKillTargets(g: GameState, seat: number): string[] {
   return out;
 }
 
-/** The nearest tile that would let the bot take a quest action (or fight a quest kill target). */
-function questTarget(g: GameState, seat: number): Hex | null {
+/**
+ * Where the bot could take a quest action (any space of a face-up quest tile) or fight a quest kill target; facedown
+ * quest tiles are listed apart (to explore), and the face-up tiles next to them become goals too.
+ */
+function questGoals(g: GameState, seat: number, board: Board): { goals: Pos[]; hidden: Hex[] } {
   const c = getContent(g.campaign);
-  const p = g.players[seat]!;
-  const cands: Hex[] = [];
+  const goals: Pos[] = [];
+  const hidden: Hex[] = [];
   for (const q of openQuests(g, seat)) {
     for (const o of c.quests[q.id]?.steps[q.step] ?? []) {
-      if (o.at) for (const t of g.tiles) if (c.tiles[t.tile]?.tags.includes(o.at)) cands.push(t.hex);
-      if (o.onKill) for (const e of g.enemies) if (e.kind === o.onKill) cands.push(e.hex);
+      if (o.at) {
+        for (const t of g.tiles) {
+          if (!c.tiles[t.tile]?.tags.includes(o.at)) continue;
+          if (t.faceUp) goals.push(...spacesOf(g, t));
+          else hidden.push(t.hex);
+        }
+      }
+      if (o.onKill) for (const e of g.enemies) if (e.kind === o.onKill && board.get(key(e.hex))?.faceUp) goals.push(e.hex);
     }
   }
-  return nearest(p.hex, cands);
+  for (const h of hidden) for (const n of neighbors(h)) {
+    const t = board.get(key(n));
+    if (t?.faceUp) goals.push(...spacesOf(g, t));
+  }
+  return { goals, hidden };
 }
 
-/** Nothing to quest: head for hidden tiles, then for anywhere with encounters left. */
-function wanderTarget(g: GameState, seat: number): Hex | null {
+/** Nothing to quest: head for the edge of the map (tiles next to hidden ones), then for encounter spaces with cards left. */
+function wanderGoals(g: GameState, seat: number, board: Board): Pos[] {
   const c = getContent(g.campaign);
   const p = g.players[seat]!;
-  const hidden = g.tiles.filter((t) => !t.faceUp).map((t) => t.hex);
-  if (hidden.length) return nearest(p.hex, hidden);
-  const enc = g.tiles.filter((t) => c.tiles[t.tile]?.icons.some((i) => g.decks[i].length) && !same(t.hex, p.hex)).map((t) => t.hex);
-  return nearest(p.hex, enc);
+  const goals: Pos[] = [];
+  for (const t of g.tiles) {
+    if (!t.faceUp || !neighbors(t.hex).some((n) => board.get(key(n))?.faceUp === false)) continue;
+    goals.push(...spacesOf(g, t));
+  }
+  if (goals.length) return goals;
+  for (const t of g.tiles) {
+    const def = c.tiles[t.tile];
+    if (!t.faceUp || !def) continue;
+    for (const s of spacesOf(g, t)) {
+      const icon = iconAt(def, s.s);
+      if (icon && g.decks[icon].length && !samePos(s, p.hex)) goals.push(s);
+    }
+  }
+  return goals;
 }
 
-function nearest(from: Hex, cands: Hex[]): Hex | null {
+function nearestHex(from: Hex, cands: Hex[]): Hex | null {
   let best: Hex | null = null;
   let bd = Infinity;
   for (const h of cands) {
     const d = distance(h, from);
-    if (d > 0 && d < bd) {
+    if (d < bd) {
       bd = d;
       best = h;
     }

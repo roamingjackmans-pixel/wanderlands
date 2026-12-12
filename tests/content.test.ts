@@ -8,6 +8,7 @@ import { CAMPAIGNS, contentFor, PERKS, TRAITS, WANDERERS } from '../src/data';
 import { ITEMS } from '../src/data/items';
 import { AGENDAS } from '../src/data/agendas';
 import { SHARED_ENCOUNTERS } from '../src/data/encounters';
+import { buildSpaceGraph, posKey, spaceCount } from '../src/core/spaces';
 
 const GENERIC_ENEMIES = ['beast', 'raider', 'horror', 'faction0', 'faction1'];
 
@@ -172,6 +173,45 @@ describe.each(CAMPAIGNS.map((c) => [c.id, c] as const))('campaign %s', (id, camp
       const d = (Math.abs(l.hex.q) + Math.abs(l.hex.r) + Math.abs(l.hex.q + l.hex.r)) / 2;
       expect(d, `${l.tile} within radius 3`).toBeLessThanOrEqual(3);
     }
+  });
+
+  it('every tile has 3–6 spaces and room for its icons; towns have 4+, the start tile 5', () => {
+    for (const t of campaign.tiles) {
+      const n = spaceCount(t);
+      expect(n, t.id).toBeGreaterThanOrEqual(3);
+      expect(n, t.id).toBeLessThanOrEqual(6);
+      expect(t.icons.length, `${t.id} icons`).toBeLessThanOrEqual(n);
+      if (t.icons.includes('town')) expect(n, `${t.id} is a town`).toBeGreaterThanOrEqual(4);
+      if (t.tags.includes('start')) expect(n, 'start tile').toBe(5);
+    }
+  });
+
+  it('every space on the board can reach every other along the space graph', () => {
+    const content = contentFor(id);
+    const tiles = campaign.layout.map((l) => ({ hex: l.hex, tile: l.tile, faceUp: true }));
+    const graph = buildSpaceGraph(tiles, content.tiles);
+    const first = [...graph.keys()][0]!;
+    const seen = new Set([first]);
+    const queue = [first];
+    for (let i = 0; i < queue.length; i++) {
+      for (const n of graph.get(queue[i]!) ?? []) {
+        const k = posKey(n);
+        if (!seen.has(k)) {
+          seen.add(k);
+          queue.push(k);
+        }
+      }
+    }
+    expect(seen.size).toBe(graph.size);
+  });
+
+  it('every enemy answers to one of the 5 omen classes (so omens can activate it)', () => {
+    for (const e of campaign.enemies) expect(GENERIC_ENEMIES, e.id).toContain(e.omenClass ?? e.id);
+    for (const g of GENERIC_ENEMIES) expect(content.enemies[g]?.omenClass ?? g, g).toBe(g);
+  });
+
+  it('enemy abilities are known (blitz, armored, wild, ranged, loot, flee)', () => {
+    for (const e of campaign.enemies) for (const a of e.abilities) expect(['blitz', 'armored', 'wild', 'ranged', 'loot', 'flee'], e.id).toContain(a);
   });
 
   it('every quest step can be completed and every quest can be started', () => {

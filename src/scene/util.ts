@@ -1,7 +1,8 @@
 // Shared helpers for the 3D table: cached materials/geometries, canvas textures, hex ↔ world, easing.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Hex } from '../core/types';
+import type { Hex, Pos, TileDef } from '../core/types';
+import { localSpaces, spaceWorld } from '../core/spaces';
 
 /** Table felt surface height (world y). */
 export const TABLE_Y = 0.8;
@@ -26,6 +27,36 @@ export function worldToHex(x: number, z: number): Hex {
   if (dx > dy && dx > dz) rx = -ry - rz;
   else if (dy <= dz) rz = -rx - ry;
   return { q: rx + 0, r: rz + 0 }; // + 0 turns -0 into 0
+}
+
+type SpaceDef = Pick<TileDef, 'id'> & { spaces?: number };
+/** A space's spot on the board (world x/z at height y), from src/core/spaces.ts in hex units × HEX. */
+export function spaceToWorld(p: Pos, def: SpaceDef, out: THREE.Vector3, y = TABLE_Y): THREE.Vector3 {
+  const w = spaceWorld(p, def);
+  return out.set(w.x * HEX, y, w.y * HEX);
+}
+
+/**
+ * The space nearest to world (x, z) on the tile under it or a neighbour (null off the board). `defOf` gives the tile
+ * def at a hex (undefined = no tile there); `ok` filters which spaces count (e.g. only face-up or highlighted ones).
+ */
+export function nearestSpace(x: number, z: number, defOf: (h: Hex) => SpaceDef | undefined, ok?: (p: Pos) => boolean): { pos: Pos; d: number } | null {
+  const c = worldToHex(x, z);
+  let best: { pos: Pos; d: number } | null = null;
+  for (const [dq, dr] of [[0, 0], [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]] as const) {
+    const h = { q: c.q + dq, r: c.r + dr };
+    const def = defOf(h);
+    if (!def) continue;
+    const n = localSpaces(def).length;
+    for (let s = 0; s < n; s++) {
+      const p = { q: h.q, r: h.r, s };
+      if (ok && !ok(p)) continue;
+      const w = spaceWorld(p, def);
+      const d = Math.hypot(w.x * HEX - x, w.y * HEX - z);
+      if (!best || d < best.d) best = { pos: p, d };
+    }
+  }
+  return best;
 }
 
 /** The seat the camera sits at. The two side seats are pulled round toward the far side of the table (from this

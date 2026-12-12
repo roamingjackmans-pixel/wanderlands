@@ -1,7 +1,8 @@
 // The app: owns the flow (title → avatar → menu → lobby → game → game over), the profile, saves, the online room
 // and voice, and turns GameState into the HUD and cards. Rules run here in solo and as host (engine apply()); a
 // guest only sends intents and draws what the host sends.
-import type { Action, AvatarLook, Emote, GameMode, GameState, Hex } from './core/types';
+import type { Action, AvatarLook, Emote, GameEvent, GameMode, GameState, Hex, Pos } from './core/types';
+import { samePos } from './core/spaces';
 import { botAction } from './core/bot';
 import { buyPrice, sellPrice, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
 import { migrate } from './core/save';
@@ -669,8 +670,45 @@ export class App {
   }
 
   private async animate(g: GameState): Promise<void> {
-    if (FLAGS.fast) return;
     const events = g.events ?? [];
+    if (FLAGS.fast) {
+      for (const e of events) if (e.e === 'omen') this.showOmen(e, g);
+      return this.table.settleEvents();
+    }
+    try {
+      await this.animateEvents(g, events);
+    } finally {
+      this.table.settleEvents();
+    }
+  }
+
+  /**
+   * The end-of-round omen, shown as a card under the top of the screen: which agenda, which enemy kinds wake, and for
+   * a kind with none on the board, that nothing happens (it still shows the omen was drawn).
+   */
+  private showOmen(e: Extract<GameEvent, { e: 'omen' }>, g: GameState): void {
+    const c = this.content;
+    if (!c) return;
+    const title = c.agendas[e.agenda]?.title ?? e.agenda;
+    const named = e.kinds?.length ? e.kinds : e.activates ?? [];
+    const onBoard = (k: string): boolean => (e.activates ?? []).includes(k) || g.enemies.some((x) => x.kind === k);
+    const name = (k: string): string => c.enemies[k]?.name ?? k;
+    const many = (k: string): string => { const n = name(k); return /s$/.test(n) ? n : `${n}s`; };
+    const live = named.filter(onBoard), none = named.filter((k) => !onBoard(k));
+    const acted = (e.acted ?? []).length;
+    const el = h('div', { class: 'omen-card', role: 'status' },
+      h('div', { class: 'omen-head' }, h('span', { class: 'omen-tag' }, 'Omen'), ' ', h('b', {}, title)),
+      live.length ? h('div', { class: 'omen-line' }, `${live.map(many).join(', ')} activate${acted ? ` (${acted} act)` : ''}`) : null,
+      ...none.map((k) => h('div', { class: 'omen-line muted' }, `No ${many(k)} on the board: nothing happens`)),
+      !named.length ? h('div', { class: 'omen-line muted' }, 'No enemies answer this omen.') : null,
+    ) as HTMLElement;
+    document.querySelector('.omen-card')?.remove();
+    document.body.append(el);
+    setTimeout(() => el.classList.add('out'), 4200);
+    setTimeout(() => el.remove(), 4800);
+  }
+
+  private async animateEvents(g: GameState, events: GameEvent[]): Promise<void> {
     let run: typeof events = [];
     let sawDice = false;
     const flush = async (): Promise<void> => {
@@ -682,6 +720,11 @@ export class App {
         await flush();
         sawDice = true;
         await timeout(this.table.rollDice(e.dice, e.seat, e.rerolled), 6000);
+      } else if (e.e === 'omen') {
+        // the round's earlier moves play first, then the omen card appears as its enemies wake and act
+        await flush();
+        this.showOmen(e, g);
+        run.push(e);
       } else run.push(e);
     }
     await flush();
@@ -917,11 +960,18 @@ export class App {
     this.commit(r.state);
   }
 
+  /** A tile was clicked (or your piece dropped on it): a face-down highlighted tile is explored. */
   private onHex(hx: Hex): void {
     const g = this.state;
     if (!g || this.animating > 0 || g.turn !== this.mySeat || g.pending.kind !== 'none') return;
     if (explorable(g, this.mySeat).some((x) => sameHex(x, hx))) this.act({ a: 'explore', hex: hx });
-    else if (legalMoves(g, this.mySeat).some((x) => sameHex(x, hx))) this.act({ a: 'move', to: hx });
+  }
+
+  /** A space was clicked (or your piece dropped on it): move there if it is in reach. */
+  private onSpace(p: Pos): void {
+    const g = this.state;
+    if (!g || this.animating > 0 || g.turn !== this.mySeat || g.pending.kind !== 'none') return;
+    if (legalMoves(g, this.mySeat).some((x) => samePos(x, p))) this.act({ a: 'move', to: p });
   }
 
   private toggleDie(i: number): void {
@@ -1129,12 +1179,18 @@ export class App {
   private wireTable(): void {
     const t = this.table;
     t.onHexClick = (hx: Hex) => this.onHex(hx);
-    t.onPieceDrop = (hx: Hex) => this.onHex(hx);
+    t.onSpaceClick = (p: Pos) => this.onSpace(p);
+    t.onPieceDrop = (p: Pos) => this.onSpace(p);
     t.onEnemyClick = (uid: number) => {
       const g = this.state;
       if (!g) return;
       const a = this.avail(g);
       if (a?.fight.includes(uid)) this.act({ a: 'fight', enemy: uid });
+      else {
+        // not one you can fight now: clicking it means its space (move there if in reach)
+        const e = g.enemies.find((x) => x.uid === uid);
+        if (e) this.onSpace(e.hex);
+      }
     };
     t.onDieClick = (i: number) => this.toggleDie(i);
   }

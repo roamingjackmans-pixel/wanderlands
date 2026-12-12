@@ -1,7 +1,8 @@
 // The in-game HUD, rebuilt from GameState: your wanderer card, health bar, XP, sigils, gear, agendas, quests, the
 // faction track, whose turn it is, the other players, the log, the action bar, emotes, mic and zoom.
-import { itemDetail, sigilDetail, traitRuleText, wandererDetail, withDetail } from './details';
-import type { Action, Emote, GameState, Hex, PlayerState } from '../core/types';
+import { MOVE_SPACES } from '../data/balance';
+import { itemDetail, perkDetail, perkRuleText, sigilDetail, traitRuleText, wandererDetail, withDetail } from './details';
+import type { Action, Emote, GameState, Hex, PlayerState, Pos } from '../core/types';
 import { SIGILS } from '../core/types';
 import type { Content } from '../data';
 import { append, btn, h, hex } from './dom';
@@ -23,7 +24,7 @@ export const EMOTES: { e: Emote; label: string; icon: string }[] = [
 ];
 
 export interface Avail {
-  move: Hex[];
+  move: Pos[];
   explore: Hex[];
   encounter: ('wild' | 'town' | 'crypt')[];
   quests: string[];
@@ -52,7 +53,7 @@ export interface HudCtx {
   /** game seats whose player dropped: 'away' (waiting for them) or 'bot' (a bot plays for them until they are back) */
   away: Map<number, 'away' | 'bot'>;
   /** which side panels are folded away */
-  fold: { quests: boolean; log: boolean };
+  fold: { quests: boolean; log: boolean; track: boolean };
   /** the trade panel (after camping, with wanderers on your tile); null when no trade is possible */
   trade: TradeView | null;
   /** the first-game tip on show, or null */
@@ -63,7 +64,7 @@ export interface HudCtx {
   micClick(): void;
   menu(): void;
   setZoom(t: number): void;
-  toggleFold(k: 'quests' | 'log'): void;
+  toggleFold(k: 'quests' | 'log' | 'track'): void;
   setTrade(open: boolean, target?: number): void;
   tipNext(): void;
   tipSkip(): void;
@@ -127,7 +128,8 @@ export function renderHud(x: HudCtx): HTMLElement {
       ...me.traits.map((t) => h('span', { class: 'tag', title: [c.traits[t]?.text, traitRuleText(c.traits[t]?.rule, c)].filter(Boolean).join('\n') }, c.traits[t]?.name ?? t)),
       ...me.perks.map((pk) => {
         const def = c.perks[pk];
-        return h('button', { type: 'button', class: 'tag perk', title: def ? `${def.text} (click to use)` : pk, disabled: !canAct, onclick: () => x.act({ a: 'usePerk', perk: pk }) }, def?.name ?? pk);
+        const usable = !!def && Array.isArray(def.effect);
+        return withDetail(h('span', { class: 'slot-wrap inline' }, h('button', { type: 'button', class: 'tag perk', 'aria-label': def ? `${def.name}: ${perkRuleText(def)}` : pk, disabled: !canAct || !usable, onclick: () => x.act({ a: 'usePerk', perk: pk }) }, def?.name ?? pk)), () => (def ? perkDetail(def) : null));
       })) : null,
     h('div', { class: 'gear' },
       itemSlot(c, me.equipped.weapon, 'Weapon'),
@@ -166,13 +168,15 @@ export function renderHud(x: HudCtx): HTMLElement {
   const scoreLine = g.mode === 'team'
     ? `Team influence ${x.teamInfluence ?? 0} / ${x.goal}`
     : `Your influence ${x.influenceOf(mySeat)} / ${x.goal}`;
-  root.append(h('section', { class: 'top panel wood', 'aria-label': 'Turn and factions' },
+  const tOpen = !x.fold.track;
+  root.append(h('section', { class: `top panel wood ${tOpen ? '' : 'folded'}`, 'aria-label': 'Turn and factions' },
     h('div', { class: `turn ${myTurn ? 'mine' : ''}`, 'aria-live': 'polite' },
       myTurn ? 'Your turn' : `${nameOf(g, c, g.turn)}’s turn`,
       h('span', { class: 'muted small' }, ` · Round ${g.round}`),
-      myTurn ? h('span', { class: 'actions-left' }, `Actions left: ${g.actionsLeft}`) : null),
-    h('div', { class: 'small score' }, scoreLine),
-    h('div', { class: 'track' }, ...camp.factions.map((f, i) => {
+      myTurn ? h('span', { class: 'actions-left' }, `Actions left: ${g.actionsLeft}`) : null,
+      h('button', { type: 'button', class: 'fold-toggle', 'aria-expanded': String(tOpen), 'aria-label': tOpen ? 'Collapse the faction track' : 'Expand the faction track', title: tOpen ? 'Collapse' : 'Expand: influence and the faction track', onclick: () => x.toggleFold('track') }, tOpen ? '▴' : '▾')),
+    tOpen ? h('div', { class: 'small score' }, scoreLine) : null,
+    !tOpen ? null : h('div', { class: 'track' }, ...camp.factions.map((f, i) => {
       const side = i as 0 | 1;
       const ev = next[side];
       return h('div', { class: 'track-row', style: `--c:${hex(f.color)}`, title: f.text },
@@ -270,7 +274,7 @@ export function renderHud(x: HudCtx): HTMLElement {
       a.camp ? btn('Camp', () => x.act({ a: 'camp' }), { disabled: out, title: 'Rest: recover health and trade with wanderers here' }) : null,
       x.trade ? btn('Trade', () => x.setTrade(!x.trade!.open), { cls: x.trade.open ? 'on' : '', title: 'Give items or glimmer to a wanderer on your tile (free while camping)' }) : null,
       btn('End turn', () => x.act({ a: 'endTurn' }), { cls: out ? 'primary' : '' }),
-      h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? 'Drag your piece or click a glowing tile to move; click a dark tile beside you to explore. Wheel or Z to zoom.' : 'Wheel or Z to zoom.')]);
+      h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? `Drag your piece or click a glowing gold spot to move (up to ${MOVE_SPACES} spaces); click a blue-ringed dark tile to explore. Wheel or Z to zoom.` : 'Wheel or Z to zoom.')]);
   } else if (myTurn && !pendingNone) {
     bar.append(h('span', { class: 'small muted' }, 'Finish the card in front of you.'));
   } else {
@@ -309,9 +313,10 @@ function tradePanel(x: HudCtx, t: TradeView): HTMLElement {
       }, o.name)))
       : h('p', { class: 'small' }, `Giving to ${target.name}`),
     h('div', { class: 'small muted' }, target.packFull ? `${target.name}’s pack is full.` : 'Give from your pack:'),
-    h('div', { class: 'row wrap' }, ...(me.inventory.length ? me.inventory.map((id) => btn(c.items[id]?.name ?? id, () => x.act({ a: 'give', to: target.seat, item: id }), {
-      cls: 'small', disabled: target.packFull, title: c.items[id]?.text,
-    })) : [h('span', { class: 'small muted' }, 'Your pack is empty.')])),
+    h('div', { class: 'row wrap' }, ...(me.inventory.length ? me.inventory.map((id) => {
+      const it = c.items[id];
+      return withDetail(h('span', { class: 'slot-wrap inline' }, btn(it?.name ?? id, () => x.act({ a: 'give', to: target.seat, item: id }), { cls: 'small', disabled: target.packFull })), () => (it ? itemDetail(it) : null));
+    }) : [h('span', { class: 'small muted' }, 'Your pack is empty.')])),
     h('div', { class: 'row' },
       btn('−', () => step(-1), { cls: 'small', title: 'Less' }), num, btn('+', () => step(1), { cls: 'small', title: 'More' }),
       h('span', { class: 'small muted' }, `of ${me.glimmer}`), giveG));

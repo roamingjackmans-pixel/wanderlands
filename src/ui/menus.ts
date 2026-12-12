@@ -5,6 +5,7 @@ import type { Content } from '../data';
 import { btn, h, hex } from './dom';
 import { keyLabel, type Settings } from './profile';
 import { sigilDetail, wandererDetail, withDetail } from './details';
+import { SOLO_GOAL } from '../data/balance';
 import {
   allowDeviceNames, chooseMic, chooseSpeaker, devices, inputPickSupported, onDevicesChange, outputPickSupported, refreshDevices,
 } from '../net/audioDevices';
@@ -386,7 +387,7 @@ const HOWTO: [string, string[]][] = [
     'Faction omens push that faction up its track. Power events fire as the factions rise.',
   ]],
   ['Winning', [
-    'Influence is the total of your agenda cards. Solo: reach 13. Rivals: everyone races for their own goal. Team: everyone pools influence toward one goal.',
+    `Influence is the total of your agenda cards. Solo: reach ${SOLO_GOAL}. Rivals: everyone races for their own goal. Team: everyone pools influence toward one goal.`,
     'If a faction reaches the end of its track first, the game ends: only those at their goal win.',
     'Revealing a faction agenda pledges you to that faction: its enemies leave you alone.',
   ]],

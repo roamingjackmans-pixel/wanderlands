@@ -33,7 +33,7 @@ export interface Profile {
   /** the first-game tips were finished or dismissed */
   tipsDone: boolean;
   /** HUD panels folded away */
-  fold: { quests: boolean; log: boolean };
+  fold: { quests: boolean; log: boolean; track: boolean };
 }
 
 export const SPECIES: AvatarLook['species'][] = ['human', 'elf', 'orc', 'goblin', 'lizardfolk', 'mushroom'];
@@ -85,7 +85,7 @@ export function defaultSettings(reducedMotion = false): Settings {
 export function defaultProfile(reducedMotion = false): Profile {
   return {
     v: PROFILE_VERSION, updated: 0, created: false, look: randomLook(), settings: defaultSettings(reducedMotion), totals: { runs: 0, wins: 0 },
-    tipsDone: false, fold: { quests: false, log: false },
+    tipsDone: false, fold: { quests: false, log: false, track: false },
   };
 }
 
@@ -134,7 +134,7 @@ export function migrateProfile(raw: unknown, reducedMotion = false): Profile {
     totals: { runs: Math.floor(num(t.runs, 0, 0)), wins: Math.floor(num(t.wins, 0, 0)) },
     // a profile from before tips existed that has finished games has played before: don't teach it again
     tipsDone: typeof r.tipsDone === 'boolean' ? r.tipsDone : num(t.runs, 0, 0) > 0,
-    fold: { quests: f.quests === true, log: f.log === true },
+    fold: { quests: f.quests === true, log: f.log === true, track: f.track === true },
   };
 }
 

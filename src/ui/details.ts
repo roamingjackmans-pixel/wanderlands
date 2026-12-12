@@ -2,10 +2,10 @@
 // what their starting sigil does, what their trait unlocks in this campaign, and every piece of starting gear with
 // all its numbers. Also an item's own detail (hover a gear slot). Text is worked out from the content and the rules,
 // so it stays true when either changes.
-import type { ItemDef, Sigil, TraitRule, WandererDef } from '../core/types';
+import type { AgendaDef, ItemDef, PerkDef, Sigil, TraitRule, WandererDef } from '../core/types';
 import type { Content } from '../data';
 import { h, hex } from './dom';
-import { effectsText, plural, SIGIL_COLORS, sigilName } from './words';
+import { agendaRuleText, effectsText, plural, SIGIL_COLORS, sigilName } from './words';
 
 /** What each sigil is about, in the fiction. */
 export const SIGIL_FLAVOR: Record<Sigil, string> = {
@@ -53,6 +53,27 @@ export function sigilDetail(s: Sigil, held?: boolean): HTMLElement {
       h('li', null, `Weapons marked ${sigilName(s)}: 1 reroll in every fight if you hold it.`),
       h('li', null, `Some story choices can only be picked by someone holding ${sigilName(s)}.`),
       h('li', null, 'Gain sigils by levelling up. Draw one you already hold and you get a perk instead.')));
+}
+
+/** What a perk does, in plain words. */
+export function perkRuleText(p: PerkDef): string {
+  if (p.effect === 'reroll') return `Always on: +1 reroll in every skill test and fight that uses ${sigilName(p.sigil)}.`;
+  if (p.effect === 'ignoreWound') return 'Always on: ignore 1 wound in every fight and enemy attack.';
+  return `Use once (click it on your turn): ${effectsText(p.effect)}.`;
+}
+
+export function perkDetail(p: PerkDef): HTMLElement {
+  return h('div', null,
+    h('div', { class: 'detail-title' }, sigilChip(p.sigil), h('b', null, p.name), h('span', { class: 'muted small' }, ' · perk')),
+    h('p', { class: 'small flavor' }, p.text),
+    h('p', { class: 'small rule' }, perkRuleText(p)));
+}
+
+export function agendaDetail(a: AgendaDef, c?: Content): HTMLElement {
+  return h('div', null,
+    h('div', { class: 'detail-title' }, h('b', null, a.title), h('span', { class: 'muted small' }, ' · agenda')),
+    h('p', { class: 'small flavor' }, a.text),
+    h('p', { class: 'small rule' }, agendaRuleText(a.rule, a.points, c)));
 }
 
 /** A trait's always-on rule, in plain words. */

@@ -10,7 +10,7 @@ import type { CampaignDef, EncounterCard, EnemyDef, ItemDef, PowerEvent, QuestDe
 // Tiles
 
 const tiles: TileDef[] = [
-  { id: 'al-cauldronford', name: 'Cauldronford', terrain: 'plains', icons: ['town'], tags: ['start', 'cauldronford'], text: 'A crossroads town built around a cauldron the size of a pond. Everyone passes through; nobody admits to staying.' },
+  { id: 'al-cauldronford', name: 'Cauldronford', terrain: 'plains', spaces: 5, icons: ['town'], tags: ['start', 'cauldronford'], text: 'A crossroads town built around a cauldron the size of a pond. Everyone passes through; nobody admits to staying.' },
   { id: 'al-caravan-rest', name: 'Caravan Rest', terrain: 'plains', icons: ['wild'], tags: ['caravan-rest', 'guild'], spawns: ['faction0'], text: 'Guild wagons circle here at night, guarded by men in glass helmets.' },
   { id: 'al-orchard', name: 'The Glass Orchard', terrain: 'forest', icons: ['wild'], tags: ['orchard'], text: 'Trees bearing crystal apples. Bite one and you will taste last Tuesday.' },
   { id: 'al-tollbridge', name: 'Cracked Toll-bridge', terrain: 'plains', icons: ['wild'], tags: ['tollbridge'], spawns: ['raider'], text: 'Half a bridge over a dry river. The toll is still collected, by whoever is biggest.' },
@@ -23,14 +23,14 @@ const tiles: TileDef[] = [
   { id: 'al-weeping-spire', name: 'The Weeping Spire', terrain: 'mountain', icons: ['wild'], tags: ['spire'], spawns: ['raider'], text: 'A wizard\'s tower turned to stone. Its windows drip silver tears that never reach the ground.' },
   { id: 'al-scorch-scar', name: 'Scorch Scar', terrain: 'blighted', icons: ['wild'], tags: ['scorch-scar'], spawns: ['horror'], text: 'A long burn across the land, still warm. Shadows here fall the wrong way.' },
   { id: 'al-charcoal-camp', name: 'Charcoal Camp', terrain: 'forest', icons: ['wild'], tags: ['charcoal-camp', 'wardens'], spawns: ['faction1'], text: 'Warden charcoal-burners make the fuel for their pyres here, singing hymns about soot.' },
-  { id: 'al-ashford', name: 'Ashford', terrain: 'plains', icons: ['town'], tags: ['ashford', 'wardens'], text: 'A Warden town. Every door is painted grey; every hearth is inspected weekly for "unnatural flames".' },
+  { id: 'al-ashford', name: 'Ashford', terrain: 'plains', spaces: 4, icons: ['town'], tags: ['ashford', 'wardens'], text: 'A Warden town. Every door is painted grey; every hearth is inspected weekly for "unnatural flames".' },
   { id: 'al-bonepipe-barrow', name: 'Bonepipe Barrow', terrain: 'ruins', icons: ['crypt'], tags: ['barrow'], spawns: ['horror'], text: 'A burial mound with organ pipes made of thighbones. When the wind blows, it plays a dirge.' },
   { id: 'al-mirror-fen', name: 'Mirror Fen', terrain: 'marsh', icons: ['wild'], tags: ['mirror-fen'], spawns: ['beast'], text: 'Still pools reflect a sky without the crack. Moon-lilies bloom on the ones that lie.' },
   { id: 'al-hermit-hut', name: 'Old Tansy\'s Hut', terrain: 'forest', icons: ['wild'], tags: ['hermit-hut'], text: 'A hut on chicken legs that has been sitting down for twenty years. Tansy says its knees are bad.' },
   { id: 'al-sunken-chapel', name: 'The Sunken Chapel', terrain: 'blighted', icons: ['crypt'], tags: ['chapel'], text: 'A chapel half-swallowed by the ground. The bell still rings at midnight, from below.' },
   { id: 'al-copperworks', name: 'The Copperworks', terrain: 'ruins', icons: ['wild'], tags: ['copperworks', 'guild'], text: 'Where the Guild hammers out its stills. The run-off pipe leads, conveniently, toward Mossbottom.' },
   { id: 'al-bottle-barrens', name: 'The Bottle Barrens', terrain: 'blighted', icons: ['wild'], tags: ['bottle-dump'], spawns: ['beast'], text: 'Where the Guild dumps its failed brews. Millions of bottles, some still burping.' },
-  { id: 'al-saltglass-market', name: 'Saltglass Market', terrain: 'plains', icons: ['town'], tags: ['saltglass-market', 'market'], text: 'A market under a dome of fused salt and glass. Every trader swears neutrality and sells to both sides.' },
+  { id: 'al-saltglass-market', name: 'Saltglass Market', terrain: 'plains', spaces: 4, icons: ['town'], tags: ['saltglass-market', 'market'], text: 'A market under a dome of fused salt and glass. Every trader swears neutrality and sells to both sides.' },
   { id: 'al-cinder-vault', name: 'The Cinder Vault', terrain: 'ruins', icons: ['crypt'], tags: ['cinder-vault'], spawns: ['cinder-wyrm'], text: 'An archmage\'s strongroom on the crater rim. The doors are warm to the touch, and getting warmer.' },
   { id: 'al-ember-crater', name: 'The Ember Crater', terrain: 'crater', icons: ['wild'], tags: ['ember-crater'], spawns: ['horror'], text: 'Where a piece of the burning sky came down. At its heart, something still glows like a coal that refuses to die.' },
   { id: 'al-pyre', name: 'The Pyre of Cinders', terrain: 'blighted', icons: ['wild'], tags: ['pyre', 'wardens'], spawns: ['faction1'], text: 'The Wardens\' great bonfire, never allowed to go out. They feed it books, wands and the occasional wizard.' },
@@ -80,14 +80,14 @@ const layout: CampaignDef['layout'] = [
 // Enemies: the 5 generic kinds + 3 specials
 
 const enemies: EnemyDef[] = [
-  { id: 'beast', name: 'Glass-tusk Boar', level: 1, weak: ['feet', 'heart'], abilities: ['aggressive'], text: 'A wild pig with tusks of Sundering glass. It charges anything shiny, including the sun.', look: { body: 'beast', color: 0x9a6b4f } },
+  { id: 'beast', name: 'Glass-tusk Boar', level: 1, weak: ['feet', 'heart'], abilities: ['blitz'], text: 'A wild pig with tusks of Sundering glass. It charges anything shiny, including the sun.', look: { body: 'beast', color: 0x9a6b4f } },
   { id: 'raider', name: 'Bottle-Breaker', level: 2, weak: ['crown', 'hands'], abilities: ['loot', 'ranged'], text: 'Scavenger gangs who rob Guild caravans and drink whatever they steal. Unpredictable, for obvious reasons.', look: { body: 'humanoid', color: 0x7a5a3a } },
-  { id: 'horror', name: 'Ember Wraith', level: 3, weak: ['heart'], abilities: ['wild', 'aggressive'], text: 'A shape of smoke and cinders that drifted out of the crater. It burns without fire and hungers without a mouth.', look: { body: 'undead', color: 0xff6a2a } },
+  { id: 'horror', name: 'Ember Wraith', level: 3, weak: ['heart'], abilities: ['wild', 'blitz'], text: 'A shape of smoke and cinders that drifted out of the crater. It burns without fire and hungers without a mouth.', look: { body: 'undead', color: 0xff6a2a } },
   { id: 'faction0', name: 'Guild Enforcer', level: 'X', side: 0, weak: ['hands', 'feet'], abilities: ['armored'], text: 'A collections agent in glass-plated armour, with a potion for every argument and an invoice for every potion.', look: { body: 'humanoid', color: 0x3fa7a0 } },
-  { id: 'faction1', name: 'Ashen Zealot', level: 'X', side: 1, weak: ['crown', 'heart'], abilities: ['aggressive'], text: 'A grey-robed fanatic with a torch in each hand and a sermon in each breath. Magic users are kindling.', look: { body: 'humanoid', color: 0x6b6b6b } },
-  { id: 'homunculus', name: 'Runaway Homunculus', level: 1, weak: ['crown', 'hands', 'feet'], abilities: ['flee', 'loot'], text: 'A thumb-sized person brewed in a Guild flask. It escaped with a pocketful of reagents and a strong sense of injustice.', look: { body: 'blob', color: 0xd7a0e0 } },
-  { id: 'bottle-golem', name: 'Bottle Golem', level: 3, weak: ['heart'], abilities: ['armored', 'wild'], text: 'A Guild guardian made of ten thousand fused bottles. Every blow sloshes; every shard fizzes.', look: { body: 'golem', color: 0x7fd6c9 } },
-  { id: 'cinder-wyrm', name: 'The Cinder Wyrm', level: 4, weak: ['crown'], abilities: ['aggressive', 'wild', 'armored'], text: 'An archmage\'s pet salamander that swallowed a spark of the Ember and grew to fill the vault. It does not like visitors.', look: { body: 'beast', color: 0xd9481e } },
+  { id: 'faction1', name: 'Ashen Zealot', level: 'X', side: 1, weak: ['crown', 'heart'], abilities: ['blitz'], text: 'A grey-robed fanatic with a torch in each hand and a sermon in each breath. Magic users are kindling.', look: { body: 'humanoid', color: 0x6b6b6b } },
+  { id: 'homunculus', name: 'Runaway Homunculus', level: 1, omenClass: 'beast', weak: ['crown', 'hands', 'feet'], abilities: ['flee', 'loot'], text: 'A thumb-sized person brewed in a Guild flask. It escaped with a pocketful of reagents and a strong sense of injustice.', look: { body: 'blob', color: 0xd7a0e0 } },
+  { id: 'bottle-golem', name: 'Bottle Golem', level: 3, omenClass: 'faction0', weak: ['heart'], abilities: ['armored', 'wild'], text: 'A Guild guardian made of ten thousand fused bottles. Every blow sloshes; every shard fizzes.', look: { body: 'golem', color: 0x7fd6c9 } },
+  { id: 'cinder-wyrm', name: 'The Cinder Wyrm', level: 4, omenClass: 'horror', weak: ['crown'], abilities: ['blitz', 'wild', 'armored'], text: 'An archmage\'s pet salamander that swallowed a spark of the Ember and grew to fill the vault. It does not like visitors.', look: { body: 'beast', color: 0xd9481e } },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
