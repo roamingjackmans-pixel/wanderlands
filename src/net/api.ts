@@ -82,6 +82,8 @@ export interface Friend {
   code: string;
   online?: boolean;
   game?: string;
+  /** the room code they sit at, if any */
+  lobby?: string | null;
 }
 
 export interface FriendsView {

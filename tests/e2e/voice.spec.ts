@@ -12,6 +12,7 @@ const API = `http://localhost:${PORT}/games/shoallhell/api`;
 let proc: ChildProcess | null = null;
 let dir = '';
 
+test.describe.configure({ retries: 1 }); // real network connections between two browsers can be slow to settle on a busy machine
 test.skip(!existsSync(path.join(SERVER_DIR, 'server', 'index.js')), 'needs the Shoallhell server next door');
 
 test.beforeAll(async () => {

@@ -35,7 +35,7 @@ export interface MenuOpts {
   canContinue: boolean;
   syncText: string;
   totals: { runs: number; wins: number };
-  onSolo(): void; onHost(): void; onJoin(): void; onContinue(): void; onAvatar(): void; onSettings(): void; onAccount(): void; onHowTo(): void;
+  onSolo(): void; onHost(): void; onJoin(): void; onContinue(): void; onAvatar(): void; onSettings(): void; onAccount(): void; onHowTo(): void; onFriends(): void;
 }
 
 export function mainMenu(o: MenuOpts): HTMLElement {
@@ -47,6 +47,7 @@ export function mainMenu(o: MenuOpts): HTMLElement {
       btn('Play solo', o.onSolo, { cls: o.canContinue ? '' : 'primary' }),
       btn('Host online game', o.onHost),
       btn('Join with a code', o.onJoin),
+      btn('Friends', o.onFriends),
       btn('How to play', o.onHowTo),
       btn('Your avatar', o.onAvatar),
       btn('Settings', o.onSettings),
@@ -226,6 +227,8 @@ export interface LobbyOpts {
   onPick(id: string): void;
   onStart(): void;
   onLeave(): void;
+  /** the "Invite friends" box (online lobbies) */
+  invite?: HTMLElement | null;
 }
 
 export function sigilBadge(s: string): HTMLElement {
@@ -280,6 +283,7 @@ export function lobbyScreen(o: LobbyOpts): HTMLElement {
       h('h1', { class: 'display' }, o.online ? 'Gather at the table' : 'A table for one'),
       o.code ? h('div', { class: 'code' }, 'Room code ', h('strong', null, o.code),
         btn('Copy', () => void navigator.clipboard?.writeText(o.code ?? ''), { cls: 'small' })) : null),
+    o.invite ?? null,
     h('h2', null, '1. Choose a campaign'), campaigns,
     modes ? h('h2', null, '2. Choose how to win') : null, modes,
     h('h2', null, `${o.online ? '3' : '2'}. Choose your wanderer${me?.pick ? '' : ' (no two the same)'}`), wanderers,

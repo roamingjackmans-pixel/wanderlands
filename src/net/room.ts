@@ -504,6 +504,11 @@ export class Room {
     if (to && to !== this.myId) this.signal(to, { t: 'sig', d });
   }
 
+  /** invite a friend to this table: they get a pop-up wherever they are and can join without the code */
+  invite(userId: string): Promise<void> {
+    return this.ack<unknown>('friend:invite', { userId }).then(() => undefined);
+  }
+
   /** listen for voice signaling; returns a function that stops listening */
   watchSignals(fn: (seat: number, d: unknown) => void): () => void {
     this.signalWatchers.add(fn);

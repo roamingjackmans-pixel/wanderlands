@@ -10,6 +10,8 @@ import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
 import { Table } from './scene/table';
 import { Room } from './net/room';
 import { Voice } from './net/voice';
+import { friends, type Invite } from './net/friends';
+import { friendsScreen, invitePanel, invitePopup } from './ui/friends';
 import { startSync, statusText, type CloudSync, type SyncStatus } from './net/sync';
 import { sfx } from './audio/sfx';
 import { btn, clear, h } from './ui/dom';
@@ -24,7 +26,7 @@ import { GAME_KEY, loadProfile, migrateProfile, randomLook, saveProfile, type Pr
 import { agendaPointsNow } from './ui/words';
 
 type Kind = 'solo' | 'host' | 'guest';
-type Screen = 'title' | 'avatar' | 'menu' | 'settings' | 'account' | 'join' | 'howto' | 'lobby' | 'game' | 'over' | 'wait';
+type Screen = 'title' | 'avatar' | 'menu' | 'settings' | 'account' | 'join' | 'howto' | 'friends' | 'lobby' | 'game' | 'over' | 'wait';
 
 /** How long a dropped player's seat waits before a bot takes their turns (they get it back when they return). */
 const AWAY_BOT_MS = 20_000;
@@ -161,6 +163,10 @@ export class App {
       }),
       onStatus: (st) => {
         this.syncStatus = st;
+        if (this.sync?.signedIn) {
+          void friends.start();
+          if (this.pendingJoin) { const c = this.pendingJoin; this.pendingJoin = null; void this.joinOnline(c); }
+        } else friends.stop();
         const line = this.ui.querySelector('.sync-line');
         if (line) line.textContent = statusText(st);
       },
@@ -174,6 +180,7 @@ export class App {
   start(): void {
     this.applySettings();
     if (FLAGS.autoplay) return this.autoplayStart();
+    this.startFriends();
     this.showTitle();
     const small = innerWidth < 900;
     const touchOnly = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
@@ -280,6 +287,7 @@ export class App {
   }
 
   showMenu(): void {
+    if (params.has('join') && this.joinFromLink()) return;
     this.table.setMode('menu');
     this.table.setGame(null, null);
     this.mount('menu', mainMenu({
@@ -295,8 +303,68 @@ export class App {
       onSettings: () => this.showSettings(() => this.showMenu()),
       onAccount: () => this.showAccount(),
       onHowTo: () => this.mount('howto', howToPlayScreen(() => this.showMenu())),
+      onFriends: () => this.showFriends(),
     }));
   }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Friends: the Friends screen, invites from the lobby, the invite pop-up, and ?join=CODE links
+
+  private friendsView: { el: HTMLElement; refresh(): void } | null = null;
+  private invites: { el: HTMLElement; refresh(): void } | null = null;
+
+  showFriends(): void {
+    const v = friendsScreen({
+      signedIn: this.sync.signedIn,
+      onSignIn: () => this.showAccount(),
+      onBack: () => { this.friendsView = null; this.showMenu(); },
+      onJoin: (code) => { this.friendsView = null; void this.joinOnline(code); },
+    });
+    this.friendsView = v;
+    this.mount('friends', v.el);
+  }
+
+  private startFriends(): void {
+    friends.onChange = () => { this.friendsView?.refresh(); this.invites?.refresh(); };
+    friends.onInvite = (inv) => this.showInvite(inv);
+    if (this.sync.signedIn) void friends.start();
+  }
+
+  private showInvite(inv: Invite): void {
+    if (this.room?.code === inv.code) return; // already at that table
+    if (this.L.modal.querySelector(`.invite-pop[data-code="${CSS.escape(inv.code)}"]`)) return; // asked twice
+    sfx.play('turn');
+    const busy = this.screen === 'game' && !!this.state && this.state.pending.kind !== 'gameOver';
+    const pop = invitePopup(inv, {
+      busy,
+      onClose: () => pop.remove(),
+      onJoin: (code) => {
+        pop.remove();
+        if (this.room?.code === code) return;
+        if (this.screen !== 'menu' && this.screen !== 'title' && this.screen !== 'friends') this.leaveGame();
+        void this.joinOnline(code);
+      },
+    });
+    this.L.modal.append(pop);
+  }
+
+  /** ?join=CODE (a friend's invite from another game, or a shared link): join that table once signed in. */
+  private joinFromLink(): boolean {
+    const code = params.get('join');
+    if (!code) return false;
+    params.delete('join');
+    history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`);
+    if (!this.sync.signedIn) {
+      this.toast(`Sign in to join table ${code}.`);
+      this.pendingJoin = code;
+      this.showAccount();
+      return true;
+    }
+    void this.joinOnline(code);
+    return true;
+  }
+
+  private pendingJoin: string | null = null;
 
   showSettings(back: () => void): void {
     this.mount('settings', settingsScreen(this.profile.settings, (p) => this.changeSettings(p), back));
@@ -418,7 +486,14 @@ export class App {
       onPick: (id) => this.pick(this.myRoomSeat(), id),
       onStart: () => this.startGame(),
       onLeave: () => this.leaveGame(),
+      invite: this.room ? this.invitePanelEl() : null,
     }));
+  }
+
+  private invitePanelEl(): HTMLElement {
+    const room = this.room!;
+    if (!this.invites) this.invites = invitePanel((id) => room.invite(id), () => room.members().map((m) => m.userId));
+    return this.invites.el;
   }
 
   private pick(roomSeat: number, id: string): void {
@@ -924,6 +999,7 @@ export class App {
     this.mic = 'off';
     this.room?.leave();
     this.room = null;
+    this.invites = null;
     this.kind = null;
     this.state = null;
     this.shown = null;

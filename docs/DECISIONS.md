@@ -29,3 +29,9 @@
   return. Online play needs a Shoallhell account (the relay refuses connections without one).
 - **D12 Auto quality**: the table steps itself down (pixel ratio, then shadows and candle lights) if frames average
   over 36 ms for about 3 s; it never steps back up during a session.
+- **D13 Friends and invites** (owner's request): one Shoallhell friends list for all the owner's games. A signed-in
+  player keeps a light presence connection, so friends see them online and invites reach them in any menu. The
+  lobby shows "Invite friends" at the top (online friends get an Invite button; the room code stays for anyone
+  else). An invite is a pop-up with Join; the Friends screen (main menu) has your friend code, add by code,
+  requests, who's online and where, and Join for a friend already at a table. `?join=CODE` joins a table from a
+  link (invites from other games open here that way).

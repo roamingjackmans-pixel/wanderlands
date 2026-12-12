@@ -353,3 +353,17 @@ button.tag { cursor: pointer; min-height: 30px; }
 .devices select { min-height: 44px; max-width: 320px; background: #2a1a10; color: inherit; border: 1px solid #8a6a3a; border-radius: 6px; padding: 0 8px; font: inherit; }
 .pause .voices { margin-top: 10px; text-align: left; }
 .pause .voices h3 { margin: 0 0 6px; font-size: 1rem; }
+
+/* friends: the lobby's invite box, the Friends screen, the invite pop-up */
+.invite-box { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid rgba(232,166,74,.35); border-radius: 10px; background: rgba(0,0,0,.15); }
+.invite-box h2 { margin: 0 0 4px; }
+.invite-box .friend-list { max-height: 168px; overflow: auto; }
+.friend-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.friend-list li { display: grid; grid-template-columns: 12px 1fr auto auto auto; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.18); }
+.friend-list li .dot { width: 10px; height: 10px; border-radius: 50%; background: #6b5b4b; }
+.friend-list li.on .dot { background: #7fd36b; box-shadow: 0 0 6px #7fd36b; }
+.friend-list li.off { opacity: .7; }
+.friend-list .fname { font-weight: 600; }
+.add-friend input { min-height: 44px; width: 150px; background: #2a1a10; color: inherit; border: 1px solid #8a6a3a; border-radius: 6px; padding: 0 10px; font: inherit; }
+.panel.friends { max-width: 640px; width: min(640px, 92vw); max-height: 86vh; overflow: auto; }
+.invite-pop { max-width: 440px; text-align: center; }

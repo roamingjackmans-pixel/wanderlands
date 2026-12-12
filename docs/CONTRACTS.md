@@ -82,6 +82,7 @@ class Room {
   onMembers?: () => void
   sendReject(seat, error) / onReject?: (error) => void   // host tells one guest its action was refused
   // lobby.bots: game seats a bot is playing while that player is away (host only)
+  invite(userId): Promise<void>               // a friend gets a pop-up to join this table (Shoallhell friend:invite)
   leave(): void
 }
 class Voice { constructor(room: Room); start(): Promise<void>; setMuted(m: boolean); stop(); onLevel?: (seat, level) => void }

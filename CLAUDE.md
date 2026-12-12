@@ -35,7 +35,7 @@ npm run typecheck; npm test # unit, content, rules and bot-simulation tests
 npm run test:e2e            # Playwright, desktop (npx playwright install chromium once)
 npm run build
 ```
-Dev URL flags: `?debug` (debug panel: glimmer, xp, reveal map, win, next round), `?slot=2` (second sign-in),
+Dev URL flags: `?join=CODE` (join that table; also how invites from other games arrive), `?debug` (debug panel: glimmer, xp, reveal map, win, next round), `?slot=2` (second sign-in),
 `?fast` (skip animations), `?autoplay` (bots play every seat: used for the games-page clip).
 In development `window.__wl` is a handle: `__wl.app`, `__wl.table`, `__wl.state()`.
 
