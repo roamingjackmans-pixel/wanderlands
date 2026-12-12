@@ -182,7 +182,21 @@ export interface AgendaDef {
 
 export interface PerkDef { id: string; name: string; sigil: Sigil; text: string; effect: Effect[] | 'reroll' | 'ignoreWound' }
 
-export interface TraitDef { id: string; name: string; text: string }
+/** A trait's always-on rule (one each). */
+export type TraitRule =
+  | { k: 'potionHeal'; n: number } // potions you drink also heal n
+  | { k: 'armor'; n: number } // +n armor in fights and enemy attacks
+  | { k: 'exploreGlimmer'; n: number } // +n glimmer each time you reveal a tile
+  | { k: 'deckReroll'; deck: 'wild' | 'town' | 'crypt' } // +1 reroll in skill tests on that deck's encounters
+  | { k: 'ward'; n: number } // take n less Wildmagic each time
+  | { k: 'maxHp'; n: number } // +n maximum health
+  | { k: 'ignoredBy'; enemy: string } // that enemy kind never attacks, blocks or targets you
+  | { k: 'shopDiscount'; n: number } // market prices n lower (never below 1)
+  | { k: 'sellFull' } // sell items for their full price
+  | { k: 'questReroll' } // +1 reroll in skill tests during quests
+  | { k: 'fightReroll'; n: number }; // +n rerolls in every fight
+
+export interface TraitDef { id: string; name: string; text: string; rule?: TraitRule }
 
 /** A wanderer: the piece you move on the board. Chosen per game (one of 8). */
 export interface WandererDef {

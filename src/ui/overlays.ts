@@ -15,6 +15,7 @@ export interface OverlayCtx {
   /** successes / hits the engine counts for the current roll (rollScore) */
   score: number | null;
   sellPrice(id: string): number;
+  buyPrice(id: string): number;
   busy: boolean;
   act(a: Action): void;
   toggleDie(i: number): void;
@@ -127,7 +128,7 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
           return h('div', { class: 'card parchment item' },
             h('div', { class: 'display' }, it.name), h('div', { class: 'small muted' }, it.slot),
             h('p', { class: 'small' }, it.text),
-            btn(`Buy · ${it.cost}`, () => x.act({ a: 'buy', item: id }), { cls: 'small', disabled: !mine || (buyer?.glimmer ?? 0) < it.cost || p.interactions <= 0 }));
+            btn(`Buy · ${x.buyPrice(id)}${x.buyPrice(id) < it.cost ? ` (was ${it.cost})` : ''}`, () => x.act({ a: 'buy', item: id }), { cls: 'small', disabled: !mine || (buyer?.glimmer ?? 0) < x.buyPrice(id) || p.interactions <= 0 }));
         })),
         sellable.length ? h('div', null, h('h3', null, 'Sell from your pack'),
           h('div', { class: 'row wrap' }, ...sellable.map((id) => btn(`Sell ${c.items[id]?.name ?? id} · ${x.sellPrice(id)}`, () => x.act({ a: 'sell', item: id }), { cls: 'small', disabled: !mine || p.interactions <= 0 })))) : null,

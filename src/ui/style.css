@@ -367,3 +367,24 @@ button.tag { cursor: pointer; min-height: 30px; }
 .add-friend input { min-height: 44px; width: 150px; background: #2a1a10; color: inherit; border: 1px solid #8a6a3a; border-radius: 6px; padding: 0 10px; font: inherit; }
 .panel.friends { max-width: 640px; width: min(640px, 92vw); max-height: 86vh; overflow: auto; }
 .invite-pop { max-width: 440px; text-align: center; }
+
+/* full details on hover: wanderers (lobby, HUD, player chips) and gear */
+.wcard-wrap { display: flex; }
+.wcard-wrap > .wanderer { flex: 1; }
+.slot-wrap { display: block; min-width: 0; }
+.slot-wrap > .slot { width: 100%; }
+.me-who { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; border-radius: 8px; cursor: help; }
+.me-who:focus-visible, .chip:focus-visible, .slot-wrap:focus-visible { outline: 2px solid #e8a64a; outline-offset: 2px; }
+.hover-hint { margin: 6px 0 0; font-style: italic; }
+.detail-tip { position: fixed; z-index: 50; width: min(380px, 92vw); max-height: 86vh; overflow: auto; padding: 12px 14px; pointer-events: none;
+  color: #2a1a10; box-shadow: 0 10px 30px rgba(0,0,0,.55); border-radius: 10px; font-size: 14px; line-height: 1.35; }
+.detail-tip h4 { margin: 10px 0 4px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.detail-tip p { margin: 4px 0; }
+.detail-tip ul { margin: 4px 0; padding-left: 18px; }
+.detail-tip .flavor { font-style: italic; color: #5a4430; }
+.detail-tip .muted { color: #6b5640; }
+.detail-tip .detail-title { display: flex; align-items: center; gap: 8px; }
+.detail-tip .portrait.mini { width: 28px; height: 28px; font-size: 15px; }
+.detail-tip .detail-gear { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(90,68,48,.25); }
+.detail-tip .sigil { width: 20px; height: 20px; font-size: 12px; }
+.detail-tip .rule { background: rgba(232,166,74,.18); border-radius: 6px; padding: 4px 6px; }

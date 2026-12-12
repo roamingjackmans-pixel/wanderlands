@@ -18,7 +18,7 @@
 //  - A faction agenda drawn as the omen gives that faction OMEN_FACTION_POWER power (keeps games finite).
 import type {
   Action, Effect, EncounterCard, EncounterOption, EnemyState, FactionSide, GameEvent, GameState, Hex, ItemDef,
-  ItemSlot, Pending, PlayerState, Requirement, SetupOptions, Sigil,
+  ItemSlot, Pending, PlayerState, Requirement, SetupOptions, Sigil, TraitRule,
 } from './types';
 import { SIGILS } from './types';
 import type { Content } from '../data';
@@ -112,6 +112,7 @@ export function enemyLevel(g: GameState, enemyKind: string): number {
 
 /** Does this enemy ignore this player (its faction matches the player's revealed agenda)? */
 function ignores(g: GameState, e: EnemyState, p: PlayerState): boolean {
+  if (traitRules(g, p).some((r) => r.k === 'ignoredBy' && r.enemy === e.kind)) return true;
   const def = C(g).enemies[e.kind];
   if (!def || def.side === undefined) return false;
   return alignment(g, p) === def.side;
@@ -126,11 +127,36 @@ function itemDef(g: GameState, id: string | null): ItemDef | undefined {
   return id ? C(g).items[id] : undefined;
 }
 
+/** A player's always-on trait rules. */
+function traitRules(g: GameState, p: PlayerState): TraitRule[] {
+  const t = C(g).traits;
+  return p.traits.map((id) => t[id]?.rule).filter((r): r is TraitRule => !!r);
+}
+function traitSum(g: GameState, p: PlayerState, k: 'potionHeal' | 'armor' | 'exploreGlimmer' | 'ward' | 'maxHp' | 'shopDiscount' | 'fightReroll'): number {
+  let n = 0;
+  for (const r of traitRules(g, p)) if (r.k === k) n += r.n;
+  return n;
+}
+/** What this player pays for an item at the market. */
+export function buyPrice(g: GameState, seat: number, item: string): number {
+  const d = C(g).items[item];
+  const p = g.players[seat];
+  if (!d || !p) return 0;
+  return d.cost > 0 ? Math.max(1, d.cost - traitSum(g, p, 'shopDiscount')) : 0;
+}
+/** What this player gets for selling an item. */
+export function sellPrice(g: GameState, seat: number, item: string): number {
+  const d = C(g).items[item];
+  const p = g.players[seat];
+  if (!d || !p) return 0;
+  return traitRules(g, p).some((r) => r.k === 'sellFull') ? d.cost : Math.max(0, d.cost - B.SELL_LOSS);
+}
+
 function armorOf(g: GameState, p: PlayerState): number {
-  return itemDef(g, p.equipped.apparel)?.armor ?? 0;
+  return (itemDef(g, p.equipped.apparel)?.armor ?? 0) + traitSum(g, p, 'armor');
 }
 function wardOf(g: GameState, p: PlayerState): number {
-  let w = itemDef(g, p.equipped.apparel)?.ward ?? 0;
+  let w = (itemDef(g, p.equipped.apparel)?.ward ?? 0) + traitSum(g, p, 'ward');
   for (const id of p.inventory) {
     const d = itemDef(g, id);
     if (d && d.slot === 'trinket') w += d.ward ?? 0;
@@ -234,6 +260,8 @@ export function newGame(opts: SetupOptions): GameState {
       const bi = g.decks.sigils.indexOf(w.sigil);
       if (bi >= 0) g.decks.sigils.splice(bi, 1);
       for (const id of w.gear) gainItem(g, p, id, false);
+      const hp = c.traits[w.trait]?.rule;
+      if (hp?.k === 'maxHp') p.maxHp += hp.n; // e.g. Stubbornly Alive
     }
     g.players.push(p);
     for (let i = 0; i < B.START_AGENDAS; i++) {
@@ -669,7 +697,11 @@ function runEffect(g: GameState, seat: number, e: Effect): void {
       break;
     }
     case 'trait':
-      if (!p.traits.includes(e.id)) p.traits.push(e.id);
+      if (!p.traits.includes(e.id)) {
+        p.traits.push(e.id);
+        const r = C(g).traits[e.id]?.rule;
+        if (r?.k === 'maxHp') p.maxHp += r.n;
+      }
       break;
     case 'startQuest':
       addQuest(g, e.id, g.mode === 'rivals' && !c.quests[e.id]?.main ? seat : null);
@@ -776,6 +808,8 @@ function startTest(g: GameState, seat: number, cardId: string, option: number, q
   const fam = itemDef(g, p.equipped.familiar);
   if (fam?.helps?.some((s) => sig.includes(s))) rerolls++;
   rerolls += perkCount(g, p, 'reroll', sig);
+  const deck = C(g).encounters[cardId]?.deck;
+  for (const r of traitRules(g, p)) if ((r.k === 'deckReroll' && r.deck === deck) || (r.k === 'questReroll' && questId)) rerolls++;
   const dice = Array.from({ length: B.DICE }, () => rollDie(g));
   g.pending = { kind: 'roll', player: seat, purpose: 'test', dice, rerolls, card: cardId, option, questId, need: opt.test!.diff };
   ev(g, { e: 'dice', seat, dice: [...dice] });
@@ -804,7 +838,7 @@ function startFight(g: GameState, seat: number, uid: number): void {
   enemy.active = true;
   const weapon = itemDef(g, p.equipped.weapon);
   const ws = weapon?.sigils ?? [];
-  const rerolls = ws.filter((s) => p.sigils.includes(s)).length + perkCount(g, p, 'reroll', ws.length ? ws : undefined);
+  const rerolls = ws.filter((s) => p.sigils.includes(s)).length + perkCount(g, p, 'reroll', ws.length ? ws : undefined) + traitSum(g, p, 'fightReroll');
   const level = enemyLevel(g, enemy.kind);
   const need = Math.min(B.DICE, level + (def?.abilities.includes('armored') ? B.ARMORED_EXTRA : 0));
   const dice = Array.from({ length: B.DICE }, () => rollDie(g));
@@ -1101,6 +1135,8 @@ function step(g: GameState, seat: number, act: Action): string | null {
       g.discards.items.push(act.item);
       log(g, seat, `${p.name} uses ${d.name}.`);
       runEffects(g, seat, d.use);
+      const extra = traitSum(g, p, 'potionHeal');
+      if (extra > 0) heal(g, p, extra);
       return null;
     }
     case 'usePerk':
@@ -1161,6 +1197,8 @@ function step(g: GameState, seat: number, act: Action): string | null {
       g.actionsLeft--;
       flip(g, act.hex);
       log(g, seat, `${p.name} reveals ${tileDef(g, act.hex)?.name ?? 'a tile'}.`);
+      const found = traitSum(g, p, 'exploreGlimmer');
+      if (found > 0) p.glimmer += found;
       return null;
     }
     case 'encounter': {
@@ -1222,8 +1260,9 @@ function shopAction(g: GameState, p: PlayerState, pend: Extract<Pending, { kind:
     const i = g.shopRow.indexOf(act.item);
     const d = c.items[act.item];
     if (i < 0 || !d) return 'Not for sale.';
-    if (p.glimmer < d.cost) return 'Not enough glimmer.';
-    p.glimmer -= d.cost;
+    const cost = buyPrice(g, p.seat, act.item);
+    if (p.glimmer < cost) return 'Not enough glimmer.';
+    p.glimmer -= cost;
     g.shopRow.splice(i, 1);
     const refill = drawItem(g);
     if (refill) g.shopRow.splice(i, 0, refill);
@@ -1233,7 +1272,7 @@ function shopAction(g: GameState, p: PlayerState, pend: Extract<Pending, { kind:
     const d = c.items[act.item];
     if (i < 0 || !d) return 'You do not carry that.';
     p.inventory.splice(i, 1);
-    p.glimmer += Math.max(0, d.cost - B.SELL_LOSS);
+    p.glimmer += sellPrice(g, p.seat, act.item);
     g.discards.items.push(act.item);
     log(g, p.seat, `${p.name} sells ${d.name}.`);
   } else if (act.a === 'usePotion' || act.a === 'equip') {

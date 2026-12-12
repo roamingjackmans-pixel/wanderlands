@@ -3,9 +3,9 @@
 // guest only sends intents and draws what the host sends.
 import type { Action, AvatarLook, Emote, GameMode, GameState, Hex } from './core/types';
 import { botAction } from './core/bot';
-import { apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
+import { buyPrice, sellPrice, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
 import { migrate } from './core/save';
-import { DIE_FACES, INVENTORY, SELL_LOSS, XP_PER_LEVEL } from './data/balance';
+import { DIE_FACES, INVENTORY, XP_PER_LEVEL } from './data/balance';
 import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
 import { Table } from './scene/table';
 import { Room } from './net/room';
@@ -887,7 +887,8 @@ export class App {
       : renderPending({
         g, c, mySeat: this.mySeat, faces: DIE_FACES, selected: this.selected, busy,
         score: g.pending.kind === 'roll' ? safe(() => rollScore(g, g.pending as Extract<GameState['pending'], { kind: 'roll' }>), null) : null,
-        sellPrice: (id) => Math.max(0, (c.items[id]?.cost ?? 0) - SELL_LOSS),
+        sellPrice: (id) => safe(() => sellPrice(g, g.pending.kind === 'shop' ? g.pending.player : this.mySeat, id), 0),
+        buyPrice: (id) => safe(() => buyPrice(g, g.pending.kind === 'shop' ? g.pending.player : this.mySeat, id), c.items[id]?.cost ?? 0),
         act: (a) => this.act(a), toggleDie: (i) => this.toggleDie(i),
       });
     if (ov) this.L.overlay.append(ov);

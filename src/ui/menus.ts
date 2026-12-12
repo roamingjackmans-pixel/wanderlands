@@ -4,6 +4,7 @@ import type { AvatarLook, CampaignDef, GameMode, GameState, WandererDef } from '
 import type { Content } from '../data';
 import { btn, h, hex } from './dom';
 import { keyLabel, type Settings } from './profile';
+import { wandererDetail, withDetail } from './details';
 import {
   allowDeviceNames, chooseMic, chooseSpeaker, devices, inputPickSupported, onDevicesChange, outputPickSupported, refreshDevices,
 } from '../net/audioDevices';
@@ -262,7 +263,7 @@ export function lobbyScreen(o: LobbyOpts): HTMLElement {
       const mine = !!by && by.me;
       const trait = o.content?.traits[w.trait];
       const gear = w.gear.map((g) => o.content?.items[g]?.name ?? g).join(', ');
-      return h('button', {
+      const card = h('button', {
         type: 'button', class: `card parchment wanderer ${mine ? 'on' : ''}`, role: 'radio', 'aria-checked': String(mine),
         disabled: !!by && !mine, onclick: () => o.onPick(w.id),
       },
@@ -272,7 +273,11 @@ export function lobbyScreen(o: LobbyOpts): HTMLElement {
         h('p', { class: 'small' }, w.text),
         h('p', { class: 'small' }, h('b', null, trait?.name ?? w.trait), trait ? `: ${trait.text}` : ''),
         h('p', { class: 'small wgear' }, h('b', null, 'Gear: '), gear || 'none'),
-        by && !mine ? h('p', { class: 'taken' }, `Taken by ${by.name}`) : null);
+        by && !mine ? h('p', { class: 'taken' }, `Taken by ${by.name}`) : null,
+        h('p', { class: 'small muted hover-hint' }, 'Hover for full details'));
+      // the detail sits on a wrapper so it also works on a taken (disabled) card
+      const content = o.content;
+      return content ? withDetail(h('div', { class: 'wcard-wrap' }, card), () => wandererDetail(w, content)) : card;
     }));
   const seats = h('ul', { class: 'seats' }, ...o.players.map((p) => {
     const w = o.wanderers.find((x) => x.id === p.pick);

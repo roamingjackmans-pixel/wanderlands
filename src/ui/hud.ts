@@ -1,5 +1,6 @@
 // The in-game HUD, rebuilt from GameState: your wanderer card, health bar, XP, sigils, gear, agendas, quests, the
 // faction track, whose turn it is, the other players, the log, the action bar, emotes, mic and zoom.
+import { itemDetail, traitRuleText, wandererDetail, withDetail } from './details';
 import type { Action, Emote, GameState, Hex, PlayerState } from '../core/types';
 import { SIGILS } from '../core/types';
 import type { Content } from '../data';
@@ -94,8 +95,10 @@ function nameOf(g: GameState, c: Content, seat: number): string {
 function itemSlot(c: Content, id: string | null, label: string, onclick?: () => void): HTMLElement {
   const it = id ? c.items[id] : null;
   const tip = it ? `${it.name}: ${it.text}${it.use ? ` (${effectsText(it.use, c)})` : ''}` : `${label}: empty`;
-  return h('button', { type: 'button', class: `slot ${it ? 'full' : 'empty'} ${it?.slot ?? ''}`, title: tip, 'aria-label': tip, disabled: !onclick || !it, onclick: onclick ? () => onclick() : undefined },
-    h('span', { class: 'slot-label' }, label), h('span', { class: 'slot-name' }, it ? it.name : '—'));
+  // the hover detail sits on a wrapper: a disabled button gets no pointer events
+  return withDetail(h('span', { class: 'slot-wrap', tabindex: it && !onclick ? 0 : undefined },
+    h('button', { type: 'button', class: `slot ${it ? 'full' : 'empty'} ${it?.slot ?? ''}`, 'aria-label': tip, disabled: !onclick || !it, onclick: onclick ? () => onclick() : undefined },
+      h('span', { class: 'slot-label' }, label), h('span', { class: 'slot-name' }, it ? it.name : '—'))), () => (it ? itemDetail(it) : null));
 }
 
 export function renderHud(x: HudCtx): HTMLElement {
@@ -112,14 +115,16 @@ export function renderHud(x: HudCtx): HTMLElement {
   const pips = xpPips(me.xp, x.xpNeed);
   root.append(h('section', { class: 'me panel wood', 'aria-label': 'Your wanderer' },
     h('div', { class: 'me-head' },
-      h('div', { class: 'portrait', style: `--c:${hex(w?.look.color ?? 0x888888)}` }, (w?.name ?? '?').slice(0, 1)),
-      h('div', { class: 'me-id' }, h('div', { class: 'display name' }, w?.name ?? me.name), h('div', { class: 'muted small' }, `${me.name} · ${w?.species ?? ''}`)),
+      withDetail(h('div', { class: 'me-who', tabindex: 0, 'aria-label': `${w?.name ?? me.name}: hover for details` },
+        h('div', { class: 'portrait', style: `--c:${hex(w?.look.color ?? 0x888888)}` }, (w?.name ?? '?').slice(0, 1)),
+        h('div', { class: 'me-id' }, h('div', { class: 'display name' }, w?.name ?? me.name), h('div', { class: 'muted small' }, `${me.name} · ${w?.species ?? ''}`))),
+      () => (w ? wandererDetail(w, c) : null)),
       h('div', { class: 'glimmer', title: 'Glimmer' }, h('span', { class: 'coin' }), h('span', { class: 'num' }, String(me.glimmer)))),
     healthBar(me),
     h('div', { class: 'xp', title: `XP ${me.xp} of ${x.xpNeed} to the next sigil` }, h('span', { class: 'small' }, 'XP'), ...pips.map((on) => h('i', { class: on ? 'on' : '' }))),
     h('div', { class: 'sigils' }, ...SIGILS.map((s) => h('span', { class: `sigil ${me.sigils.includes(s) ? 'held' : ''}`, style: `--c:${SIGIL_COLORS[s]}`, title: `${sigilName(s)}${me.sigils.includes(s) ? '' : ' (not held)'}` }, s))),
     me.traits.length || me.perks.length ? h('div', { class: 'traits small' },
-      ...me.traits.map((t) => h('span', { class: 'tag', title: c.traits[t]?.text ?? '' }, c.traits[t]?.name ?? t)),
+      ...me.traits.map((t) => h('span', { class: 'tag', title: [c.traits[t]?.text, traitRuleText(c.traits[t]?.rule, c)].filter(Boolean).join('\n') }, c.traits[t]?.name ?? t)),
       ...me.perks.map((pk) => {
         const def = c.perks[pk];
         return h('button', { type: 'button', class: 'tag perk', title: def ? `${def.text} (click to use)` : pk, disabled: !canAct, onclick: () => x.act({ a: 'usePerk', perk: pk }) }, def?.name ?? pk);
@@ -187,7 +192,7 @@ export function renderHud(x: HudCtx): HTMLElement {
       const rev = p.revealed ? c.agendas[p.revealed] : null;
       const revSide = rev?.rule.k === 'faction' ? rev.rule.side : null;
       const away = x.away.get(p.seat);
-      return h('div', { class: `chip panel wood ${g.turn === p.seat ? 'their-turn' : ''} ${away ? 'away' : ''}` },
+      return withDetail(h('div', { class: `chip panel wood ${g.turn === p.seat ? 'their-turn' : ''} ${away ? 'away' : ''}`, tabindex: 0 },
         h('span', { class: 'dot', style: `--c:${hex(pw?.look.color ?? 0x888888)}` }),
         h('div', null,
           h('div', { class: 'small cname' }, h('b', null, p.name), ` · ${pw?.name ?? ''}`,
@@ -196,7 +201,8 @@ export function renderHud(x: HudCtx): HTMLElement {
           h('div', { class: 'small muted' },
             g.mode === 'rivals' ? `${p.agendas.length} agendas` : `Influence ${x.influenceOf(p.seat)}`,
             ` · ${p.glimmer} glimmer`,
-            revSide !== null ? h('span', { class: 'loyal-badge', style: `--c:${hex(camp.factions[revSide].color)}` }, ` ${camp.factions[revSide].short}`) : null)));
+            revSide !== null ? h('span', { class: 'loyal-badge', style: `--c:${hex(camp.factions[revSide].color)}` }, ` ${camp.factions[revSide].short}`) : null))),
+      () => (pw ? wandererDetail(pw, c) : null));
     }),
     h('div', { class: 'tools' },
       x.online ? btn(x.mic === 'off' ? '🎙 Mic off' : x.mic === 'muted' ? '🔇 Muted' : x.mic === 'nomic' ? '🔈 Listening' : x.ptt ? `🎙 Hold ${keyLabel(x.ptt)}` : '🎙 Live', x.micClick, {
