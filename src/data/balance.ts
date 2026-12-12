@@ -80,6 +80,8 @@ export function goalForMode(mode: GameMode, players: number): number {
 /** Default faction track length if a campaign leaves it unset. */
 export const TRACK = 12;
 export const LOG_KEEP = 200;
+/** Glimmer gained instead of a perk when the perk deck is empty. */
+export const NO_PERK_GLIMMER = 2;
 
 /** Bot tuning (simulations only). */
 export const BOT_CAMP_AT = 0.55; // camp when damage+wild reaches this share of max HP

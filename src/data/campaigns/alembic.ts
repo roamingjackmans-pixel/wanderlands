@@ -234,9 +234,9 @@ const library: EncounterCard[] = [
     id: 'lib-mq-2', deck: 'library', title: 'The Heart of the Crater',
     text: 'At the bottom of the crater, the ground is glass and the air shimmers. Tracks lead to the Cinder Vault on the rim: something dragged the Ember inside, and something enormous is guarding it.',
     options: [
-      { label: 'Study the scorch trails', test: { sigils: ['I', 'S'], diff: 2 }, effects: [{ k: 'questStep', id: 'mq-ember', step: 2 }, { k: 'xp', n: 2 }, { k: 'reveal', tag: 'cinder-vault' }], text: 'You read the burn marks like a map. The vault looms into view.', fail: [{ k: 'wild', n: 2 }, { k: 'questStep', id: 'mq-ember', step: 2 }], failText: 'You get too close to the glow, but you see where the tracks lead.' },
-      { label: 'Scrape up ember-glass for sale', effects: [{ k: 'questStep', id: 'mq-ember', step: 2 }, { k: 'glimmer', n: 3 }, { k: 'wild', n: 2 }], text: 'Pockets full of warm glass. Your hands tingle for days.' },
-      { label: 'Follow the silver tears to the Spire', effects: [{ k: 'questStep', id: 'mq-ember', step: 2 }, { k: 'startQuest', id: 'sq-spire' }], text: 'Not all the tracks are scorch marks. Some are tears, and they lead north to a weeping tower.' },
+      { label: 'Study the scorch trails', test: { sigils: ['I', 'S'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }, { k: 'questStep', id: 'mq-ember', step: 2 }, { k: 'xp', n: 2 }, { k: 'reveal', tag: 'cinder-vault' }], text: 'You read the burn marks like a map. The vault looms into view.', fail: [{ k: 'wild', n: 2 }, { k: 'questStep', id: 'mq-ember', step: 2 }], failText: 'You get too close to the glow, but you see where the tracks lead.' },
+      { label: 'Scrape up ember-glass for sale', effects: [{ k: 'agenda', n: 1 }, { k: 'questStep', id: 'mq-ember', step: 2 }, { k: 'glimmer', n: 3 }, { k: 'wild', n: 2 }], text: 'Pockets full of warm glass. Your hands tingle for days.' },
+      { label: 'Follow the silver tears to the Spire', effects: [{ k: 'agenda', n: 1 }, { k: 'questStep', id: 'mq-ember', step: 2 }, { k: 'startQuest', id: 'sq-spire' }], text: 'Not all the tracks are scorch marks. Some are tears, and they lead north to a weeping tower.' },
     ],
   },
   {
@@ -293,7 +293,7 @@ const library: EncounterCard[] = [
     options: [
       { label: 'Fix it quietly', test: { sigils: ['I', 'M'], diff: 2 }, effects: [{ k: 'questDone', id: 'sq-leaky-still' }, { k: 'power', side: 0, n: 1 }, { k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'Leak fixed, scandal avoided. The Guild sends a thank-you basket.', fail: [{ k: 'wild', n: 2 }], failText: 'The valve sprays you violet. Try again.' },
       { label: 'Tinker it shut', req: { trait: 'tinker' }, effects: [{ k: 'questDone', id: 'sq-leaky-still' }, { k: 'xp', n: 3 }], text: 'A wrench, a wad of gum and a firm word. Done.' },
-      { label: 'Smash the whole works', test: { sigils: ['M'], diff: 2 }, effects: [{ k: 'questDone', id: 'sq-leaky-still' }, { k: 'power', side: 1, n: 1 }, { k: 'xp', n: 2 }], text: 'The Wardens will love this. The Guild will not.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'faction0', where: 'here' }] },
+      { label: 'Smash the whole works', test: { sigils: ['M'], diff: 2 }, effects: [{ k: 'questDone', id: 'sq-leaky-still' }, { k: 'power', side: 1, n: 1 }, { k: 'xp', n: 2 }], text: 'The Wardens will love this. The Guild will not.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'faction0', where: 'here' }], failText: 'The works are sturdier than you are. An Enforcer arrives to discuss the damage.' },
       { label: 'Read the notice pinned by the valve', effects: [{ k: 'startQuest', id: 'sq-homunculus' }, { k: 'xp', n: 1 }], text: 'Pinned by the valve: "MISSING: 40 HOMUNCULI. ARMED. ANGRY." Maybe later for the leak.' },
     ],
   },
@@ -304,7 +304,7 @@ const library: EncounterCard[] = [
     text: 'An old hedge-witch stands bound before the Ashford tribunal. Her crime: healing a farmer\'s cow with a song. The cow is present, as a witness.',
     options: [
       { label: 'Argue her defence', test: { sigils: ['C', 'I'], diff: 2 }, effects: [{ k: 'questStep', id: 'sq-witch-trial', step: 1 }, { k: 'power', side: 0, n: 1 }, { k: 'xp', n: 1 }], text: 'You convince them the cow healed itself. Brindle is released into your custody, glaring at the cow.', fail: [{ k: 'damage', n: 1 }], failText: 'Overruled. Very loudly.' },
-      { label: 'Break her out at night', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'questStep', id: 'sq-witch-trial', step: 1 }, { k: 'power', side: 0, n: 1 }], text: 'Over the wall, through the pig-pen, away.', fail: [{ k: 'spawn', enemy: 'faction1', where: 'here' }, { k: 'damage', n: 2 }] },
+      { label: 'Break her out at night', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'questStep', id: 'sq-witch-trial', step: 1 }, { k: 'power', side: 0, n: 1 }], text: 'Over the wall, through the pig-pen, away.', fail: [{ k: 'spawn', enemy: 'faction1', where: 'here' }, { k: 'damage', n: 2 }], failText: 'A Warden on the wall spots you. Brindle stays in her cell, and you have company.' },
       { label: 'Let the Wardens have her', effects: [{ k: 'questDone', id: 'sq-witch-trial' }, { k: 'power', side: 1, n: 1 }, { k: 'glimmer', n: 3 }, { k: 'startQuest', id: 'sq-deserter' }], text: 'The pyre is lit. A young Warden in the crowd turns away, sick, and you see her slip out toward Charcoal Camp.' },
     ],
   },
@@ -333,8 +333,8 @@ const library: EncounterCard[] = [
     id: 'lib-app-1', deck: 'library', title: 'Among the Floating Books',
     text: 'Waist-deep in the reading room, a soggy apprentice is clinging to a bookshelf, surrounded by circling books that snap like pike.',
     options: [
-      { label: 'Fight off the books', test: { sigils: ['M', 'A'], diff: 2 }, effects: [{ k: 'questStep', id: 'sq-apprentice', step: 1 }, { k: 'xp', n: 2 }], text: 'Paper cuts everywhere, but you have him.', fail: [{ k: 'damage', n: 2 }] },
-      { label: 'Read them to sleep', test: { sigils: ['I', 'S'], diff: 2 }, effects: [{ k: 'questStep', id: 'sq-apprentice', step: 1 }, { k: 'xp', n: 2 }, { k: 'itemDraw', slot: 'potion' }], text: 'A lullaby from the index. The apprentice even saved the recipe.', fail: [{ k: 'wild', n: 2 }] },
+      { label: 'Fight off the books', test: { sigils: ['M', 'A'], diff: 2 }, effects: [{ k: 'questStep', id: 'sq-apprentice', step: 1 }, { k: 'xp', n: 2 }], text: 'Paper cuts everywhere, but you have him.', fail: [{ k: 'damage', n: 2 }], failText: 'The books drive you back into the corridor. The apprentice is still clinging on.' },
+      { label: 'Read them to sleep', test: { sigils: ['I', 'S'], diff: 2 }, effects: [{ k: 'questStep', id: 'sq-apprentice', step: 1 }, { k: 'xp', n: 2 }, { k: 'itemDraw', slot: 'potion' }], text: 'A lullaby from the index. The apprentice even saved the recipe.', fail: [{ k: 'wild', n: 2 }], failText: 'You stumble over a word and the books glow angrily. Try again.' },
       { label: 'Throw him a rope and pull', effects: [{ k: 'questStep', id: 'sq-apprentice', step: 1 }, { k: 'damage', n: 1 }], text: 'Inelegant, wet and effective.' },
     ],
   },
@@ -408,7 +408,7 @@ const library: EncounterCard[] = [
     text: 'In the Glass Orchard, forty thumb-sized people have built a village in an apple. Their leader, wearing a thimble helmet, points a pin at you.',
     options: [
       { label: 'Negotiate their wages', test: { sigils: ['C'], diff: 2 }, effects: [{ k: 'questDone', id: 'sq-homunculus' }, { k: 'xp', n: 3 }, { k: 'itemDraw', slot: 'familiar' }], text: 'A fair deal. One of them insists on coming with you as your agent.', fail: [{ k: 'damage', n: 2 }], failText: 'Forty pins. All at once.' },
-      { label: 'Net them for the Guild', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'questDone', id: 'sq-homunculus' }, { k: 'power', side: 0, n: 1 }, { k: 'glimmer', n: 4 }], text: 'Back in their jars, grumbling.', fail: [{ k: 'damage', n: 1 }] },
+      { label: 'Net them for the Guild', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'questDone', id: 'sq-homunculus' }, { k: 'power', side: 0, n: 1 }, { k: 'glimmer', n: 4 }], text: 'Back in their jars, grumbling.', fail: [{ k: 'damage', n: 1 }], failText: 'They scatter like beads and stab your ankles on the way.' },
       { label: 'Leave them be', effects: [{ k: 'questDone', id: 'sq-homunculus' }, { k: 'xp', n: 1 }], text: 'They wave you off with tiny flags. It is a nice apple.' },
     ],
   },
@@ -490,7 +490,7 @@ const campaignDeck: EncounterCard[] = [
     text: 'Silver drops fall from a clear sky, all drifting from the north. They are salty. Someone, somewhere, is very sad.',
     options: [
       { label: 'Follow the tears', effects: [{ k: 'startQuest', id: 'sq-spire' }, { k: 'reveal', tag: 'spire' }], text: 'They lead you to a tower that weeps.' },
-      { label: 'Collect them in a flask', test: { sigils: ['A'], diff: 1 }, effects: [{ k: 'cleanse', n: 2 }, { k: 'glimmer', n: 1 }], text: 'Tears of a wizard are excellent for purging wildmagic.', fail: [{ k: 'wild', n: 1 }] },
+      { label: 'Collect them in a flask', test: { sigils: ['A'], diff: 1 }, effects: [{ k: 'cleanse', n: 2 }, { k: 'glimmer', n: 1 }], text: 'Tears of a wizard are excellent for purging wildmagic.', fail: [{ k: 'wild', n: 1 }], failText: 'The tears soak your sleeve instead, and they sting with wildmagic.' },
     ],
   },
   {

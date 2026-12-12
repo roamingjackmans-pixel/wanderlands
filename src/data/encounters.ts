@@ -20,7 +20,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'It starts to rain glass. Small, tinkling, and getting bigger.',
     options: [
       { label: 'Run for the rocks', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'xp', n: 1 }], text: 'You dive under an overhang as the big pieces land.', fail: [{ k: 'damage', n: 3 }], failText: 'You were not quite fast enough.' },
-      { label: 'Hunker down and endure it', test: { sigils: ['G'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }], text: 'When it stops, the ground glitters. Some of the shards are worth something.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }] },
+      { label: 'Hunker down and endure it', test: { sigils: ['G'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }], text: 'When it stops, the ground glitters. Some of the shards are worth something.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }], failText: 'The glass finds every gap in your guard, and some of it fizzes.' },
       { label: 'Hold up your cloak and pray', effects: [{ k: 'damage', n: 1 }], text: 'A few cuts. Could have been a lot worse.' },
     ],
   },
@@ -39,7 +39,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'The ground hiccups and a column of violet light shoots skyward. Little floating rocks orbit it, chiming.',
     options: [
       { label: 'Bathe in it (for science)', test: { sigils: ['S', 'G'], diff: 2 }, effects: [{ k: 'sigil' }, { k: 'wild', n: 2 }], text: 'It hurts in a very educational way. You learn something fundamental.', fail: [{ k: 'wild', n: 4 }], failText: 'You learn that you glow now.' },
-      { label: 'Bottle some of the light', req: { sigil: 'I' }, test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'item', id: 'liquid-memory' }], text: 'Captured, corked and only slightly singed.', fail: [{ k: 'wild', n: 2 }] },
+      { label: 'Bottle some of the light', req: { sigil: 'I' }, test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'item', id: 'liquid-memory' }], text: 'Captured, corked and only slightly singed.', fail: [{ k: 'wild', n: 2 }], failText: 'The light refuses the bottle and goes into you instead.' },
       { label: 'Admire it from a safe distance', effects: [{ k: 'xp', n: 1 }], text: 'Pretty. Deadly. Mostly pretty.' },
     ],
   },
@@ -49,7 +49,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     options: [
       { label: 'Pay the toll', req: { glimmer: 3 }, effects: [{ k: 'glimmer', n: -3 }, { k: 'agenda', n: 1 }], text: 'They take your coin and, oddly, slip you a note with a rumour on it.' },
       { label: 'Fight your way through', test: { sigils: ['M', 'A'], diff: 2 }, effects: [{ k: 'glimmer', n: 4 }, { k: 'xp', n: 1 }], text: 'They drop their crossbows and their purses.', fail: [{ k: 'damage', n: 3 }, { k: 'spawn', enemy: 'raider', where: 'here' }], failText: 'They wing you and one of them sticks around to finish the job.' },
-      { label: 'Talk them into joining a better racket', test: { sigils: ['C'], diff: 3 }, effects: [{ k: 'glimmer', n: 5 }, { k: 'xp', n: 2 }], text: 'By the end they are paying YOU for advice.', fail: [{ k: 'glimmer', n: -2 }, { k: 'damage', n: 1 }] },
+      { label: 'Talk them into joining a better racket', test: { sigils: ['C'], diff: 3 }, effects: [{ k: 'glimmer', n: 5 }, { k: 'xp', n: 2 }], text: 'By the end they are paying YOU for advice.', fail: [{ k: 'glimmer', n: -2 }, { k: 'damage', n: 1 }], failText: 'They like their own racket fine. They take a cut of your purse and a swing at you.' },
     ],
   },
   {
@@ -57,7 +57,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'Three wagons, overturned, the oxen long gone. Crates are scattered across the cracked earth. Something has been nibbling them.',
     options: [
       { label: 'Search the crates', test: { sigils: ['I', 'K'], diff: 1 }, effects: [{ k: 'itemDraw' }], text: 'Under the straw: something still usable.', fail: [{ k: 'spawn', enemy: 'beast', where: 'here' }], failText: 'The nibbler was still home.' },
-      { label: 'Look for survivors', test: { sigils: ['G', 'I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'A drover hiding in a barrel. He pays you in thanks and coin.', fail: [{ k: 'damage', n: 1 }] },
+      { label: 'Look for survivors', test: { sigils: ['G', 'I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'A drover hiding in a barrel. He pays you in thanks and coin.', fail: [{ k: 'damage', n: 1 }], failText: 'Nobody here but a cornered rat, and it bites.' },
       { label: 'Salvage the wheels and go', effects: [{ k: 'glimmer', n: 1 }], text: 'Good wheels sell anywhere.' },
     ],
   },
@@ -74,7 +74,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     id: 'w-crater-lake', deck: 'wild', title: 'Crater Lake',
     text: 'A perfectly round lake fills an old impact crater. The water is mirror-still and the reflection shows a sky without cracks.',
     options: [
-      { label: 'Dive for what glints below', test: { sigils: ['A', 'G'], diff: 2 }, effects: [{ k: 'itemDraw', slot: 'trinket' }, { k: 'wild', n: 1 }], text: 'Something old and shiny, and a little of the lake comes with it.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 2 }] },
+      { label: 'Dive for what glints below', test: { sigils: ['A', 'G'], diff: 2 }, effects: [{ k: 'itemDraw', slot: 'trinket' }, { k: 'wild', n: 1 }], text: 'Something old and shiny, and a little of the lake comes with it.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 2 }], failText: 'The water is colder and stranger than it looks. You surface empty-handed and shaking.' },
       { label: 'Drink and rest', effects: [{ k: 'heal', n: 3 }, { k: 'wild', n: 1 }], text: 'It tastes like starlight and copper.' },
       { label: 'Fill your flasks to sell', req: { sigil: 'K' }, effects: [{ k: 'glimmer', n: 3 }], text: 'Alchemists pay well for crater water. You do not ask why.' },
     ],
@@ -92,9 +92,9 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     id: 'w-blight-storm', deck: 'wild', title: 'Blight Storm',
     text: 'Green clouds roll in fast, crackling. The first drops sizzle where they land.',
     options: [
-      { label: 'Shelter in a ruin', test: { sigils: ['I', 'K'], diff: 1 }, effects: [{ k: 'xp', n: 1 }], text: 'A dry cellar, and only one skeleton.', fail: [{ k: 'wild', n: 2 }] },
-      { label: 'Push through it', test: { sigils: ['G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'wild', n: 1 }], text: 'Soaked and glowing, but you made good time.', fail: [{ k: 'wild', n: 3 }] },
-      { label: 'Catch the storm in a bottle', req: { sigil: 'S' }, test: { sigils: ['S'], diff: 3 }, effects: [{ k: 'item', id: 'clarity-elixir' }, { k: 'xp', n: 1 }], text: 'Inverted and stoppered: the storm becomes its own cure.', fail: [{ k: 'wild', n: 3 }] },
+      { label: 'Shelter in a ruin', test: { sigils: ['I', 'K'], diff: 1 }, effects: [{ k: 'xp', n: 1 }], text: 'A dry cellar, and only one skeleton.', fail: [{ k: 'wild', n: 2 }], failText: 'The roof leaks green. You spend the storm under a drip.' },
+      { label: 'Push through it', test: { sigils: ['G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'wild', n: 1 }], text: 'Soaked and glowing, but you made good time.', fail: [{ k: 'wild', n: 3 }], failText: 'The storm pushes back. You come out the other side glowing badly.' },
+      { label: 'Catch the storm in a bottle', req: { sigil: 'S' }, test: { sigils: ['S'], diff: 3 }, effects: [{ k: 'item', id: 'clarity-elixir' }, { k: 'xp', n: 1 }], text: 'Inverted and stoppered: the storm becomes its own cure.', fail: [{ k: 'wild', n: 3 }], failText: 'The storm does not fit in the bottle, but it fits in you.' },
     ],
   },
   {
@@ -110,8 +110,8 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     id: 'w-feral-pack', deck: 'wild', title: 'Feral Pack',
     text: 'Howls from three directions. Something with too many legs is herding you.',
     options: [
-      { label: 'Stand and fight', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'The pack breaks. Pelts fetch a fair price.', fail: [{ k: 'damage', n: 3 }] },
-      { label: 'Climb something tall', test: { sigils: ['A'], diff: 1 }, effects: [{ k: 'xp', n: 1 }], text: 'They circle, bored, then wander off.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'beast', where: 'here' }] },
+      { label: 'Stand and fight', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'The pack breaks. Pelts fetch a fair price.', fail: [{ k: 'damage', n: 3 }], failText: 'The pack wins the argument. You limp away.' },
+      { label: 'Climb something tall', test: { sigils: ['A'], diff: 1 }, effects: [{ k: 'xp', n: 1 }], text: 'They circle, bored, then wander off.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'beast', where: 'here' }], failText: 'The branch snaps. One of them is waiting at the bottom.' },
       { label: 'Throw them your rations and run', effects: [{ k: 'damage', n: 1 }, { k: 'endTurn' }], text: 'Hungry, but alive.' },
     ],
   },
@@ -158,7 +158,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'After dark, lanterns of captured will-o\'-wisps light a stranger market. Prices are whispered.',
     options: [
       { label: 'Browse the stalls', effects: [{ k: 'shop' }], text: 'Some of the merchants have no faces. Their prices are fair, though.' },
-      { label: 'Trade a secret for a secret', test: { sigils: ['I', 'C'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }, { k: 'xp', n: 1 }], text: 'You give a little, get a lot.', fail: [{ k: 'wild', n: 1 }] },
+      { label: 'Trade a secret for a secret', test: { sigils: ['I', 'C'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }, { k: 'xp', n: 1 }], text: 'You give a little, get a lot.', fail: [{ k: 'wild', n: 1 }], failText: 'You give a secret and get a curse whispered back.' },
       { label: 'Play the shell game', test: { sigils: ['K'], diff: 2 }, effects: [{ k: 'glimmer', n: 5 }], text: 'Nobody beats the shell man. Except, today, you.', fail: [{ k: 'glimmer', n: -3 }], failText: 'Nobody beats the shell man.' },
     ],
   },
@@ -166,7 +166,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     id: 't-tavern-brawl', deck: 'town', title: 'Tavern Brawl',
     text: 'You order a drink and a chair flies past your head. The tavern has chosen violence.',
     options: [
-      { label: 'Join in', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'Last one standing. Drinks are on the house, and so is the house\'s purse.', fail: [{ k: 'damage', n: 3 }] },
+      { label: 'Join in', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'Last one standing. Drinks are on the house, and so is the house\'s purse.', fail: [{ k: 'damage', n: 3 }], failText: 'Someone hits you with a table. Then the table hits you again.' },
       { label: 'Calm everyone down', test: { sigils: ['C'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'heal', n: 2 }], text: 'A rousing speech. Hugs all round.', fail: [{ k: 'damage', n: 2 }], failText: 'A rousing chair to the face.' },
       { label: 'Drink quietly in the corner', effects: [{ k: 'heal', n: 2 }], text: 'An island of calm in a sea of furniture.' },
     ],
@@ -185,8 +185,8 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'A bonesetter works out of an old bell tower, ringing the bell whenever she resets a joint.',
     options: [
       { label: 'Pay for treatment (3 glimmer)', req: { glimmer: 3 }, effects: [{ k: 'glimmer', n: -3 }, { k: 'heal', n: 6 }, { k: 'cleanse', n: 2 }], text: 'DONG. You feel much better.' },
-      { label: 'Work off the fee', test: { sigils: ['G', 'M'], diff: 1 }, effects: [{ k: 'heal', n: 4 }], text: 'You haul water and ring the bell. She patches you up.', fail: [{ k: 'heal', n: 1 }] },
-      { label: 'Assist with surgery', req: { sigil: 'I' }, test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'Steady hands. She offers you a job.', fail: [{ k: 'damage', n: 1 }] },
+      { label: 'Work off the fee', test: { sigils: ['G', 'M'], diff: 1 }, effects: [{ k: 'heal', n: 4 }], text: 'You haul water and ring the bell. She patches you up.', fail: [{ k: 'heal', n: 1 }], failText: 'You drop the bucket twice. She patches you up a little anyway, out of pity.' },
+      { label: 'Assist with surgery', req: { sigil: 'I' }, test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'glimmer', n: 2 }], text: 'Steady hands. She offers you a job.', fail: [{ k: 'damage', n: 1 }], failText: 'Your hands shake, the patient kicks, and you take the kick.' },
       { label: 'Just watch', effects: [{ k: 'xp', n: 1 }], text: 'Educational and loud.' },
     ],
   },
@@ -196,14 +196,14 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     options: [
       { label: 'Heckle', test: { sigils: ['C', 'I'], diff: 1 }, effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 1 }], text: 'The crowd laughs and tosses you coins.', fail: [{ k: 'damage', n: 1 }], failText: 'The crowd throws vegetables. At you.' },
       { label: 'Listen to the whole sermon', effects: [{ k: 'cleanse', n: 1 }, { k: 'endTurn' }], text: 'Long. Surprisingly soothing.' },
-      { label: 'Ask what happens on Thursday', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }], text: 'He has no idea, but he lets slip who pays him.', fail: [] },
+      { label: 'Ask what happens on Thursday', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'agenda', n: 1 }], text: 'He has no idea, but he lets slip who pays him.', fail: [], failText: 'He tells you Thursday is coming, and that is all he will say.' },
     ],
   },
   {
     id: 't-orphan-guild', deck: 'town', title: 'The Pickpocket Guild',
     text: 'A gang of grubby children circles you with practised innocence. Your purse feels lighter already.',
     options: [
-      { label: 'Grab the ringleader', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'glimmer', n: 2 }, { k: 'xp', n: 1 }], text: 'She grins, returns your purse, and adds a little interest.', fail: [{ k: 'glimmer', n: -2 }] },
+      { label: 'Grab the ringleader', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'glimmer', n: 2 }, { k: 'xp', n: 1 }], text: 'She grins, returns your purse, and adds a little interest.', fail: [{ k: 'glimmer', n: -2 }], failText: 'She slips your grip, and two of your coins slip away with her.' },
       { label: 'Hire them as scouts (2 glimmer)', req: { glimmer: 2 }, effects: [{ k: 'glimmer', n: -2 }, { k: 'agenda', n: 1 }, { k: 'xp', n: 1 }], text: 'They know everything that happens in town.' },
       { label: 'Hold onto your purse and hurry on', effects: [{ k: 'glimmer', n: -1 }], text: 'You lose only one coin. Respectable.' },
     ],
@@ -224,7 +224,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'A heavy door, banded with iron, covered in warnings in four dead languages. Something behind it is still glowing.',
     options: [
       { label: 'Use your skeleton key', req: { item: 'skeleton-key' }, effects: [{ k: 'itemDraw' }, { k: 'glimmer', n: 3 }], text: 'Click. Inside: a dead wizard\'s pocket money.' },
-      { label: 'Force the door', test: { sigils: ['M'], diff: 3 }, effects: [{ k: 'itemDraw' }, { k: 'xp', n: 1 }], text: 'The hinges give before your shoulder does.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }] },
+      { label: 'Force the door', test: { sigils: ['M'], diff: 3 }, effects: [{ k: 'itemDraw' }, { k: 'xp', n: 1 }], text: 'The hinges give before your shoulder does.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 1 }], failText: 'The door wins. A ward crackles up your arm for good measure.' },
       { label: 'Pick the lock', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'itemDraw' }], text: 'Patience. Pins. Prize.', fail: [{ k: 'wild', n: 2 }], failText: 'A ward goes off in your face.' },
       { label: 'Heed the warnings', effects: [], text: 'Four dead languages agree. That is rare.' },
     ],
@@ -234,7 +234,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'A suit of armour sits on a tomb, polishing a sword that rusted away centuries ago. "Is it time?" it asks.',
     options: [
       { label: '"Yes, it is time."', test: { sigils: ['C', 'S'], diff: 2 }, effects: [{ k: 'item', id: 'glass-saber' }, { k: 'xp', n: 1 }], text: 'It lies down, at peace, and presses its blade into your hands.', fail: [{ k: 'damage', n: 3 }], failText: 'It can tell you are lying.' },
-      { label: 'Challenge it to a duel', test: { sigils: ['M', 'A'], diff: 3 }, effects: [{ k: 'xp', n: 3 }, { k: 'perk' }], text: 'An honourable fight. It teaches you a trick before it falls.', fail: [{ k: 'damage', n: 4 }] },
+      { label: 'Challenge it to a duel', test: { sigils: ['M', 'A'], diff: 3 }, effects: [{ k: 'xp', n: 3 }, { k: 'perk' }], text: 'An honourable fight. It teaches you a trick before it falls.', fail: [{ k: 'damage', n: 4 }], failText: 'Its sword may be rust, but its arm remembers every lesson. Yours does not.' },
       { label: '"Not yet. Keep polishing."', effects: [{ k: 'xp', n: 1 }], text: 'It nods, relieved, and goes back to work.' },
     ],
   },
@@ -242,8 +242,8 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     id: 'c-flooded-catacomb', deck: 'crypt', title: 'The Flooded Catacomb',
     text: 'Black water, waist-deep, and coffins floating like boats. Something moves under the surface.',
     options: [
-      { label: 'Wade through', test: { sigils: ['G'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }, { k: 'xp', n: 1 }], text: 'You find a sunken offering box on the far side.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'horror', where: 'here' }] },
-      { label: 'Ride a coffin across', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'itemDraw', slot: 'trinket' }], text: 'The occupant does not mind. It even holds the paddle.', fail: [{ k: 'wild', n: 2 }] },
+      { label: 'Wade through', test: { sigils: ['G'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }, { k: 'xp', n: 1 }], text: 'You find a sunken offering box on the far side.', fail: [{ k: 'damage', n: 2 }, { k: 'spawn', enemy: 'horror', where: 'here' }], failText: 'Something grabs your leg, and when you pull free, it climbs out after you.' },
+      { label: 'Ride a coffin across', test: { sigils: ['A', 'K'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'itemDraw', slot: 'trinket' }], text: 'The occupant does not mind. It even holds the paddle.', fail: [{ k: 'wild', n: 2 }], failText: 'The coffin tips you into the black water, which is thick with wildmagic.' },
       { label: 'Turn back', effects: [{ k: 'endTurn' }], text: 'Not today, black water.' },
     ],
   },
@@ -252,7 +252,7 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'Shelves of books bound in things you would rather not think about. A sign says: "SILENCE OR DEATH". It is not a joke.',
     options: [
       { label: 'Read quietly', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'xp', n: 3 }], text: 'You learn three forbidden things and one recipe for scones.', fail: [{ k: 'wild', n: 2 }], failText: 'You sneeze.' },
-      { label: 'Steal a book', test: { sigils: ['A', 'S'], diff: 3 }, effects: [{ k: 'sigil' }], text: 'Its pages rewrite you a little.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 2 }] },
+      { label: 'Steal a book', test: { sigils: ['A', 'S'], diff: 3 }, effects: [{ k: 'sigil' }], text: 'Its pages rewrite you a little.', fail: [{ k: 'damage', n: 2 }, { k: 'wild', n: 2 }], failText: 'The book bites, then shrieks. The silence rule is enforced.' },
       { label: 'Tiptoe out', effects: [], text: 'Silence: achieved. Death: avoided.' },
     ],
   },
@@ -260,8 +260,8 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     id: 'c-bone-pit', deck: 'crypt', title: 'The Bone Pit',
     text: 'The floor gives way and you land in a pit of bones. Some of them are standing up.',
     options: [
-      { label: 'Fight your way out', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }], text: 'Bones everywhere, none of them yours.', fail: [{ k: 'damage', n: 3 }] },
-      { label: 'Climb the walls', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 1 }], text: 'Up and out, with a coin from a skeleton\'s pocket.', fail: [{ k: 'damage', n: 2 }] },
+      { label: 'Fight your way out', test: { sigils: ['M', 'G'], diff: 2 }, effects: [{ k: 'xp', n: 2 }], text: 'Bones everywhere, none of them yours.', fail: [{ k: 'damage', n: 3 }], failText: 'There are more bones than you have fists. You get out, bruised all over.' },
+      { label: 'Climb the walls', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'xp', n: 1 }, { k: 'glimmer', n: 1 }], text: 'Up and out, with a coin from a skeleton\'s pocket.', fail: [{ k: 'damage', n: 2 }], failText: 'You slip and land hard. Twice.' },
       { label: 'Lie very still', effects: [{ k: 'damage', n: 1 }, { k: 'endTurn' }], text: 'They eventually lose interest. So does your leg.' },
     ],
   },
@@ -270,8 +270,8 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
     text: 'A shrine built around a crack in the floor that goes down forever. Offerings of glimmer glint along its edge.',
     options: [
       { label: 'Make an offering (2 glimmer)', req: { glimmer: 2 }, effects: [{ k: 'glimmer', n: -2 }, { k: 'cleanse', n: 4 }, { k: 'xp', n: 1 }], text: 'The crack seems to sigh. You feel lighter.' },
-      { label: 'Pocket the offerings', test: { sigils: ['K'], diff: 2 }, effects: [{ k: 'glimmer', n: 5 }], text: 'Nobody was watching. Probably.', fail: [{ k: 'wild', n: 3 }, { k: 'glimmer', n: 2 }], failText: 'The crack noticed.' },
-      { label: 'Peer into the depths', test: { sigils: ['S', 'I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'agenda', n: 1 }], text: 'The depths peer back, and show you things.', fail: [{ k: 'wild', n: 2 }] },
+      { label: 'Pocket the offerings', test: { sigils: ['K'], diff: 2 }, effects: [{ k: 'glimmer', n: 5 }], text: 'Nobody was watching. Probably.', fail: [{ k: 'wild', n: 3 }, { k: 'glimmer', n: 2 }], failText: 'You grab a couple of coins before the crack notices you.' },
+      { label: 'Peer into the depths', test: { sigils: ['S', 'I'], diff: 2 }, effects: [{ k: 'xp', n: 2 }, { k: 'agenda', n: 1 }], text: 'The depths peer back, and show you things.', fail: [{ k: 'wild', n: 2 }], failText: 'The depths peer back, and you look away too late.' },
     ],
   },
   {

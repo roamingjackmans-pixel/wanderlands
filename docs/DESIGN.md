@@ -69,6 +69,8 @@ unless marked keep (then they go to the bottom of their deck).
 - **Enemy attack**: 1 die per enemy level. Each wound face does 1 damage (armor and ignore-wound perks cancel wounds;
   `wild` enemies give Wildmagic instead).
 - When the agenda deck runs out, the discard is reshuffled and the faction with less power gains +1 (both if tied).
+  If no omen can be drawn at all (every agenda card is in someone's hand), the trailing faction gains +1 the same way,
+  so the clock always ticks.
 - **Revealing a faction agenda** (free) pledges you to that faction: its enemies ignore you (no attacks, no chasing,
   no blocking).
 
@@ -83,6 +85,7 @@ Ward (on apparel and trinkets) cancels that much of each Wildmagic gain.
 ## Experience, sigils, perks
 - XP needed for the next level = 3 + sigils held. On reaching it, XP resets and you choose between **2 random sigils**
   from the bag. Picking one you already hold gives a perk of that sigil instead. At most 7 sigils.
+- If the perk deck is empty, you gain **2 glimmer** instead of a perk.
 - Perks:
   - **reroll** perks (passive): +1 reroll when their sigil is used.
   - **ignore wound** perks (passive): cancel 1 wound in each fight or attack.
@@ -121,6 +124,13 @@ You get agenda cards from encounter effects and **+1 for every quest you complet
 
 Victory is checked after every action. In solo and rivals, anyone at their goal wins (ties share the win). In team,
 the pooled total reaching the goal makes everyone win.
+
+## Running out
+- Encounter decks: a resolved card leaves the game unless it is a keep card (back to the bottom, never twice in a
+  deck). An empty deck simply can't be drawn from; the town decks always keep their shop cards.
+- Items: the discard is reshuffled into the deck; if both are empty, nothing is gained and the shop row shrinks.
+- Sigil bag: refilled with a fresh set when empty.
+- Online safety: a malformed or wrong-seat action is rejected; the state is never changed by a rejected action.
 
 ## Power track and the end
 - Factions gain power from effects, from faction omens (+1) and from agenda reshuffles (+1 to the trailing side).

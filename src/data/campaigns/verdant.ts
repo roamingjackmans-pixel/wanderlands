@@ -354,12 +354,12 @@ export const VERDANT: CampaignDef = {
         {
           label: 'Stand under the Conclave banner',
           effects: [{ k: 'power', side: 0, n: 2 }, { k: 'item', id: 'verdant-golem-plate' }, { k: 'questDone', id: 'verdant-main' }],
-          text: 'A surveyor clamps a medal on you. It is heavy, cold and, frankly, a little bit magnetic.',
+          text: 'A surveyor straps a golem chest-plate on you in place of a medal. It is heavy, cold and, frankly, a little bit magnetic.',
         },
         {
-          label: 'Plant the Court acorn in the market square',
+          label: 'Plant a Court acorn in the market square',
           effects: [{ k: 'power', side: 1, n: 2 }, { k: 'item', id: 'verdant-acorn-ward' }, { k: 'questDone', id: 'verdant-main' }],
-          text: 'By the time you have finished speaking, the acorn is a sapling. By supper, it has evicted a cobbler.',
+          text: 'By the time you have finished speaking, the acorn is a sapling. By supper, it has evicted a cobbler, and the herald has hung one of its acorns around your neck.',
         },
         {
           label: 'Tell the story so well neither side can argue',
@@ -522,7 +522,7 @@ export const VERDANT: CampaignDef = {
           failText: 'The eels win the argument, but the librarian takes pity and lends you a packet anyway. With a fine.',
         },
         {
-          label: 'Pay the outstanding fines of the last borrower',
+          label: 'Pay the last borrower\'s outstanding fines (2 glimmer)',
           req: { glimmer: 2 },
           effects: [{ k: 'glimmer', n: -2 }, { k: 'questStep', id: 'verdant-q-seeds', step: 1 }],
           text: 'The last borrower was the Thorn Queen, two hundred years overdue. Somehow it comes to exactly two glimmer.',
@@ -698,7 +698,7 @@ export const VERDANT: CampaignDef = {
     // ---- Side: The Heron's Gavel ----
     {
       id: 'verdant-heron-1', deck: 'library', title: 'Court Is in Session',
-      text: 'Magistrate Wade, a heron, has lost its gavel, which was a smooth river stone of great legal weight. It was last seen in the beak of a Blightfen gloam. Until it is found, no fish may be lawfully judged.',
+      text: 'Magistrate Wade, a heron, has lost its gavel, which was a smooth river stone of great legal weight. It was last seen in the branches of a Blightfen gloam. Until it is found, no fish may be lawfully judged.',
       options: [
         {
           label: 'Swear to find it',
@@ -853,11 +853,11 @@ export const VERDANT: CampaignDef = {
           text: 'Everything rattles a little. Some of it rattles on purpose.',
         },
         {
-          label: 'Let them "improve" your gear',
+          label: 'Let them "improve" your gear (2 glimmer)',
           req: { glimmer: 2 },
           test: { sigils: ['K'], diff: 1 },
           effects: [{ k: 'glimmer', n: -2 }, { k: 'itemDraw' }],
-          text: 'Somehow, you hand over one thing and get back a better thing.',
+          text: 'Somehow, you hand over two glimmer and a broken buckle and get back something better.',
           fail: [{ k: 'glimmer', n: -2 }],
           failText: 'They give it back with three extra cogs and no idea what they do.',
         },

@@ -74,11 +74,11 @@ export const HOLLOW: CampaignDef = {
       text: 'A lakeside market-town famous for its tonics, its grandmothers and its grandmothers\' tonics.',
     },
     {
-      id: 'hollow-tallowfield', name: 'Tallowfield', terrain: 'plains', icons: ['wild'], tags: ['tallowfield'], spawns: ['horror'],
+      id: 'hollow-tallowfield', name: 'Tallowfield', terrain: 'plains', icons: ['wild'], tags: ['tallowfield'], spawns: ['beast'],
       text: 'A field of half-melted candles as tall as people. Some of them used to be people. Some of them still flicker when you pass.',
     },
     {
-      id: 'hollow-ledger', name: 'The Ledger Vault', terrain: 'ruins', icons: ['crypt'], tags: ['ledger'], spawns: ['horror'],
+      id: 'hollow-ledger', name: 'The Ledger Vault', terrain: 'ruins', icons: ['crypt'], tags: ['ledger'], spawns: ['raider'],
       text: 'Where the Hearthbound keep the accounts of the founding. Sealed, guarded and, they say, haunted by a debt.',
     },
     {
@@ -194,7 +194,7 @@ export const HOLLOW: CampaignDef = {
       look: { body: 'undead', color: 0x7b5fb0 },
     },
     {
-      id: 'hollow-skullchoir', name: 'The Choir of Skulls', level: 4, weak: ['heart'], abilities: ['ranged', 'wild', 'aggressive'],
+      id: 'hollow-skullchoir', name: 'The Choir of Skulls', level: 3, weak: ['heart'], abilities: ['ranged', 'wild', 'aggressive'],
       text: 'Two hundred skulls stacked into a tower, singing the king\'s name in perfect harmony. The conductor is a skull on a stick. It does not need a stick.',
       look: { body: 'undead', color: 0xc9c2e8 },
     },
@@ -270,19 +270,19 @@ export const HOLLOW: CampaignDef = {
         {
           label: 'Copy the entry as evidence',
           test: { sigils: ['I'], diff: 2 },
-          effects: [{ k: 'xp', n: 2 }, { k: 'flag', id: 'hollow-truth' }, { k: 'startQuest', id: 'hollow-q-wheel' }, { k: 'questStep', id: 'hollow-main', step: 2 }],
+          effects: [{ k: 'agenda', n: 1 }, { k: 'xp', n: 2 }, { k: 'flag', id: 'hollow-truth' }, { k: 'startQuest', id: 'hollow-q-wheel' }, { k: 'questStep', id: 'hollow-main', step: 2 }],
           text: 'A perfect copy. A footnote warns that the Choir of Skulls on the crater rim "sings for its crown". You start to see the shape of it.',
           fail: [{ k: 'damage', n: 1 }, { k: 'questStep', id: 'hollow-main', step: 2 }],
           failText: 'The ledger\'s guardian, a ghost of compound interest, chases you out. You remember enough.',
         },
         {
           label: 'Tear out the page',
-          effects: [{ k: 'power', side: 1, n: 1 }, { k: 'startQuest', id: 'hollow-q-wheel' }, { k: 'questStep', id: 'hollow-main', step: 2 }],
+          effects: [{ k: 'agenda', n: 1 }, { k: 'power', side: 1, n: 1 }, { k: 'startQuest', id: 'hollow-q-wheel' }, { k: 'questStep', id: 'hollow-main', step: 2 }],
           text: 'The tear echoes all the way to the crater. Far off, a choir hits a high note.',
         },
         {
           label: 'Leave it be and keep the League\'s secret',
-          effects: [{ k: 'power', side: 0, n: 1 }, { k: 'glimmer', n: 2 }, { k: 'questStep', id: 'hollow-main', step: 2 }],
+          effects: [{ k: 'agenda', n: 1 }, { k: 'power', side: 0, n: 1 }, { k: 'glimmer', n: 2 }, { k: 'questStep', id: 'hollow-main', step: 2 }],
           text: 'On the way out, an archivist slips you a coin "for discretion". You were not discreet enough to stop wondering.',
         },
       ],
@@ -428,7 +428,7 @@ export const HOLLOW: CampaignDef = {
       text: 'By lantern-light, the brigands are auctioning the recipe to a hooded buyer. The parchment is pinned to a barrel of very flammable contraband.',
       options: [
         {
-          label: 'Outbid the buyer',
+          label: 'Outbid the buyer (3 glimmer)',
           req: { glimmer: 3 },
           effects: [{ k: 'glimmer', n: -3 }, { k: 'questStep', id: 'hollow-q-recipe', step: 2 }],
           text: 'Sold, to the wanderer with the honest face. The brigands are a little disappointed you did not try anything.',
@@ -506,7 +506,7 @@ export const HOLLOW: CampaignDef = {
           text: 'The standard dips in return. You have the oddest feeling of having been spared. Breda will not be pleased.',
         },
         {
-          label: 'Hurl Breda\'s fizzing flask into their ranks',
+          label: 'Hurl a fizzing Fallowkeep flask into their ranks',
           effects: [{ k: 'power', side: 0, n: 1 }, { k: 'wild', n: 1 }, { k: 'questDone', id: 'hollow-q-siege' }],
           text: 'It goes up in a violet bloom. Several hundred skeletons are briefly airborne. So, briefly, are you.',
         },
@@ -521,7 +521,7 @@ export const HOLLOW: CampaignDef = {
         {
           label: 'Promise to find him',
           effects: [{ k: 'xp', n: 1 }, { k: 'questStep', id: 'hollow-q-pilgrims', step: 1 }],
-          text: 'She presses a little brass kettle-charm into your hand. "So he knows you are from home."',
+          text: 'She shows you the little brass kettle-charm at her throat. "He wears one just like it. Tell him you are from home."',
         },
         {
           label: 'Join the chanting to learn the way',
@@ -689,7 +689,7 @@ export const HOLLOW: CampaignDef = {
           text: 'He nods slowly, which is a clatter. He will wait. He is very good at waiting.',
         },
         {
-          label: 'Pay his back-wages yourself',
+          label: 'Pay his back-wages yourself (3 glimmer)',
           req: { glimmer: 3 },
           effects: [{ k: 'glimmer', n: -3 }, { k: 'power', side: 0, n: 1 }, { k: 'questStep', id: 'hollow-q-ferry', step: 1 }],
           text: 'The ferry starts running again at once. You still want to know who is paying in frogs.',

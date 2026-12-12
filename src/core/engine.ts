@@ -48,7 +48,34 @@ export function getContent(id: string): Content {
 // Small helpers
 
 const C = (g: GameState): Content => getContent(g.campaign);
-const tileAt = (g: GameState, h: Hex) => g.tiles.find((t) => same(t.hex, h));
+
+// Hex → tile index, keyed by the tiles array itself (each apply() clones the state, so each call gets a fresh index;
+// tiles are never added or removed after setup, and the size check covers setup while the board is being laid).
+type TileState = GameState['tiles'][number];
+const tileIndex = new WeakMap<TileState[], Map<string, TileState>>();
+function tileAt(g: GameState, h: Hex): TileState | undefined {
+  let m = tileIndex.get(g.tiles);
+  if (!m || m.size !== g.tiles.length) {
+    m = new Map();
+    for (const t of g.tiles) m.set(key(t.hex), t);
+    tileIndex.set(g.tiles, m);
+  }
+  return m.get(key(h));
+}
+
+/** Deep copy of plain JSON (much faster than structuredClone for the game state). */
+function clone<T>(x: T): T {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) {
+    const n = x.length;
+    const a = new Array(n);
+    for (let i = 0; i < n; i++) a[i] = clone(x[i]);
+    return a as T;
+  }
+  const o: Record<string, unknown> = {};
+  for (const k in x) o[k] = clone((x as Record<string, unknown>)[k]);
+  return o as T;
+}
 const tileDef = (g: GameState, h: Hex) => {
   const t = tileAt(g, h);
   return t ? C(g).tiles[t.tile] : undefined;
@@ -446,7 +473,13 @@ function gainSigilOrPerk(g: GameState, p: PlayerState, sigil: Sigil | null): voi
   if (perk) {
     p.perks.push(perk);
     log(g, p.seat, `${p.name} learns the perk ${C(g).perks[perk]?.name ?? perk}.`);
-  }
+  } else noPerkLeft(g, p);
+}
+
+/** The perk deck is empty: glimmer instead, so growth is never wasted. */
+function noPerkLeft(g: GameState, p: PlayerState): void {
+  p.glimmer += B.NO_PERK_GLIMMER;
+  log(g, p.seat, `No perks are left to learn; ${p.name} gains ${B.NO_PERK_GLIMMER} glimmer instead.`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -632,6 +665,7 @@ function runEffect(g: GameState, seat: number, e: Effect): void {
     case 'perk': {
       const perk = drawPerk(g);
       if (perk) p.perks.push(perk);
+      else noPerkLeft(g, p);
       break;
     }
     case 'trait':
@@ -754,7 +788,7 @@ function finishOption(g: GameState, seat: number, card: EncounterCard, opt: Enco
   log(g, seat, `${pname(g, seat)}: ${card.title} - ${opt.label}${opt.test ? (success ? ' (success)' : ' (failure)') : ''}.`);
   runEffects(g, seat, effects);
   // resolved: removed unless keep (kept cards go to the bottom of their deck)
-  if (card.keep && card.deck !== 'library') g.decks[card.deck].push(card.id);
+  if (card.keep && card.deck !== 'library' && !g.decks[card.deck].includes(card.id)) g.decks[card.deck].push(card.id);
   const after = g.pending as Pending;
   if (after.kind === 'none') g.pending = { kind: 'result', player: seat, title: card.title, text };
   else if (after.kind !== 'gameOver') {
@@ -837,6 +871,14 @@ function endOfRound(g: GameState): void {
   const c = C(g);
   const omen = drawAgenda(g);
   if (g.pending.kind === 'gameOver') return;
+  if (!omen) {
+    // every agenda card is in someone's hand: the clock still ticks, as if the deck had been reshuffled
+    const [a, b] = g.power;
+    log(g, g.turn, 'No omen can be drawn; the trailing faction gathers strength.');
+    if (a <= b) addPower(g, 0, B.RESHUFFLE_POWER, g.turn);
+    if (b <= a && (g.pending as Pending).kind !== 'gameOver') addPower(g, 1, B.RESHUFFLE_POWER, g.turn);
+    if ((g.pending as Pending).kind === 'gameOver') return;
+  }
   const activates: string[] = [];
   if (omen) {
     const def = c.agendas[omen];
@@ -908,8 +950,8 @@ function settle(g: GameState): void {
       }
       if (prompted) return;
     }
-    if (g.actionsLeft <= 0) endTurn(g);
-    return;
+    if (g.actionsLeft > 0 || g.pending.kind !== 'none') return;
+    endTurn(g); // the next seat may now owe a prompt (e.g. a discard after the round's attacks): look again
   }
 }
 
@@ -919,13 +961,20 @@ function settle(g: GameState): void {
 export type ApplyResult = { ok: true; state: GameState } | { ok: false; error: string };
 
 export function apply(g0: GameState, seat: number, act: Action): ApplyResult {
-  const g = structuredClone(g0);
+  if (!act || typeof act !== 'object' || typeof act.a !== 'string') return { ok: false, error: 'Not an action.' };
+  if (!Number.isInteger(seat)) return { ok: false, error: 'No such seat.' };
+  const g = clone(g0);
   g.events = [];
-  const err = step(g, seat, act);
-  if (err) return { ok: false, error: err };
-  if (g.pending.kind !== 'gameOver') {
-    settle(g);
-    checkVictory(g);
+  try {
+    const err = step(g, seat, act);
+    if (err) return { ok: false, error: err };
+    if (g.pending.kind !== 'gameOver') {
+      settle(g);
+      checkVictory(g);
+    }
+  } catch (e) {
+    // malformed input (e.g. from a guest over the network): reject it; g0 is untouched
+    return { ok: false, error: `Bad action: ${String(e)}` };
   }
   return { ok: true, state: g };
 }
@@ -1069,6 +1118,8 @@ function step(g: GameState, seat: number, act: Action): string | null {
       if (g.campsThisTurn <= 0) return 'Camp first to trade.';
       const to = g.players[act.to];
       if (!to || to === p || !same(to.hex, p.hex)) return 'They are not here.';
+      if (act.glimmer !== undefined && (!Number.isInteger(act.glimmer) || act.glimmer < 0)) return 'Not enough glimmer.';
+      if (!act.item && !act.glimmer) return 'Give an item or some glimmer.';
       if (act.item) {
         const i = p.inventory.indexOf(act.item);
         if (i < 0) return 'You do not carry that.';
