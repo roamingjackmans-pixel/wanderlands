@@ -40,7 +40,8 @@ export const CAMPS_PER_TURN = 2;
 export const ENCOUNTERS_PER_TURN = 1;
 export const START_GLIMMER = 4;
 export const START_AGENDAS = 1;
-export const XP_PER_LEVEL = (sigilsHeld: number): number => 3 + sigilsHeld;
+/** XP for the next sigil: one per sigil held, plus one (S alone: 2; MAGI: 5). */
+export const XP_PER_LEVEL = (sigilsHeld: number): number => sigilsHeld + 1;
 export const MAX_SIGILS = 7;
 export const LEVEL_UP_CHOICES = 2;
 export const SIGIL_BAG_COPIES = 2;
@@ -48,6 +49,12 @@ export const SHOP_SIZE = 4;
 export const SHOP_INTERACTIONS = 3;
 /** Selling returns cost minus this (never below 0). */
 export const SELL_LOSS = 1;
+/** Encounter levels: 1 by the start, ENCOUNTER_LEVELS on the far border (by hex distance from the start tile). */
+export const ENCOUNTER_LEVELS = 4;
+/** A levelled encounter's glimmer rewards are multiplied by its level (a level 4 card's +1 glimmer gives 4). */
+export const levelGlimmer = (n: number, level: number): number => (n > 0 ? n * level : n);
+/** Tests are harder, and damage, Wildmagic and XP a little bigger, from level 3: +1 at levels 3 and 4. */
+export const levelBump = (level: number): number => Math.floor((level - 1) / 2);
 /** Starting gear (cost 0, never in the shop) still sells for this much. */
 export const STARTER_SELL = 2;
 export const INVENTORY = 3;
@@ -59,7 +66,9 @@ export const LEVEL_UP_AGENDA_DRAW = 0;
 /** Enemy level 'X' = X_BASE + floor(power / X_STEP), capped at X_MAX. */
 export const X_BASE = 2;
 export const X_STEP = 3;
-export const X_MAX = 4;
+export const X_MAX = 3;
+/** No enemy is ever above this level (owner's rule). */
+export const ENEMY_MAX_LEVEL = 3;
 /** Fight: stars needed = level (+1 if armored), but never more than the dice can deal it, so every enemy is beatable. */
 export const ARMORED_EXTRA = 1;
 /** Fight: each star showing (less armor) deals this × enemy level damage to you. Enemy attacks are fights too. */
@@ -70,8 +79,6 @@ export const WOUND_DAMAGE_PER_LEVEL = 1;
  */
 export const ENEMY_STEPS = 1;
 export const SWIFT_STEPS = 2;
-/** An omen refills an empty lair of the kinds it names only while fewer than this many of that kind are on the board. */
-export const OMEN_SPAWN_CAP = 4;
 
 
 /**

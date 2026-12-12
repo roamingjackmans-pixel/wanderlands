@@ -1,7 +1,7 @@
 // A greedy bot (simulations, tests, empty chairs). Deterministic: no randomness of its own.
 // It always returns an action; when nothing sensible is legal it ends the turn, so games never stall.
 import type { Action, Effect, EncounterOption, FactionSide, GameState, Hex, Pending, PlayerState, Pos } from './types';
-import { availableActions, buyPrice, choosableOptions, enemyLevel, getContent, iconHere, rerollsLeft, rollScore, spaceFeature, spaceGraph } from './engine';
+import { availableActions, buyPrice, canDeclareVictory, choosableOptions, enemyLevel, getContent, iconHere, rerollsLeft, rollScore, spaceFeature, spaceGraph } from './engine';
 import { agendaPoints } from './score';
 import { distance, key, same } from './hex';
 import { iconAt, posKey, samePos, spaceCount } from './spaces';
@@ -138,7 +138,7 @@ export function botAction(g: GameState, seat: number): Action {
       case 'result':
         return { a: 'continue' };
       case 'shop': {
-        if (pend.interactions >= B.SHOP_INTERACTIONS) {
+        if (pend.interactions > 0) {
           const want = shopWant(g, c, p);
           if (want) return { a: 'buy', item: want };
         }
@@ -160,6 +160,8 @@ export function botAction(g: GameState, seat: number): Action {
   }
   if (g.turn !== seat || pend.kind !== 'none') return { a: 'endTurn' };
 
+  // at the goal: a bot ends the game at once
+  if (canDeclareVictory(g, seat)) return { a: 'declareVictory' };
   // free actions: equip into empty slots, drink a potion when in trouble, pledge to a leading faction
   for (const id of p.inventory) {
     const d = c.items[id];

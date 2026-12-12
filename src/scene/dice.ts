@@ -79,6 +79,9 @@ const G = 6.2; // a little under real gravity: the throw reads at table scale
 export const BOARD_R = 0.7, RIM_R = 1.0;
 /** Seat-local depth of the near edge of the dice area (where your forearms lie). */
 const NEAR_Z = 0.6;
+/** Thrown dice always come to rest past your hands (they rest at seat-local z 0.7): a die still short of this keeps
+ *  rolling forward. */
+const LAND_Z = 0.84;
 const FLOOR = TABLE_Y + HALF;
 /** Board tiles are a raised surface the dice can land on (tile thickness, kept in step with board.ts TILE_H). */
 const TILE_H = 0.016;
@@ -371,6 +374,7 @@ export class Dice {
             const hs = Math.hypot(v.x, v.z);
             const dec = Math.max(0, hs - 1.2 * dt) / (hs || 1); // sliding friction
             v.x *= dec * (1 - 1.5 * dt); v.z *= dec * (1 - 1.5 * dt);
+            if (p.z < LAND_Z) v.z = Math.max(v.z, 0.28); // short of your hands: it rolls on out past them
             w.multiplyScalar(Math.max(0, 1 - 10 * dt));
             // tip down onto the nearest flat side, harder as it slows
             nearestFlat(q, flat);

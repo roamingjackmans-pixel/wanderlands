@@ -8,7 +8,7 @@ vi.mock('../src/data/index', () => ({
 }));
 
 import {
-  apply, availableActions, rerollsLeft, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves, movePerAction, blockedHere,
+  apply, availableActions, rerollsLeft, encounterLevel, levelEffects, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves, movePerAction, blockedHere,
   newGame, registerContent, runEffects, spaceGraph, teamInfluence, goalFor,
 } from '../src/core/engine';
 import { migrate, SAVE_VERSION } from '../src/core/save';
@@ -219,13 +219,27 @@ describe('turns and actions', () => {
     expect(legalMoves(f, 0).length).toBeGreaterThan(0); // a second move action starts
   });
 
-  it('with only one movement left a slow space is refused', () => {
+  it('with only one movement left and no action to spare a slow space is refused', () => {
     const g = start(1, 'solo');
     const [n, s] = touchingPair(g, (a, b) => feat(a).ground === 'normal' && feat(b).ground === 'slow');
     g.players[0]!.hex = n;
     g.moveLeft = 1;
+    g.actionsLeft = 0;
     expect(legalMoves(g, 0)).not.toContainEqual(s);
     expect(err(g, 0, { a: 'move', to: s })).toBe('Only one movement left.');
+  });
+
+  it('one movement left and an action to spare: clicking a slow space starts the next move action mid-move', () => {
+    let g = start(1, 'solo');
+    const [n, s] = touchingPair(g, (a, b) => feat(a).ground === 'normal' && feat(b).ground === 'slow');
+    g.players[0]!.hex = n;
+    g.moveLeft = 1;
+    g.actionsLeft = 1;
+    expect(legalMoves(g, 0)).toContainEqual(s);
+    g = ok(g, 0, { a: 'move', to: s });
+    expect(g.actionsLeft).toBe(0);
+    expect(g.moveLeft).toBe(1); // 1 + 2 = 3, minus the 2 the slow space cost
+    expect(g.players[0]!.hex).toEqual(s);
   });
 
   it('movement items: +2 now, a turn of 3 per move action, and rare laces that always give 3', () => {
@@ -317,7 +331,7 @@ describe('turns and actions', () => {
     standTouching(g, 0, h(1, -1));
     g = ok(g, 0, { a: 'explore', hex: h(1, -1) });
     expect(g.tiles.find((t) => t.tile === 'tower')!.faceUp).toBe(true);
-    expect(g.enemies).toEqual([{ uid: 1, kind: 'wolf', hex: P('tower', spawnSpace(FC.tiles.tower!, 0)), active: false }]); // its lair
+    expect(g.enemies).toEqual([{ uid: 1, kind: 'wolf', hex: P('tower', spawnSpace(FC.tiles.tower!, 0)), active: false, lair: '1,-1,0' }]); // its lair
     expect(g.events).toContainEqual({ e: 'flip', hex: h(1, -1) });
   });
 
@@ -405,8 +419,11 @@ describe('encounters', () => {
     expect(err(g, 0, { a: 'shop' })).toMatch(/enemy/);
     g.enemies = [];
     g = ok(g, 0, { a: 'shop' });
-    expect(g.pending).toEqual({ kind: 'shop', player: 0, interactions: 3 });
+    // a shop event comes first; its last choice just opens the market (one buy or sell at level 1)
+    expect(g.pending).toEqual({ kind: 'encounter', player: 0, card: 's1' });
     expect(g.actionsLeft).toBe(1);
+    g = ok(g, 0, { a: 'choose', option: 2 });
+    expect(g.pending).toEqual({ kind: 'shop', player: 0, interactions: 1 });
     g = ok(g, 0, { a: 'leaveShop' });
     expect(availableActions(g, 0).shop).toBe(true); // the second action can visit again
     g.players[0]!.hex = P('start', 0);
@@ -527,7 +544,7 @@ describe('encounters', () => {
     g.shopRow = ['tonic', 'cloak', 'bow', 'plate'];
     g = ok(g, 0, { a: 'encounter', deck: 'town' });
     g = ok(g, 0, { a: 'choose', option: 0 });
-    expect(g.pending).toEqual({ kind: 'shop', player: 0, interactions: 3 });
+    expect(g.pending).toEqual({ kind: 'shop', player: 0, interactions: 1 }); // a level 1 market: one buy or sell
     expect(g.events).toContainEqual({ e: 'story', title: 'Market Day', text: 'Stalls open.' });
     g = ok(g, 0, { a: 'buy', item: 'plate' });
     expect(g.players[0]!.glimmer).toBe(0);
@@ -539,13 +556,14 @@ describe('encounters', () => {
     g.pending = { kind: 'shop', player: 0, interactions: 3 };
     g.shopRow = ['tonic', 'cloak', 'bow', 'plate'];
     g.players[0]!.glimmer = 3;
+    g.players[0]!.equipped.weapon = 'bow';
     expect(err(g, 0, { a: 'buy', item: 'plate' })).toMatch(/glimmer/);
     g = ok(g, 0, { a: 'buy', item: 'cloak' });
     expect(g.players[0]!.glimmer).toBe(1);
     expect(g.players[0]!.equipped.apparel).toBe('cloak');
     expect(g.shopRow).toHaveLength(4);
-    g = ok(g, 0, { a: 'sell', item: 'tonic' });
-    expect(g.players[0]!.glimmer).toBe(1); // tonic cost 1 sells for 0
+    g = ok(g, 0, { a: 'sell', item: 'bow' }); // equipped gear sells too
+    expect(g.players[0]!.equipped.weapon).toBeNull();
     expect(g.pending).toEqual({ kind: 'shop', player: 0, interactions: 1 });
     g = ok(g, 0, { a: 'leaveShop' });
     expect(g.pending.kind).toBe('none');
@@ -658,7 +676,7 @@ describe('health and growth', () => {
 
   it('levels up: two sigil choices, a held sigil gives a perk instead', () => {
     let g = start(1, 'solo');
-    g.players[0]!.xp = 3; // needs 3 + 1 sigil = 4
+    g.players[0]!.xp = 1; // needs 1 sigil + 1 = 2
     g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 0), active: true });
     g = ok(g, 0, { a: 'fight', enemy: 3 });
     roll(g).dice = [2, 0, 0];
@@ -730,8 +748,9 @@ describe('quests', () => {
     const card = fixtureContent().encounters.w1!;
     const i = card.options.findIndex((o) => !o.test && !o.req && o.effects.some((e) => e.k !== 'questStep' && e.k !== 'flag'));
     if (i < 0) return; // the fixture card has no plain option
+    const level = (g.pending as { level?: number }).level ?? 1;
     g = ok(g, 1, { a: 'choose', option: i });
-    expect(g.pending).toMatchObject({ kind: 'result', effects: card.options[i]!.effects });
+    expect(g.pending).toMatchObject({ kind: 'result', effects: levelEffects(card.options[i]!.effects, level) });
   });
 });
 
@@ -860,6 +879,24 @@ describe('end of round and factions', () => {
     const before = g2.enemies.filter((e) => e.kind === 'wolf').length;
     g2 = ok(g2, 0, { a: 'endTurn' });
     expect(g2.enemies.filter((e) => e.kind === 'wolf').length).toBe(before);
+    // a lair's own enemy that wandered off still holds its lair: no second one until it dies
+    let g3 = start(1, 'solo');
+    standTouching(g3, 0, h(1, -1));
+    g3 = ok(g3, 0, { a: 'explore', hex: h(1, -1) });
+    const own = g3.enemies.find((e) => e.kind === 'wolf')!;
+    expect(own.lair).toBe('1,-1,0');
+    own.hex = P('start', 1); // far from home
+    g3.decks.agendas = ['f1', 'f1', 'f1'];
+    const firstNew = g3.nextUid;
+    const play = (x: GameState): GameState => { for (let i = 0; i < 12 && (x.pending.kind !== 'none' || x.turn !== 0); i++) x = ok(x, x.pending.kind !== 'none' && 'player' in x.pending ? x.pending.player : x.turn, botAction(x, x.pending.kind !== 'none' && 'player' in x.pending ? x.pending.player : x.turn)); return x; };
+    g3 = play(ok(g3, 0, { a: 'endTurn' }));
+    expect(g3.log.some((l) => /answers? the call/.test(l.text))).toBe(false); // its wolf is still out there
+    expect(g3.nextUid).toBe(firstNew);
+    g3.enemies = g3.enemies.filter((e) => e.kind !== 'wolf'); // it dies
+    g3.players[0]!.hex = P('start', 0);
+    g3 = play(ok(g3, 0, { a: 'endTurn' }));
+    expect(g3.log.some((l) => /answers? the call/.test(l.text))).toBe(true);
+    expect(g3.nextUid).toBe(firstNew + 1);
   });
 
   it('any unallied enemy on your space, awake or not, blocks camp, the market, encounters and quests', () => {
@@ -1002,14 +1039,24 @@ describe('influence and victory', () => {
     expect(goalFor(start(3, 'team'))).toBe(TEAM_GOAL_BASE + 3 * TEAM_GOAL_PER_PLAYER);
   });
 
-  it('a rival at the goal wins at once', () => {
+  it('a rival at the goal may declare victory on their turn, or wait; below it again, they cannot', () => {
     let g = start(2);
     const p = g.players[0]!;
     p.sigils = ['M', 'A', 'G', 'I', 'C', 'K', 'S'];
     p.glimmer = 6;
     p.questsDone = 1;
     p.agendas = ['flat', 'all', 'gold', 'quest'];
+    expect(err(g, 1, { a: 'declareVictory' })).toMatch(/turn/);
     g = ok(g, 0, { a: 'camp' });
+    expect(g.pending.kind).toBe('none'); // reaching the goal does not end the game by itself
+    expect(availableActions(g, 0).victory).toBe(true);
+    // they drop below the goal: no declaring until they climb back
+    const held = g.players[0]!.agendas;
+    g.players[0]!.agendas = [];
+    expect(availableActions(g, 0).victory).toBe(false);
+    expect(err(g, 0, { a: 'declareVictory' })).toMatch(/influence first/);
+    g.players[0]!.agendas = held;
+    g = ok(g, 0, { a: 'declareVictory' });
     expect(g.pending).toMatchObject({ kind: 'gameOver', winners: [0] });
   });
 });
@@ -1198,6 +1245,50 @@ describe('enemy attacks are fights', () => {
     for (let i = 0; i < 6 && g.pending.kind !== 'none'; i++) g = ok(g, 0, botAction(g, 0));
     expect(g.pending.kind).toBe('none');
     expect(g.turn).toBe(0);
+  });
+
+  it('encounters are levelled 1 by the start to 4 on the far border, and pay more out there', () => {
+    const g = start(1, 'solo');
+    expect(encounterLevel(g, g.players[0]!.hex)).toBe(1); // the start tile (real campaigns: see traits.test)
+    expect(levelEffects([{ k: 'glimmer', n: 1 }, { k: 'glimmer', n: -2 }, { k: 'damage', n: 1 }, { k: 'xp', n: 1 }], 4))
+      .toEqual([{ k: 'glimmer', n: 4 }, { k: 'glimmer', n: -2 }, { k: 'damage', n: 2 }, { k: 'xp', n: 2 }]);
+    expect(levelEffects([{ k: 'glimmer', n: 3 }], 1)).toEqual([{ k: 'glimmer', n: 3 }]);
+    expect(levelEffects([{ k: 'glimmer', n: 3 }], 2)).toEqual([{ k: 'glimmer', n: 6 }]);
+  });
+
+  it('trades items with a wanderer on your space: ask, answer, offer, both accept; no action spent', () => {
+    let g = start(2);
+    g.enemies = [];
+    g.players[1]!.hex = { ...g.players[0]!.hex };
+    g.players[0]!.inventory = ['tonic'];
+    g.players[1]!.inventory = ['charm'];
+    expect(err(g, 0, { a: 'tradeAccept' })).toMatch(/No trade/);
+    g = ok(g, 0, { a: 'tradeAsk', to: 1 });
+    expect(g.trade).toMatchObject({ from: 0, to: 1, open: false });
+    expect(err(g, 0, { a: 'tradeOffer', item: 'tonic' })).toMatch(/answer/);
+    g = ok(g, 1, { a: 'tradeAnswer', yes: true }); // not their turn: trading is free and any time
+    g = ok(g, 0, { a: 'tradeOffer', item: 'tonic' });
+    g = ok(g, 1, { a: 'tradeOffer', item: 'charm' });
+    g = ok(g, 0, { a: 'tradeAccept' });
+    expect(g.trade!.ok).toEqual([true, false]);
+    g = ok(g, 1, { a: 'tradeOffer', item: null }); // a changed offer clears both accepts
+    expect(g.trade!.ok).toEqual([false, false]);
+    g = ok(g, 1, { a: 'tradeOffer', item: 'charm' });
+    g = ok(g, 0, { a: 'tradeAccept' });
+    g = ok(g, 1, { a: 'tradeAccept' });
+    expect(g.trade).toBeNull();
+    expect(g.players[0]!.inventory).toEqual(['charm']);
+    expect(g.players[1]!.inventory).toEqual(['tonic']);
+    expect(g.actionsLeft).toBe(2);
+    // a no ends it; an enemy on the space or being apart stops it before it starts
+    g = ok(g, 0, { a: 'tradeAsk', to: 1 });
+    g = ok(g, 1, { a: 'tradeAnswer', yes: false });
+    expect(g.trade).toBeNull();
+    g.enemies.push({ uid: 7, kind: 'rat', hex: { ...g.players[0]!.hex }, active: false });
+    expect(err(g, 0, { a: 'tradeAsk', to: 1 })).toMatch(/enemy/);
+    g.enemies = [];
+    g.players[1]!.hex = P('start', 1);
+    expect(err(g, 0, { a: 'tradeAsk', to: 1 })).toMatch(/same space/);
   });
 
   it('the first player passes left after a round in which the agenda deck ran out', () => {

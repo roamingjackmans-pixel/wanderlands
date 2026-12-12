@@ -4,7 +4,7 @@
 import type { Action, AvatarLook, Emote, GameEvent, GameMode, GameState, Hex, Pos } from './core/types';
 import { samePos } from './core/spaces';
 import { botAction } from './core/bot';
-import { buyPrice, sellPrice, moveCost, movementBudget, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rerollsLeft, rollScore, teamInfluence } from './core/engine';
+import { buyPrice, sellPrice, moveCost, movementBudget, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rerollsLeft, rollScore, teamInfluence, encounterLevel, tradePartners } from './core/engine';
 import { migrate } from './core/save';
 import { DIE_FACES, INVENTORY, MOVE_SPACES, XP_PER_LEVEL } from './data/balance';
 import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
@@ -1088,6 +1088,7 @@ export class App {
       busy,
       emoteOpen: this.emoteOpen,
       agendaOpen: this.agendaOpen,
+      tradeWith: tradePartners(g, this.mySeat).map((s) => ({ seat: s, name: g.players[s]?.name ?? `Seat ${s + 1}` })),
       zoom,
       away,
       fold,
@@ -1492,10 +1493,12 @@ export class App {
       const slow = spaceFeatures(tile)[sp.s]?.ground === 'slow';
       note = here && here.q === sp.q && here.r === sp.r && here.s === sp.s ? 'You are standing here.'
         : cost === null ? (started ? (budget === 1 && slow ? 'Only one movement left: slow ground costs 2.' : `Out of reach: ${budget} movement left.`) : `Out of reach this move (${budget} movement per move action).`)
-          : started ? `Moving here: ${cost} of the ${budget} movement you have left${slow ? ' (slow ground costs 2)' : ''}.`
+          : started && cost > (g.moveLeft ?? 0) ? `Moving here starts your next move action mid-move: your ${g.moveLeft} movement left plus ${budget - (g.moveLeft ?? 0)} more, ${cost} of ${budget} used${slow ? ' (slow ground costs 2)' : ''}.`
+          : started ? `Moving here: ${cost} of the ${g.moveLeft} movement you have left${slow ? ' (slow ground costs 2)' : ''}.`
             : `Moving here starts a move action: ${cost} of ${budget} movement${slow ? ' (slow ground costs 2)' : ''}; the rest you can use later this turn.`;
     }
-    detailAtMouse(`tile:${at.q},${at.r}:${hi ?? '-'}:${note ?? ''}`, () => tileDetail(tile, spaceFeatures(tile), c, hi, note));
+    const lvl = encounterLevel(g, at);
+    detailAtMouse(`tile:${at.q},${at.r}:${hi ?? '-'}:${note ?? ''}:${lvl}`, () => tileDetail(tile, spaceFeatures(tile), c, hi, note, lvl));
   }
 
   /** ~8/s: send your head look, keep the zoom slider in step with wheel zoom (in place, no HUD rebuild) */

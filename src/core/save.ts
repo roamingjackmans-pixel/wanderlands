@@ -6,7 +6,7 @@ import type { GameState } from './types';
  * 1: wanderers and enemies stood on a tile (Hex). 2: they stand on a space of a tile (Pos: hex + space index).
  * 3: enemy attacks are fights, queued in `pendingAttacks`.
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isArr = Array.isArray;
@@ -55,6 +55,11 @@ export function migrate(raw: unknown): GameState | null {
       s.rotateFirst = false;
       s.version = 7;
     }
+    if (s.version === 7) {
+      // v7 → v8: wanderers on one space can trade items; nothing is under way in an old save
+      s.trade = null;
+      s.version = 8;
+    }
     if (typeof s.campaign !== 'string') return null;
     if (!isArr(s.players) || s.players.length < 1 || s.players.length > 4) return null;
     if (!isArr(s.tiles) || !isArr(s.enemies)) return null;
@@ -83,6 +88,7 @@ export function migrate(raw: unknown): GameState | null {
     if (!isNum(s.turnStride)) s.turnStride = 0;
     if (!isNum(s.first) || s.first < 0 || s.first >= (s.players as unknown[]).length) s.first = 0;
     if (typeof s.rotateFirst !== 'boolean') s.rotateFirst = false;
+    if (!isObj(s.trade)) s.trade = null;
     s.usedEncounterThisTurn ??= false;
     s.campsThisTurn ??= 0;
     s.nextUid ??= 1 + (s.enemies as { uid?: number }[]).reduce((m, e) => Math.max(m, e.uid ?? 0), 0);
@@ -95,7 +101,7 @@ export function migrate(raw: unknown): GameState | null {
     if (!isArr(s.pendingAttacks)) s.pendingAttacks = [];
     s.events = [];
     const d = s.decks as Record<string, unknown>;
-    for (const k of ['wild', 'town', 'crypt', 'items', 'agendas', 'perks', 'sigils']) if (!isArr(d[k])) d[k] = [];
+    for (const k of ['wild', 'town', 'crypt', 'shop', 'items', 'agendas', 'perks', 'sigils']) if (!isArr(d[k])) d[k] = []; // shop: refilled on the next visit
     return s as unknown as GameState;
   } catch {
     return null;

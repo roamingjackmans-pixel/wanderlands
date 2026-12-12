@@ -34,6 +34,8 @@ export interface Avail {
   shop?: boolean;
   /** an unallied enemy shares your space (no camp, market, encounters or quests) */
   blocked?: boolean;
+  /** at or past the goal: you may end the game now */
+  victory?: boolean;
 }
 
 export interface HudCtx {
@@ -55,6 +57,8 @@ export interface HudCtx {
   ptt: string | null;
   busy: boolean;
   emoteOpen: boolean;
+  /** wanderers on your space you could ask to trade items with (seat + name) */
+  tradeWith: { seat: number; name: string }[];
   /** your agenda cards spread out large to read (click your hand) */
   agendaOpen: boolean;
   zoom: number | null; // null: the table has no zoom
@@ -295,9 +299,11 @@ export function renderHud(x: HudCtx): HTMLElement {
         const def = e ? c.enemies[e.kind] : null;
         return btn(`Fight ${def?.name ?? 'enemy'}${e ? ` (level ${x.enemyLevel(e.kind)})` : ''}`, () => x.act({ a: 'fight', enemy: uid }), { disabled: out, cls: 'danger' });
       }),
-      a.shop ? btn('Visit the market', () => x.act({ a: 'shop' }), { disabled: out, title: 'Browse the shop on this space (uses your encounter for the turn)' }) : null,
+      a.shop ? btn('Visit the market', () => x.act({ a: 'shop' }), { disabled: out, title: 'Visit the market on this space (an action): something is always going on there, and one choice is to just shop. Buy or sell as many items as the market level.' }) : null,
       a.camp ? btn('Camp', () => x.act({ a: 'camp' }), { disabled: out, title: 'Rest: recover 3 health, become Well Rested (one extra reroll on a later roll), and trade with wanderers here' }) : null,
-      x.trade ? btn('Trade', () => x.setTrade(!x.trade!.open), { cls: x.trade.open ? 'on' : '', title: 'Give items or glimmer to a wanderer on your tile (free while camping)' }) : null,
+      x.trade ? btn('Give', () => x.setTrade(!x.trade!.open), { cls: x.trade.open ? 'on' : '', title: 'Give items or glimmer to a wanderer on your tile (free while camping)' }) : null,
+      ...tradeButtons(x),
+      a.victory ? btn('Declare victory', () => x.act({ a: 'declareVictory' }), { cls: 'gold', title: 'You have reached the goal: end the game now, or keep playing (wait for others to get there too). If you drop below it you must climb back first.' }) : null,
       btn('End turn', () => x.act({ a: 'endTurn' }), { cls: out ? 'primary' : '' }),
       a.blocked ? h('span', { class: 'hint small blocked-note' }, 'An enemy shares your space: no camp, market, encounters or quests until you fight it or move away.') : null,
       h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? `Drag your piece or click a glowing gold spot to move (${MOVE_SPACES} movement per move action); click a blue-ringed dark tile to explore. Wheel or Z to zoom.` : 'Wheel or Z to zoom.')]);
@@ -305,9 +311,11 @@ export function renderHud(x: HudCtx): HTMLElement {
     bar.append(h('span', { class: 'small muted' }, drawing ? 'Click the glowing agenda pile by your right hand to draw.' : 'Finish the card in front of you.'));
   } else {
     const waitFor = !pendingNone && 'player' in g.pending ? g.pending.player : g.turn;
-    bar.append(h('span', { class: 'small muted' }, `Waiting for ${nameOf(g, c, waitFor)}… Hold right mouse to look around · Wheel or Z to zoom · 1–8 to emote`));
+    bar.append(...tradeButtons(x), h('span', { class: 'small muted' }, `Waiting for ${nameOf(g, c, waitFor)}… Hold right mouse to look around · Wheel or Z to zoom · 1–8 to emote`));
   }
   root.append(bar);
+  const tr = g.trade;
+  if (tr && (tr.from === mySeat || tr.to === mySeat)) root.append(itemTradePanel(x));
   if (x.trade?.open && canAct) root.append(tradePanel(x, x.trade));
   if (x.tip) {
     const t = x.tip;
@@ -336,6 +344,46 @@ export function renderHud(x: HudCtx): HTMLElement {
   }
 
   return root;
+}
+
+/** "Trade with Ossk" for each wanderer on your space (free; they answer yes or no). */
+function tradeButtons(x: HudCtx): HTMLElement[] {
+  return x.tradeWith.map((o) => btn(`Trade with ${o.name}`, () => x.act({ a: 'tradeAsk', to: o.seat }), { title: `Ask ${o.name} to swap items (free: no action)`, disabled: x.busy }));
+}
+
+/** The item trade between you and another wanderer on your space: ask → answer → one item each → both accept. */
+function itemTradePanel(x: HudCtx): HTMLElement {
+  const { g, c, mySeat } = x;
+  const t = g.trade!;
+  const mine: 0 | 1 = t.from === mySeat ? 0 : 1;
+  const other = mine === 0 ? t.to : t.from;
+  const me = g.players[mySeat]!, them = g.players[other]!;
+  const itemName = (id: string | null): string => (id ? c.items[id]?.name ?? id : 'nothing yet');
+  const head = h('div', { class: 'trade-head' }, h('b', { class: 'display' }, `Trade with ${them.name}`));
+  if (!t.open) {
+    return h('section', { class: 'trade item-trade panel wood', role: 'dialog', 'aria-label': 'Trade' }, head,
+      mine === 0
+        ? h('p', { class: 'small' }, `Waiting for ${them.name} to answer…`)
+        : h('p', { class: 'small' }, `${them.name} wants to trade items with you.`),
+      h('div', { class: 'row' }, mine === 1 ? btn('Accept', () => x.act({ a: 'tradeAnswer', yes: true }), { cls: 'primary' }) : null,
+        mine === 1 ? btn('Deny', () => x.act({ a: 'tradeAnswer', yes: false })) : btn('Cancel', () => x.act({ a: 'tradeCancel' }))));
+  }
+  const held = [...me.inventory, ...(['weapon', 'apparel', 'familiar'] as const).map((s) => me.equipped[s]).filter((id): id is string => !!id)];
+  const myOffer = t.offer[mine], theirOffer = t.offer[1 - mine as 0 | 1];
+  const ready = !!(t.offer[0] || t.offer[1]);
+  return h('section', { class: 'trade item-trade panel wood', role: 'dialog', 'aria-label': 'Trade' }, head,
+    h('div', { class: 'small muted' }, 'You offer (click an item; click it again to take it back):'),
+    h('div', { class: 'row wrap' }, ...(held.length ? held.map((id) => {
+      const it = c.items[id];
+      return withDetail(h('span', { class: 'slot-wrap inline' }, btn(it?.name ?? id, () => x.act({ a: 'tradeOffer', item: myOffer === id ? null : id }), { cls: `small ${myOffer === id ? 'on' : ''}` })), () => (it ? itemDetail(it) : null));
+    }) : [h('span', { class: 'small muted' }, 'You carry nothing to offer.')])),
+    h('p', { class: 'small' }, `${them.name} offers: `, theirOffer && c.items[theirOffer]
+      ? withDetail(h('b', { tabindex: 0 }, itemName(theirOffer)), () => itemDetail(c.items[theirOffer]!))
+      : h('b', null, itemName(theirOffer))),
+    h('p', { class: 'small muted' }, `You: ${t.ok[mine] ? 'accepted ✓' : 'not yet'} · ${them.name}: ${t.ok[1 - mine as 0 | 1] ? 'accepted ✓' : 'not yet'}`),
+    h('div', { class: 'row' },
+      btn(t.ok[mine] ? 'Accepted' : 'Accept trade', () => x.act({ a: 'tradeAccept' }), { cls: 'primary', disabled: !ready || t.ok[mine] }),
+      btn('Cancel', () => x.act({ a: 'tradeCancel' }))));
 }
 
 function tradePanel(x: HudCtx, t: TradeView): HTMLElement {

@@ -156,9 +156,9 @@ export function alignment(g: GameState, p: PlayerState): FactionSide | null {
 export function enemyLevel(g: GameState, enemyKind: string): number {
   const def = C(g).enemies[enemyKind];
   if (!def) return 1;
-  if (def.level !== 'X') return def.level;
+  if (def.level !== 'X') return Math.min(B.ENEMY_MAX_LEVEL, def.level);
   const side = def.side ?? 0;
-  return Math.min(B.X_MAX, B.X_BASE + Math.floor(g.power[side] / B.X_STEP));
+  return Math.min(B.ENEMY_MAX_LEVEL, B.X_MAX, B.X_BASE + Math.floor(g.power[side] / B.X_STEP));
 }
 
 /** Does this enemy ignore this player (its faction matches the player's revealed agenda)? */
@@ -252,6 +252,7 @@ export function newGame(opts: SetupOptions): GameState {
     mode: opts.mode,
     round: 1,
     turn: 0,
+    trade: null,
     first: 0,
     rotateFirst: false,
     actionsLeft: B.ACTIONS_PER_TURN,
@@ -267,7 +268,7 @@ export function newGame(opts: SetupOptions): GameState {
     firedPowerEvents: [],
     quests: [],
     flags: [],
-    decks: { wild: [], town: [], crypt: [], items: [], agendas: [], perks: [], sigils: [] },
+    decks: { wild: [], town: [], crypt: [], shop: [], items: [], agendas: [], perks: [], sigils: [] },
     discards: { agendas: [], items: [] },
     shopRow: [],
     pending: { kind: 'none' },
@@ -290,6 +291,7 @@ export function newGame(opts: SetupOptions): GameState {
   g.decks.wild = shuffle(g, enc.filter((e) => e.deck === 'wild').map((e) => e.id));
   g.decks.town = shuffle(g, enc.filter((e) => e.deck === 'town').map((e) => e.id));
   g.decks.crypt = shuffle(g, enc.filter((e) => e.deck === 'crypt').map((e) => e.id));
+  g.decks.shop = shuffle(g, enc.filter((e) => e.deck === 'shop').map((e) => e.id));
   g.decks.items = shuffle(g, Object.values(c.items).filter((i) => i.cost > 0 && !i.tags?.includes('starter')).map((i) => i.id));
   g.decks.agendas = shuffle(g, Object.values(c.agendas).filter((a) => (a.minPlayers ?? 0) <= opts.players.length).map((a) => a.id));
   g.decks.perks = shuffle(g, Object.values(c.perks).map((p) => p.id));
@@ -348,6 +350,33 @@ export function newGame(opts: SetupOptions): GameState {
 }
 
 /** Space 0 of the start tile: where every wanderer begins and wakes after a defeat. */
+/** How far out a hex lies, as an encounter level: 1 at and by the start tile, ENCOUNTER_LEVELS on the far border. */
+export function encounterLevel(g: Pick<GameState, 'campaign' | 'tiles'>, h: Hex): number {
+  return levelOn(g.tiles, C(g as GameState).tiles, h);
+}
+/** encounterLevel from the board's tiles and their defs (the table paints it before the rules' content is loaded). */
+export function levelOn(tiles: GameState['tiles'], defs: Record<string, Pick<TileDef, 'tags'>>, h: Hex): number {
+  const start = tiles.find((t) => defs[t.tile]?.tags.includes('start'))?.hex ?? { q: 0, r: 0 };
+  let far = 1;
+  for (const t of tiles) far = Math.max(far, distance(start, t.hex));
+  const d = distance(start, h);
+  return Math.min(B.ENCOUNTER_LEVELS, 1 + Math.floor((B.ENCOUNTER_LEVELS * d) / (far + 1)));
+}
+
+/** An encounter's effects at its level: glimmer gains × level; damage, Wildmagic and XP + levelBump. */
+export function levelEffects(list: Effect[], level: number): Effect[] {
+  if (level <= 1) return list;
+  const up = B.levelBump(level);
+  return list.map((e): Effect => {
+    switch (e.k) {
+      case 'glimmer': return { ...e, n: B.levelGlimmer(e.n, level) };
+      case 'xp': case 'damage': case 'wild': return e.n > 0 ? { ...e, n: e.n + up } : e;
+      case 'everyone': return { ...e, effects: levelEffects(e.effects, level) };
+      default: return e;
+    }
+  });
+}
+
 function startPos(g: GameState): Pos {
   const c = C(g);
   const t = g.tiles.find((t) => c.tiles[t.tile]?.tags.includes('start')) ?? g.tiles[0];
@@ -401,17 +430,17 @@ function drawSigils(g: GameState, n: number): Sigil[] {
 // ---------------------------------------------------------------------------------------------------------------
 // Board
 
-function spawnEnemy(g: GameState, kind: string, at: Pos, active: boolean): void {
+function spawnEnemy(g: GameState, kind: string, at: Pos, active: boolean, lair = ''): void {
   if (!C(g).enemies[kind]) return;
   const uid = g.nextUid++;
-  g.enemies.push({ uid, kind, hex: { q: at.q, r: at.r, s: at.s }, active });
+  g.enemies.push({ uid, kind, hex: { q: at.q, r: at.r, s: at.s }, active, lair });
   ev(g, { e: 'enemySpawn', uid });
 }
 
 /**
  * An omen's classes fill their empty lairs: on every face-up tile, each lair of an enemy kind the omen names gets a new
- * enemy of that kind, awake, if none of that kind stands anywhere on the tile, while fewer than OMEN_SPAWN_CAP of the
- * kind are on the board. Returns how many appeared.
+ * enemy of that kind, awake, if the enemy that lair last sent out has died (each enemy remembers its lair, wherever it
+ * wanders). Returns how many appeared.
  */
 function omenSpawns(g: GameState, classes: string[]): number {
   if (!classes.length) return 0;
@@ -422,9 +451,10 @@ function omenSpawns(g: GameState, classes: string[]): number {
     const def = c.tiles[t.tile];
     (def?.spawns ?? []).forEach((kind, i) => {
       if (!classes.includes(omenClassOf(g, kind))) return;
-      if (g.enemies.some((e) => e.kind === kind && e.hex.q === t.hex.q && e.hex.r === t.hex.r)) return;
-      if (g.enemies.filter((e) => e.kind === kind).length >= B.OMEN_SPAWN_CAP) return;
-      spawnEnemy(g, kind, spawnAt(g, t.hex, i), true);
+      // a lair is empty only when its own enemy has died (wherever it wandered); old saves: none of its kind on the tile
+      const lair = `${t.hex.q},${t.hex.r},${i}`;
+      if (g.enemies.some((e) => e.lair === lair || (e.lair === undefined && e.kind === kind && e.hex.q === t.hex.q && e.hex.r === t.hex.r))) return;
+      spawnEnemy(g, kind, spawnAt(g, t.hex, i), true, lair);
       n++;
     });
   }
@@ -459,7 +489,7 @@ function flip(g: GameState, h: Hex): void {
       e.hex = to;
     }
   }
-  (def?.spawns ?? []).forEach((kind, i) => spawnEnemy(g, kind, spawnAt(g, h, i), false));
+  (def?.spawns ?? []).forEach((kind, i) => spawnEnemy(g, kind, spawnAt(g, h, i), false, `${h.q},${h.r},${i}`));
 }
 
 /** Movement a move action gives this player now: MOVE_SPACES, or more with a stride potion or a stride trinket. */
@@ -476,7 +506,8 @@ export function movePerAction(g: GameState, seat: number): number {
  */
 export function movementBudget(g: GameState, seat: number): number {
   if (g.turn !== seat) return 0;
-  if ((g.moveLeft ?? 0) > 0) return g.moveLeft;
+  // movement left over can run straight on into your next move action (1 left + 2 = 3), started mid-move
+  if ((g.moveLeft ?? 0) > 0) return g.moveLeft + (g.actionsLeft > 0 ? movePerAction(g, seat) : 0);
   return g.actionsLeft > 0 ? movePerAction(g, seat) : 0;
 }
 
@@ -598,6 +629,8 @@ export interface Available {
   shop: boolean;
   /** an unallied enemy shares your space: no camp, market, encounter or quest until you fight it or move away */
   blocked?: boolean;
+  /** at or past the goal: you may end the game now ({a:'declareVictory'}) */
+  victory?: boolean;
 }
 
 export function availableActions(g: GameState, seat: number): Available {
@@ -605,7 +638,8 @@ export function availableActions(g: GameState, seat: number): Available {
   const p = g.players[seat];
   if (!p || g.pending.kind !== 'none' || g.turn !== seat) return none;
   // out of actions but with movement left over: only moving is open
-  if (g.actionsLeft <= 0) return (g.moveLeft ?? 0) > 0 ? { ...none, move: legalMoves(g, seat) } : none;
+  const victory = canDeclareVictory(g, seat);
+  if (g.actionsLeft <= 0) return (g.moveLeft ?? 0) > 0 ? { ...none, move: legalMoves(g, seat), victory } : none;
   const safe = blockersHere(g, p.hex, p).length === 0;
   const encounter: ('wild' | 'town' | 'crypt')[] = [];
   const icon = iconHere(g, seat);
@@ -619,6 +653,7 @@ export function availableActions(g: GameState, seat: number): Available {
     camp: safe && g.campsThisTurn < B.CAMPS_PER_TURN,
     shop: canShop(g, p),
     blocked: !safe,
+    victory,
   };
 }
 
@@ -771,21 +806,26 @@ function trackEnd(g: GameState, side: FactionSide): void {
   log(g, g.turn, reason);
 }
 
-function checkVictory(g: GameState): void {
-  if (g.pending.kind === 'gameOver') return;
+/** At or past the goal (the table's pooled goal in team play), on your turn with nothing waiting: you may end the game.
+ *  You can wait for others to get there too, and if you drop back below the goal you must climb back first. */
+export function canDeclareVictory(g: GameState, seat: number): boolean {
+  if (g.pending.kind !== 'none' || g.turn !== seat || !g.players[seat]) return false;
   const goal = goalFor(g);
-  let winners: number[] = [];
-  if (g.mode === 'team') {
-    if (teamInfluence(g) >= goal) winners = g.players.map((p) => p.seat);
-  } else winners = g.players.filter((p) => influence(g, p.seat) >= goal).map((p) => p.seat);
-  if (!winners.length) return;
+  return g.mode === 'team' ? teamInfluence(g) >= goal : influence(g, seat) >= goal;
+}
+
+/** End the game: everyone at or past the goal wins together (the whole table in team play). */
+function declareVictory(g: GameState, seat: number): void {
+  const goal = goalFor(g);
+  const winners = g.mode === 'team' ? g.players.map((p) => p.seat) : g.players.filter((p) => influence(g, p.seat) >= goal).map((p) => p.seat);
+  if (!winners.includes(seat)) winners.unshift(seat);
   const camp = C(g).campaign;
   const lead: FactionSide | 'none' = g.power[0] > g.power[1] ? 0 : g.power[1] > g.power[0] ? 1 : 'none';
   const ending = camp.endings.find((e) => e.side === lead)?.text ?? camp.endings[0]?.text ?? '';
   const who = g.mode === 'team' ? 'The table' : winners.map((s) => pname(g, s)).join(' and ');
-  const reason = `${who} reach${g.mode === 'team' || winners.length > 1 ? '' : 'es'} ${goal} influence.${ending ? ' ' + ending : ''}`;
+  const reason = `${pname(g, seat)} declares victory: ${who} reach${g.mode === 'team' || winners.length > 1 ? '' : 'es'} ${goal} influence.${ending ? ' ' + ending : ''}`;
   g.pending = { kind: 'gameOver', winners, reason };
-  log(g, winners[0]!, reason);
+  log(g, seat, reason);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -934,7 +974,8 @@ function runEffect(g: GameState, seat: number, e: Effect): void {
       g.flags = g.flags.filter((f) => f !== e.id);
       break;
     case 'shop':
-      g.pending = { kind: 'shop', player: seat, interactions: B.SHOP_INTERACTIONS };
+      // a market lets you buy or sell as many items as its level (1 by the start, 4 on the border)
+      g.pending = { kind: 'shop', player: seat, interactions: encounterLevel(g, p.hex) };
       break;
     case 'endTurn':
       if (g.turn === seat) { g.actionsLeft = 0; g.moveLeft = 0; }
@@ -987,7 +1028,7 @@ export function rollScore(g: GameState, pending: Extract<Pending, { kind: 'roll'
   return dealtTotal(B.DIE_FACES, pending.dice, weak, bonus);
 }
 
-function startTest(g: GameState, seat: number, cardId: string, option: number, questId?: string): void {
+function startTest(g: GameState, seat: number, cardId: string, option: number, questId?: string, level = 1): void {
   const p = g.players[seat]!;
   const opt = C(g).encounters[cardId]!.options[option]!;
   const sig = opt.test!.sigils;
@@ -998,13 +1039,13 @@ function startTest(g: GameState, seat: number, cardId: string, option: number, q
   const deck = C(g).encounters[cardId]?.deck;
   for (const r of traitRules(g, p)) if ((r.k === 'deckReroll' && r.deck === deck) || (r.k === 'questReroll' && questId)) rerolls++;
   const dice = Array.from({ length: B.DICE }, () => rollDie(g));
-  g.pending = { kind: 'roll', player: seat, purpose: 'test', dice, rerolls, card: cardId, option, questId, need: B.starsForTest(opt.test!.diff) };
+  g.pending = { kind: 'roll', player: seat, purpose: 'test', dice, rerolls, card: cardId, option, questId, need: B.starsForTest(opt.test!.diff + B.levelBump(level)), ...(level > 1 ? { level } : {}) };
   ev(g, { e: 'dice', seat, dice: [...dice] });
 }
 
-function finishOption(g: GameState, seat: number, card: EncounterCard, opt: EncounterOption, success: boolean): void {
+function finishOption(g: GameState, seat: number, card: EncounterCard, opt: EncounterOption, success: boolean, level = 1): void {
   g.pending = { kind: 'none' };
-  const effects = success ? opt.effects : (opt.fail ?? []);
+  const effects = levelEffects(success ? opt.effects : (opt.fail ?? []), level);
   const text = (success ? opt.text : (opt.failText ?? opt.text)) ?? (success ? 'It is done.' : 'It goes badly.');
   log(g, seat, `${pname(g, seat)}: ${card.title} - ${opt.label}${opt.test ? (success ? ' (success)' : ' (failure)') : ''}.`);
   runEffects(g, seat, effects);
@@ -1292,7 +1333,84 @@ function endOfRound(g: GameState): void {
 }
 
 /** After any action: prompts that follow from state (level up, over-full hands), queued enemy attacks, automatic end of turn. */
+/** Wanderers this seat could ask to trade right now (same space, no enemy there, no trade under way, no card waiting). */
+export function tradePartners(g: GameState, seat: number): number[] {
+  const p = g.players[seat];
+  if (!p || g.trade || g.pending.kind !== 'none') return [];
+  return g.players.filter((o) => !tradeBlock(g, p, o)).map((o) => o.seat);
+}
+
+/** Why two wanderers cannot trade right now, or null. */
+function tradeBlock(g: GameState, a: PlayerState | undefined, b: PlayerState | undefined): string | null {
+  if (!a || !b || a === b) return 'Nobody to trade with.';
+  if (!samePos(a.hex, b.hex)) return 'You must stand on the same space to trade.';
+  if (blockersHere(g, a.hex, a).length || blockersHere(g, b.hex, b).length) return 'Not with an enemy on your space.';
+  return null;
+}
+const holds = (p: PlayerState, id: string): boolean => p.inventory.includes(id) || p.equipped.weapon === id || p.equipped.apparel === id || p.equipped.familiar === id;
+function takeItem(p: PlayerState, id: string): void {
+  const i = p.inventory.indexOf(id);
+  if (i >= 0) { p.inventory.splice(i, 1); return; }
+  for (const s of ['weapon', 'apparel', 'familiar'] as const) if (p.equipped[s] === id) { p.equipped[s] = null; return; }
+}
+
+/** Item trades (free, any time no card is waiting): ask → answer → offers → both accept. */
+function tradeStep(g: GameState, seat: number, act: Action): string | null {
+  const p = g.players[seat]!;
+  const t = g.trade;
+  if (act.a === 'tradeAsk') {
+    if (t) return 'A trade is already under way.';
+    const why = tradeBlock(g, p, g.players[act.to]);
+    if (why) return why;
+    g.trade = { from: seat, to: act.to, open: false, offer: [null, null], ok: [false, false] };
+    log(g, seat, `${p.name} asks ${pname(g, act.to)} to trade.`);
+    return null;
+  }
+  if (!t) return 'No trade is under way.';
+  if (seat !== t.from && seat !== t.to) return 'That trade is between two other wanderers.';
+  const side: 0 | 1 = seat === t.from ? 0 : 1;
+  if (act.a === 'tradeCancel') {
+    g.trade = null;
+    log(g, seat, `${p.name} calls off the trade.`);
+    return null;
+  }
+  if (act.a === 'tradeAnswer') {
+    if (side !== 1 || t.open) return 'Nothing to answer.';
+    if (!act.yes) { g.trade = null; log(g, seat, `${p.name} declines to trade.`); return null; }
+    t.open = true;
+    return null;
+  }
+  if (!t.open) return `Wait for ${pname(g, t.to)} to answer.`;
+  if (act.a === 'tradeOffer') {
+    if (act.item !== null && !holds(p, act.item)) return 'You do not carry that.';
+    t.offer[side] = act.item;
+    t.ok = [false, false]; // a changed offer needs both to agree again
+    return null;
+  }
+  if (act.a === 'tradeAccept') {
+    if (!t.offer[0] && !t.offer[1]) return 'Offer something first.';
+    t.ok[side] = true;
+    if (!t.ok[0] || !t.ok[1]) return null;
+    const a = g.players[t.from]!, b = g.players[t.to]!;
+    const why = tradeBlock(g, a, b);
+    if (why) { g.trade = null; return why; }
+    const [ia, ib] = t.offer;
+    if ((ia && !holds(a, ia)) || (ib && !holds(b, ib))) { g.trade = null; return 'Someone no longer has their item.'; }
+    if (ia) takeItem(a, ia);
+    if (ib) takeItem(b, ib);
+    if (ia) gainItem(g, b, ia, false);
+    if (ib) gainItem(g, a, ib, false);
+    const name = (id: string | null): string => (id ? C(g).items[id]?.name ?? id : 'nothing');
+    log(g, seat, `${a.name} and ${b.name} trade: ${name(ia)} for ${name(ib)}.`);
+    g.trade = null;
+    return null;
+  }
+  return `Cannot ${act.a} now.`;
+}
+
 function settle(g: GameState): void {
+  // a trade whose wanderers parted, or that an enemy walked into, is off
+  if (g.trade && tradeBlock(g, g.players[g.trade.from], g.players[g.trade.to])) { g.trade = null; log(g, g.turn, 'The trade is off.'); }
   for (let guard = 0; guard < 16; guard++) {
     if (g.pending.kind !== 'none') return;
     // look at the acting player first, then everyone else
@@ -1336,10 +1454,8 @@ export function apply(g0: GameState, seat: number, act: Action): ApplyResult {
   try {
     const err = step(g, seat, act);
     if (err) return { ok: false, error: err };
-    if (g.pending.kind !== 'gameOver') {
-      settle(g);
-      checkVictory(g);
-    }
+    // reaching the goal no longer ends the game by itself: the player chooses when ({a:'declareVictory'})
+    if (g.pending.kind !== 'gameOver') settle(g);
   } catch (e) {
     // malformed input (e.g. from a guest over the network): reject it; g0 is untouched
     return { ok: false, error: `Bad action: ${String(e)}` };
@@ -1373,8 +1489,8 @@ function step(g: GameState, seat: number, act: Action): string | null {
         }
         if (!ok.includes(act.option)) return 'That option is not available.';
         const opt = card.options[act.option]!;
-        if (opt.test) startTest(g, seat, card.id, act.option, pend.questId);
-        else finishOption(g, seat, card, opt, true);
+        if (opt.test) startTest(g, seat, card.id, act.option, pend.questId, pend.level ?? 1);
+        else finishOption(g, seat, card, opt, true, pend.level ?? 1);
         return null;
       }
       case 'roll': {
@@ -1401,7 +1517,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
           g.pending = { kind: 'none' };
           return null;
         }
-        finishOption(g, seat, card, opt, rollScore(g, pend) >= pend.need);
+        finishOption(g, seat, card, opt, rollScore(g, pend) >= pend.need, pend.level ?? 1);
         return null;
       }
       case 'result':
@@ -1455,6 +1571,8 @@ function step(g: GameState, seat: number, act: Action): string | null {
     }
   }
 
+  if (act.a.startsWith('trade')) return tradeStep(g, seat, act);
+
   if (g.turn !== seat) return 'Not your turn.';
 
   // free actions
@@ -1463,6 +1581,10 @@ function step(g: GameState, seat: number, act: Action): string | null {
       g.actionsLeft = 0;
       g.moveLeft = 0;
       log(g, seat, `${p.name} ends their turn.`);
+      return null;
+    case 'declareVictory':
+      if (!canDeclareVictory(g, seat)) return g.mode === 'team' ? `The table needs ${goalFor(g)} influence together first.` : `You need ${goalFor(g)} influence first.`;
+      declareVictory(g, seat);
       return null;
     case 'equip': {
       const i = p.inventory.indexOf(act.item);
@@ -1534,10 +1656,11 @@ function step(g: GameState, seat: number, act: Action): string | null {
         if (more) return budget === 1 ? 'Only one movement left.' : `Only ${budget} movement left.`;
         return 'You cannot reach that space.';
       }
-      // the second half of a move you started is free; otherwise this starts a move action (spent at once)
-      if ((g.moveLeft ?? 0) <= 0) {
+      // the rest of a move you started is free; a step it cannot pay for (or a fresh move) starts a move action, spent
+      // at once, whose movement adds to what was left
+      if ((g.moveLeft ?? 0) < r.cost) {
         g.actionsLeft--;
-        g.moveLeft = budget;
+        g.moveLeft = (g.moveLeft ?? 0) + movePerAction(g, seat);
       }
       g.moveLeft -= r.cost;
       const to = { ...r.pos };
@@ -1576,7 +1699,8 @@ function step(g: GameState, seat: number, act: Action): string | null {
       if (!id) return 'That deck is empty.';
       g.actionsLeft--;
       g.usedEncounterThisTurn = true;
-      g.pending = { kind: 'encounter', player: seat, card: id };
+      const level = encounterLevel(g, p.hex);
+      g.pending = { kind: 'encounter', player: seat, card: id, ...(level > 1 ? { level } : {}) };
       return null;
     }
     case 'shop': {
@@ -1584,8 +1708,13 @@ function step(g: GameState, seat: number, act: Action): string | null {
       if (blockersHere(g, p.hex, p).length) return 'An enemy blocks you: fight it or move away.';
       g.actionsLeft--;
       g.usedEncounterThisTurn = true;
-      g.pending = { kind: 'shop', player: seat, interactions: B.SHOP_INTERACTIONS };
       log(g, seat, `${p.name} visits the market.`);
+      // something is always going on at a market: draw a shop event (its last choice just opens the shop)
+      if (!g.decks.shop?.length) g.decks.shop = shuffle(g, Object.values(c.encounters).filter((e) => e.deck === 'shop').map((e) => e.id));
+      const ev0 = g.decks.shop.shift();
+      const level = encounterLevel(g, p.hex);
+      if (ev0) g.pending = { kind: 'encounter', player: seat, card: ev0, ...(level > 1 ? { level } : {}) };
+      else g.pending = { kind: 'shop', player: seat, interactions: level };
       return null;
     }
     case 'quest': {
@@ -1646,10 +1775,13 @@ function shopAction(g: GameState, p: PlayerState, pend: Extract<Pending, { kind:
     if (refill) g.shopRow.splice(i, 0, refill);
     gainItem(g, p, act.item);
   } else if (act.a === 'sell') {
+    // anything you carry sells: your pack first, else what you have equipped
     const i = p.inventory.indexOf(act.item);
     const d = c.items[act.item];
-    if (i < 0 || !d) return 'You do not carry that.';
-    p.inventory.splice(i, 1);
+    const slot = (['weapon', 'apparel', 'familiar'] as const).find((s) => p.equipped[s] === act.item);
+    if ((i < 0 && !slot) || !d) return 'You do not carry that.';
+    if (i >= 0) p.inventory.splice(i, 1);
+    else p.equipped[slot!] = null;
     p.glimmer += sellPrice(g, p.seat, act.item);
     g.discards.items.push(act.item);
     log(g, p.seat, `${p.name} sells ${d.name}.`);

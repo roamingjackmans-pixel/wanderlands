@@ -101,7 +101,7 @@ export interface EncounterOption {
   failText?: string;
 }
 
-export type EncounterDeck = 'wild' | 'town' | 'crypt' | 'library';
+export type EncounterDeck = 'wild' | 'town' | 'crypt' | 'shop' | 'library'; // shop: drawn by the shop action
 
 export interface EncounterCard {
   id: string;
@@ -309,6 +309,9 @@ export interface EnemyState {
   kind: string;
   hex: Pos; // the space it stands on
   active: boolean; // dormant enemies lie on their side and don't move or fight until an omen activates their kind
+  /** The lair it came from ("q,r,i": tile hex and its spawn index), '' for one an event sent; missing in old saves.
+   *  An omen refills a lair only while no living enemy holds it. */
+  lair?: string;
 }
 
 export interface QuestState { id: string; step: number; done: boolean; failed: boolean; owner: number | null }
@@ -340,10 +343,18 @@ export interface PlayerState {
   agendasOwed: number;
 }
 
+export interface TradeState {
+  from: number;
+  to: number;
+  open: boolean; // the asked player agreed
+  offer: [string | null, string | null]; // [from's item, to's item]
+  ok: [boolean, boolean]; // [from accepted, to accepted]
+}
+
 /** What the table is waiting on. Only the `player` named may answer (any seat for 'none'). */
 export type Pending =
   | { kind: 'none' }
-  | { kind: 'encounter'; player: number; card: string; questId?: string }
+  | { kind: 'encounter'; player: number; card: string; questId?: string; level?: number } // level 1–4 (missing: 1)
   | { kind: 'result'; player: number; title: string; text: string; effects?: Effect[] } // a story result and what it gave or cost
   | { kind: 'drawAgenda'; player: number } // an agenda card was won: click the agenda pile to draw it
   | {
@@ -356,6 +367,8 @@ export type Pending =
       card?: string;
       option?: number;
       questId?: string;
+      /** test only: the encounter's level (missing: 1) */
+      level?: number;
       enemy?: number;
       need: number; // successes (test) or hits (fight) needed
       /** fight only: the enemy attacked first, so the fight is free (no action). 'round': end of round; 'move': a blitz enemy as you arrived */
@@ -407,10 +420,13 @@ export interface GameState {
   firedPowerEvents: string[]; // "side:at"
   quests: QuestState[];
   flags: string[];
-  decks: { wild: string[]; town: string[]; crypt: string[]; items: string[]; agendas: string[]; perks: string[]; sigils: Sigil[] };
+  decks: { wild: string[]; town: string[]; crypt: string[]; shop: string[]; items: string[]; agendas: string[]; perks: string[]; sigils: Sigil[] };
   discards: { agendas: string[]; items: string[] };
   shopRow: string[]; // 4 item ids
   pending: Pending;
+  /** An item trade between two wanderers on one space (no enemies there): `from` asked, `to` answers; once open each
+   *  offers one item (or none) and both accept. Free: no action, any number of times. */
+  trade: TradeState | null;
   /**
    * Enemy attacks waiting to be resolved, oldest first. Every attack is a real fight: each becomes a free fight roll
    * for that wanderer, one at a time, once nothing else is pending. Plain JSON.
@@ -466,8 +482,14 @@ export type Action =
   | { a: 'pickSigil'; sigil: Sigil }
   | { a: 'discard'; id: string }
   | { a: 'revealAgenda'; id: string }
-  | { a: 'give'; to: number; item?: string; glimmer?: number } // trade with a wanderer on the same tile (while camping)
-  | { a: 'endTurn' };
+  | { a: 'give'; to: number; item?: string; glimmer?: number } // give to a wanderer on the same tile (while camping)
+  | { a: 'tradeAsk'; to: number } // ask a wanderer on your space to trade items
+  | { a: 'tradeAnswer'; yes: boolean } // the asked player agrees or declines
+  | { a: 'tradeOffer'; item: string | null } // put one of your items up (or take your offer back)
+  | { a: 'tradeAccept' } // agree to the trade as it stands; it happens when both have
+  | { a: 'tradeCancel' } // either side calls it off
+  | { a: 'endTurn' }
+  | { a: 'declareVictory' }; // at or past the goal, on your turn: end the game now (or keep playing)
 
 export interface SetupOptions {
   seed: number;

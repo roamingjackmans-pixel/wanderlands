@@ -417,14 +417,14 @@ export function chooseSaveModal(local: { progress: number; updated: number }, cl
 const HOWTO: [string, string[]][] = [
   ['The idea', [
     'You sit at a table with up to three friends (or alone). The map is a hand of face-down hex tiles. Wander it, take on encounters, finish quests and fight what lurks there.',
-    'Your secret agenda cards score influence. Reach your goal before one of the two rising factions reaches the end of its track.',
+    'Your secret agenda cards score influence. Reach your goal before one of the two rising factions reaches the end of its track, then press Declare victory on your turn. You may wait for friends to reach theirs too, but if you drop below the goal you must climb back first.',
   ]],
   ['Your turn: 2 actions, in any mix', [
     `Move up to ${MOVE_SPACES} spaces: drag your piece or click a glowing spot. Every tile holds a few spaces, each with something on it (a city, wild or crypt encounters, a shop, or an enemy lair).`,
     `Ground: a red-bordered space is slow (entering costs ${SLOW_GROUND_COST} movement); a green-bordered space is Wildmagic ground (entering gives ${WILD_GROUND} Wildmagic). Point at a space to see what is on it.`,
     'Explore: click a dark tile next to you to flip it.',
     'Encounter: draw a card from the deck of the space you stand on (city, wild or crypt), if no enemy is there. Each one takes an action, so you can take two in a turn, even on the same space.',
-    'Visit the market: on a shop space, browse the shop (this uses your encounter for the turn).',
+    'Visit the market: on a shop space, draw a shop event. One of its choices is always to just shop.',
     'Quest: on a tile a quest asks for, open its next chapter.',
     'Fight: an enemy on your space, or one on a touching space if your weapon is ranged.',
     'Camp: heal 3 and become Well Rested: one extra reroll on any later roll, spent when used (camp again to get it back). After camping you can give items and glimmer to wanderers on your tile.',
@@ -444,7 +444,9 @@ const HOWTO: [string, string[]][] = [
   ]],
   ['Growing stronger', [
     'Experience fills the pips under your health. When they fill, choose a new sigil (or a perk if you already hold it).',
-    'Shop spaces and some town encounters open the market: buy, sell, then leave. Your pack holds 3 items.',
+    'In the market you can buy or sell as many items as its level (1 near the start, up to 4 on the border), equipped gear included; starting gear sells for 2. Your pack holds 3 items.',
+    'Encounters have a level from 1 (by the start) to 4 (the far border): out there glimmer rewards are multiplied by the level, and from level 3 tests need one more star and wounds and XP are 1 bigger. Point at a tile to see its level.',
+    'XP: you need one XP per sigil you hold, plus one, to gain the next sigil (one sigil: 2 XP; four: 5).',
   ]],
   ['The end of each round', [
     'An omen card wakes some enemies; awake enemies attack or move toward the nearest wanderer.',

@@ -445,7 +445,7 @@ export class Table {
     // owner: dice land between your arms and forward, out onto the board is fine. Keep the throw's sideways drift small
     // (so they stay between your forearms) and always carry them forward; a harder flick goes further and higher.
     const side = clamp(dx, -0.35, 0.35);
-    return out.set(side * (0.05 + 0.18 * s), 0.14 + 0.45 * s, 0.22 + 0.55 * s);
+    return out.set(side * (0.05 + 0.18 * s), 0.14 + 0.45 * s, 0.3 + 0.55 * s); // even a gentle drop carries past your hands
   }
   private nearReady(): boolean {
     if (!this.readyRoll) return false;
@@ -525,7 +525,7 @@ export class Table {
     } else this.dice.holdAt(this.v4, seatAngle(h.seat) + Math.PI, this.shakeE, dt, this.time);
     if (Math.random() < this.shakeE * dt * 26) this.onDiceSound?.('rattle', this.shakeE);
     if (h.auto && h.t >= h.dur) {
-      const fwd = me ? 0.3 : 0.4 + Math.random() * 0.15;
+      const fwd = me ? 0.38 : 0.4 + Math.random() * 0.15;
       this.throwHand(this.v2.set((Math.random() - 0.5) * 0.3, 0.4 + Math.random() * 0.1, fwd));
     }
   }

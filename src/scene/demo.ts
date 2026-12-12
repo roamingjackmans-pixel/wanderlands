@@ -47,7 +47,7 @@ export function demoGame(c: Content): GameState {
     equipped: { weapon: null, apparel: null, familiar: null }, inventory: [], glimmer: 4, agendas: [], revealed: null, kills: 0, questsDone: 0, bot: false, defeats: 0, rested: false, agendasOwed: 0,
   });
   return {
-    version: 1, seed: 1, rngState: 1, campaign: 'demo', mode: 'rivals', round: 2, turn: 0, first: 0, rotateFirst: false, actionsLeft: 2, moveLeft: 0, turnStride: 0, usedEncounterThisTurn: false, campsThisTurn: 0,
+    version: 1, seed: 1, rngState: 1, campaign: 'demo', mode: 'rivals', round: 2, turn: 0, trade: null, first: 0, rotateFirst: false, actionsLeft: 2, moveLeft: 0, turnStride: 0, usedEncounterThisTurn: false, campsThisTurn: 0,
     players: [P(0, 'sirelle', { q: 0, r: 1, s: 0 }), P(1, 'grukka', { q: 1, r: 0, s: 1 }), P(2, 'nib', { q: 0, r: 0, s: 1 }), P(3, 'pell', { q: 0, r: 0, s: 1 })],
     tiles: c.campaign.layout.map((l) => ({ hex: l.hex, tile: l.tile, faceUp: !!l.faceUp })),
     enemies: [
@@ -59,7 +59,7 @@ export function demoGame(c: Content): GameState {
       { uid: 6, kind: 'e-undead', hex: { q: 1, r: 0, s: 1 }, active: true },
     ],
     nextUid: 7, power: [4, 7], firedPowerEvents: [], quests: [], flags: [],
-    decks: { wild: [], town: [], crypt: [], items: [], agendas: [], perks: [], sigils: [] }, discards: { agendas: [], items: [] }, shopRow: [],
+    decks: { wild: [], town: [], crypt: [], shop: [], items: [], agendas: [], perks: [], sigils: [] }, discards: { agendas: [], items: [] }, shopRow: [],
     pending: { kind: 'none' }, pendingAttacks: [], log: [], events: [],
   };
 }

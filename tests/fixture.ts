@@ -76,6 +76,14 @@ export const encounters: EncounterCard[] = [
     ],
   },
   {
+    id: 's1', deck: 'shop', title: 'A Busy Market', text: '', keep: true,
+    options: [
+      { label: 'Help a trader', test: { sigils: ['M'], diff: 1 }, effects: [{ k: 'glimmer', n: 1 }], text: 'Paid.' },
+      { label: 'Watch the crowd', effects: [{ k: 'xp', n: 1 }], text: 'You learn.' },
+      { label: 'Just shop', effects: [{ k: 'shop' }], text: 'Shopping.' },
+    ],
+  },
+  {
     id: 't1', deck: 'town', title: 'Market Day', text: '', keep: true,
     options: [
       { label: 'Browse', effects: [{ k: 'shop' }], text: 'Stalls open.' },

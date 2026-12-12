@@ -5,7 +5,7 @@
 import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, Terrain, TileDef, TraitRule, WandererDef } from '../core/types';
 import type { SpaceFeature } from '../core/spaces';
 import { hitsToKill } from '../core/dice';
-import { ARMORED_EXTRA, DICE, DIE_FACES, SLOW_GROUND_COST, STARTER_SELL, SWIFT_STEPS, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
+import { ARMORED_EXTRA, DICE, DIE_FACES, ENCOUNTER_LEVELS, SLOW_GROUND_COST, STARTER_SELL, SWIFT_STEPS, levelBump, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
 import { bodyFigure, partsOf, partsText } from './body';
 import type { Content } from '../data';
 import { h, hex } from './dom';
@@ -264,6 +264,13 @@ function sceneryLine(tile: TileDef): HTMLElement | null {
   return what ? h('p', { class: 'small muted scenery' }, `Scenery: ${what}. Just decoration; it does nothing.`) : null;
 }
 
+/** "Encounter level 3: glimmer rewards ×3, tests one star harder" */
+export function levelLine(level: number): string {
+  const bump = levelBump(level);
+  const bits = [level > 1 ? `glimmer rewards ×${level}` : 'the gentlest', bump ? `tests ${plural(bump, 'star')} harder, wounds and XP +${bump}` : ''].filter(Boolean);
+  return `Encounter level ${level} of ${ENCOUNTER_LEVELS}: ${bits.join('; ')}.`;
+}
+
 /** A space's card: its tile, what is on it, and its ground. */
 export function spaceDetail(tile: TileDef, f: SpaceFeature | null, c?: Content): HTMLElement {
   const lines = f ? spaceContents(f, c) : [];
@@ -276,9 +283,11 @@ export function spaceDetail(tile: TileDef, f: SpaceFeature | null, c?: Content):
 }
 
 /** A whole tile's card: each space's contents and ground; `hi` = the space under the pointer, highlighted. */
-export function tileDetail(tile: TileDef, fs: SpaceFeature[], c?: Content, hi: number | null = null, note: string | null = null): HTMLElement {
+export function tileDetail(tile: TileDef, fs: SpaceFeature[], c?: Content, hi: number | null = null, note: string | null = null, level = 1): HTMLElement {
+  const encounters = fs.some((f) => f.icon);
   return h('div', { class: 'detail-space' },
     h('div', { class: 'detail-title' }, h('b', { class: 'display' }, tile.name), h('span', { class: 'muted small' }, ` · ${tile.terrain}`)),
+    encounters ? h('p', { class: `small enc-level l${level}` }, levelLine(level)) : null,
     h('ul', { class: 'small tile-spaces' }, ...fs.map((f, i) => h('li', { class: i === hi ? 'hi' : null }, i === hi ? h('b', null, '▸ You’re pointing here · ') : null, `Space ${i + 1}: ${spaceContents(f, c).join(', ') || 'nothing'}`,
       f.ground === 'slow' ? h('span', { class: 'ground slow' }, ` · slow ground (costs ${SLOW_GROUND_COST})`) : null,
       f.ground === 'wild' ? h('span', { class: 'ground wild' }, ` · Wildmagic ground (+${WILD_GROUND})`) : null))),

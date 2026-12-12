@@ -105,3 +105,33 @@
   (`GameState.first`, SAVE_VERSION 7) passes to the next seat at the end of any round in which the agenda deck ran
   out and was reshuffled (or no omen could be drawn); the round now ends when play comes back to the first player.
   Every town card has a choice that pays glimmer or draws an item on success.
+- **D28 Encounter levels; shop events; levelled markets; XP per sigil** (owner's requests, 2026-12-12): every
+  encounter has a level from 1 (the start tile) to 4 (the far border): `1 + floor(4·d / (farthest + 1))`, d the hex
+  distance from the start tile. Positive glimmer is multiplied by the level; from level 3 tests need one more star
+  and damage, Wildmagic and XP gains are 1 bigger (`levelBump`). Quest cards stay unlevelled. Shown on the tile's
+  hover card and the encounter card. The shop action now draws a shop event (a new `shop` deck of 8 cards, each kept
+  and reshuffled when empty) whose last choice is always "Just shop"; a market allows as many buys or sells as its
+  level, and anything you carry sells, equipped gear included. XP for the next sigil is sigils held + 1.
+- **D29 Item trades; dice land past your hands** (owner's requests, 2026-12-12): two wanderers on one space with no
+  unallied enemy there can trade items (`GameState.trade`, SAVE_VERSION 8): one asks ("Trade with X" in the action
+  bar, on or off their turn), the other accepts or denies, each puts up one item (pack or equipped) or none, and the
+  swap happens only once both accept; changing an offer clears both accepts. Free, any number of times; it is called
+  off if they part or an enemy arrives. The old camp-only gift panel is now "Give". Thrown dice always come to rest
+  past your hands (seat-local z ≥ 0.84): a die still short of that line keeps rolling forward.
+- **D30 Leftover movement runs into the next move action** (owner's request, 2026-12-12): with movement left from a
+  move action and another action to spare, a space your leftover cannot pay for (slow ground, or further) is still
+  highlighted, and clicking it starts the next move action mid-move: its movement adds to what was left (1 + 2 = 3).
+  "Only one movement left" now applies only when no action is left to start another move.
+- **D31 One enemy per lair** (owner's request, 2026-12-12): each enemy remembers its lair (`EnemyState.lair`, optional,
+  so old saves load; theirs fall back to "none of its kind on the tile"). An omen refills a lair only once that lair's
+  own enemy has died, wherever it wandered: three boar lairs never put more than three omen boars on the board. The
+  per-kind cap (OMEN_SPAWN_CAP) is gone. Event-sent enemies hold no lair.
+- **D32 Enemies top out at level 3** (owner's request, 2026-12-12): `ENEMY_MAX_LEVEL = 3` caps fixed and X levels
+  (X_MAX 3); the two level-4 wyrm bosses are now level 3.
+- **D33 Victory is declared** (owner's request, 2026-12-12): at or past the goal on your turn, a Declare victory button
+  ({a:'declareVictory'}) ends the game; you may wait, and dropping below the goal takes the option away until you
+  climb back. Everyone at their goal when it is declared shares the win (team play: the whole table). Bots declare at
+  once, so simulations still end. Track end is unchanged.
+- **D34 Level numbers on the board** (owner's request, 2026-12-12): every town and market badge painted on a tile
+  carries a small numbered pip with its encounter level (green 1 … red 4), from the same formula the rules use
+  (`levelOn`, shared by `encounterLevel` and the table, which paints tiles before the rules' content is loaded).

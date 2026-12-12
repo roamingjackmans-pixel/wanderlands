@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, buyPrice, newGame, sellPrice, spaceGraph } from '../src/core/engine';
+import { apply, buyPrice, encounterLevel, enemyLevel, newGame, sellPrice, spaceGraph } from '../src/core/engine';
 import { MAX_HP, STARTER_SELL } from '../src/data/balance';
 import { TRAITS, WANDERERS, contentFor } from '../src/data';
 import { traitRuleText, wandererDetail } from '../src/ui/details';
@@ -55,5 +55,26 @@ describe('trait rules', () => {
     // jsdom-free check: the words exist (the DOM card is checked in tests/e2e/details.spec.ts)
     for (const w of WANDERERS) expect(traitRuleText(TRAITS.find((t) => t.id === w.trait)?.rule)).toBeTruthy();
     expect(typeof wandererDetail).toBe('function');
+  });
+});
+
+describe('encounter levels on the real maps', () => {
+  it('every campaign runs from level 1 at the start to level 4 on the border', () => {
+    for (const campaign of ['alembic', 'verdant', 'hollow']) {
+      const g = newGame({ seed: 3, campaign, mode: 'solo', players: [{ name: 'A', wanderer: 'pell' }] });
+      const levels = g.tiles.map((t) => encounterLevel(g, t.hex));
+      expect(encounterLevel(g, g.players[0]!.hex), campaign).toBe(1);
+      expect(new Set(levels).size, campaign).toBe(4);
+    }
+  });
+});
+
+describe('enemy levels', () => {
+  it('no enemy in any campaign is ever above level 3, even with a faction at full power', () => {
+    for (const campaign of ['alembic', 'verdant', 'hollow']) {
+      const g = newGame({ seed: 3, campaign, mode: 'solo', players: [{ name: 'A', wanderer: 'pell' }] });
+      g.power = [99, 99];
+      for (const kind of Object.keys(contentFor(campaign).enemies)) expect(enemyLevel(g, kind), `${campaign} ${kind}`).toBeLessThanOrEqual(3);
+    }
   });
 });

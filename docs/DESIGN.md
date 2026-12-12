@@ -43,8 +43,8 @@ shop and start-tile spaces are always normal ground.
 movement left) run out the turn passes by itself.
 - **Move**: a move action gives **2 movement** along touching spaces, face-up tiles only. Each space costs 1, or 2 if
   its ground is slow. You need not spend it at once: move 1, explore, then move the other 1 (movement left is lost
-  when the turn ends). Two move actions: up to 4. With only 1 movement left a slow space is refused ("Only one
-  movement left."). Hasteroot Tea gives +2 movement now; Quicksilver Draught makes this turn's move actions give 3;
+  when the turn ends). Two move actions: up to 4. A space your leftover movement cannot pay for starts your next
+  move action mid-move (1 left + 2 = 3); with no action to spare it is refused ("Only one movement left."). Hasteroot Tea gives +2 movement now; Quicksilver Draught makes this turn's move actions give 3;
   the rare Seven-League Laces make every move action give 3 while carried. You may step onto a space with an awake hostile enemy, but you stop there (you can't pass through it). Every
   wild-ground space you enter gives 1 Wildmagic. **Blitz** enemies attack as soon as you arrive on their space (a free
   fight, see Enemy attacks).
@@ -102,8 +102,8 @@ three dice (12.5% before rerolls).
   - a survivor with `flee` goes dormant.
 
 ## Enemies and omens
-- Enemy level is fixed, or **X** = 2 + floor(that faction's power / 3), at most 4 (faction troops: 2 at the start, 3
-  from power 3, 4 from power 6).
+- Enemy level is fixed, or **X** = 2 + floor(that faction's power / 3); no enemy is ever above **level 3** (faction
+  troops: 2 at the start, 3 from power 3).
 - **Enemy movement graph**: face-up spaces as on the space graph, plus each **facedown tile as one node** that touches
   every face-up space touching any of its spaces, and its facedown neighbours. So an enemy crosses a whole hidden tile in
   one step, and flipping tiles slows them down (they must then walk space by space). Wanderers never enter facedown
@@ -112,7 +112,7 @@ three dice (12.5% before rerolls).
   1. Draw the top agenda card as the **omen**. Its omen list names enemy classes: beast, raider, horror, faction0,
      faction1. Campaign specials answer to one of them (`omenClass`: bosses mostly horror). Every enemy of those classes on
      the board wakes (stands up) and acts; **no other enemy acts**, awake or not. First, every **empty lair** of those
-     kinds on a face-up tile (none of its kind on that tile) gets a new enemy, awake, which acts with the rest. If none of those kinds are on the
+     kinds on a face-up tile (one whose own enemy has died, wherever it wandered: a lair holds one enemy at a time) gets a new enemy, awake, which acts with the rest. If none of those kinds are on the
      board, nothing happens, but the omen is still shown (`Omen: … — no Glass-tusk Boars on the board`).
   2. Each of them, oldest first, picks a **target**: the nearest wanderer it does not ignore, counted in steps on the
      enemy movement graph (enemies ignore terrain costs). Ties go to the wanderer with the **least HP left** (max HP −
@@ -151,7 +151,7 @@ Damage and Wildmagic fill the same bar. When damage + Wildmagic reaches max HP (
 Ward (on apparel and trinkets) cancels that much of each Wildmagic gain.
 
 ## Experience, sigils, perks
-- XP needed for the next level = 3 + sigils held. On reaching it, XP resets and you choose between **2 random sigils**
+- XP needed for the next level = sigils held + 1 (one sigil: 2; four: 5). On reaching it, XP resets and you choose between **2 random sigils**
   from the bag. Picking one you already hold gives a perk of that sigil instead. At most 7 sigils.
 - If the perk deck is empty, you gain **2 glimmer** instead of a perk.
 - Perks:
@@ -190,8 +190,10 @@ You get agenda cards from encounter effects and **+1 for every quest you complet
 | Rivals | 11 / 10 / 9 / 8 for 1 / 2 / 3 / 4 players, each on their own |
 | Team | 7 + 6 × players, pooled (2p 19, 3p 25, 4p 31) |
 
-Victory is checked after every action. In solo and rivals, anyone at their goal wins (ties share the win). In team,
-the pooled total reaching the goal makes everyone win.
+Reaching the goal does not end the game by itself: on your turn, while at or past it, a **Declare victory** button
+ends the game. You may wait (to let others catch up); if you drop back below the goal you must climb back before you
+can declare. Everyone at or past their goal when it is declared wins together; in team play the whole table wins.
+Bots declare at once.
 
 ## Running out
 - Encounter decks: a resolved card leaves the game unless it is a keep card (back to the bottom, never twice in a

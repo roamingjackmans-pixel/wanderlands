@@ -116,6 +116,18 @@ function drawBadge(c: CanvasRenderingContext2D, b: Badge, x: number, y: number, 
   c.restore();
 }
 
+const LEVEL_PIP = ['#6aa84a', '#d9b44a', '#d9822b', '#c0392b'];
+function levelPip(c: CanvasRenderingContext2D, x: number, y: number, r: number, level: number): void {
+  c.save();
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = LEVEL_PIP[Math.min(LEVEL_PIP.length, Math.max(1, level)) - 1]!; c.fill();
+  c.lineWidth = Math.max(1.5, r * 0.2); c.strokeStyle = '#24160a'; c.stroke();
+  c.fillStyle = '#fff8e8'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `bold ${Math.round(r * 1.55)}px Georgia, serif`;
+  c.fillText(String(level), x, y + r * 0.08);
+  c.restore();
+}
+
 function badgesOf(f: SpaceFeature): Badge[] {
   const out: Badge[] = [];
   if (f.icon) out.push(f.icon);
@@ -129,7 +141,7 @@ function badgesOf(f: SpaceFeature): Badge[] {
  * The painted top of a face-up tile: terrain painting, region borders (curvy cream lines), slow / wild bands just
  * inside a region's edge, and each space's emblem badges. `terrain` is the terrain painting to start from.
  */
-export function paintTileTop(def: TileDef, terrain: HTMLCanvasElement, rh: number, enemies: Record<string, EnemyDef> | undefined): THREE.CanvasTexture {
+export function paintTileTop(def: TileDef, terrain: HTMLCanvasElement, rh: number, enemies: Record<string, EnemyDef> | undefined, level = 0): THREE.CanvasTexture {
   const m = regionMap(def, rh), anchors = regionMap(def, rh, 64).badges;
   const feats = spaceFeatures(def);
   const cv = document.createElement('canvas'); cv.width = cv.height = TOP;
@@ -209,6 +221,8 @@ export function paintTileTop(def: TileDef, terrain: HTMLCanvasElement, rh: numbe
     list.forEach((k, i) => {
       const dx = list.length > 1 ? (i - 0.5) * r * 2.1 : 0;
       drawBadge(c, k, toPx(b.x) + dx, toPx(b.y), r, k === 'lair' && f.lair ? classBody(f.lair, enemies) : undefined);
+      // towns and markets carry their encounter level (1 near the start, 4 at the border) in a small numbered pip
+      if (level > 0 && (k === 'town' || k === 'shop')) levelPip(c, toPx(b.x) + dx + r * 0.95, toPx(b.y) - r * 0.8, r * 0.66, level);
     });
   });
   const t = new THREE.CanvasTexture(cv);

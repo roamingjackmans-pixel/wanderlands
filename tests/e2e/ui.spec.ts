@@ -100,7 +100,9 @@ test('trade panel and first-game tips', async ({ page }) => {
     g.campsThisTurn = 1;
     app.commit(g);
   });
-  await page.getByRole('button', { name: 'Trade' }).click();
+  // a wanderer on your space can be asked to swap items (free); after camping you can also give
+  await expect(page.getByRole('button', { name: 'Trade with Friend' })).toBeVisible();
+  await page.getByRole('button', { name: 'Give', exact: true }).click();
   await expect(page.locator('.trade')).toBeVisible();
   await page.locator('.trade').getByRole('button', { name: '+' }).click();
   await page.locator('.trade').getByRole('button', { name: 'Give glimmer' }).click();

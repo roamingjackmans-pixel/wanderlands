@@ -9,6 +9,7 @@ import {
   BOARD_K, HEX, TABLE_Y, canvasTex, clamp, damp, disposeMerged, easeOut, geo, hash, hexStr, hexToWorld, lerp, mat, mergeStatic, mesh, nearestSpace,
   rimMaterial, seatAngle, smooth, spaceToWorld, spaceUnder, type Anim,
 } from './util';
+import { levelOn } from '../core/engine';
 import { hexTopGeometry, highlightMaterial, paintTileTop, regionMap, regionTexture, setTopUvs } from './regions';
 import { disposeMinis, enemyMini, isBoss, makeMiniMats, wandererMini, type MiniGeo, type MiniMats } from './minis';
 
@@ -300,15 +301,20 @@ export class Board {
   /** Give a tile its painted top (once it shows face up). */
   private paintTop(o: TileObj): void {
     const def = this.content?.tiles[o.id];
-    if (o.body && def) o.body.material = this.tileMat(def);
+    const level = this.levelAt(o.hex);
+    if (o.body && def) o.body.material = this.tileMat(def, level);
   }
-  private tileMat(def: TileDef): THREE.Material[] {
-    const k = `${def.id}|${def.terrain}|${def.spaces ?? ''}`;
+  /** A space's encounter level (1 near the start tile … 4 at the border), as the rules count it; 0 with no game. */
+  private levelAt(h: Hex): number {
+    return this.game && this.content ? levelOn(this.game.tiles, this.content.tiles, h) : 0;
+  }
+  private tileMat(def: TileDef, level = 0): THREE.Material[] {
+    const k = `${def.id}|${def.terrain}|${def.spaces ?? ''}|${level}`;
     let m = this.tileMats.get(k);
     if (!m) {
       const base = this.terrainMat(def.terrain)[1] as THREE.MeshStandardMaterial;
       const top = base.clone();
-      top.map = paintTileTop(def, base.map!.image as HTMLCanvasElement, TILE_R / HEX, this.content?.enemies);
+      top.map = paintTileTop(def, base.map!.image as HTMLCanvasElement, TILE_R / HEX, this.content?.enemies, level);
       if (def.terrain === 'blighted') top.emissiveMap = base.map; // the blight glows, the painted lines don't
       m = [this.sideMat, top, this.backMat];
       this.tileMats.set(k, m);
@@ -339,7 +345,7 @@ export class Board {
     o.flip.clear(); o.props.clear(); o.flip.add(o.props);
     const tileG = geo('b:tile', () => { const g = new THREE.CylinderGeometry(TILE_R, TILE_R, TILE_H, 6); setTopUvs(g, TILE_R, (y) => y > 0); return g; });
     // face-down tiles keep the plain terrain top until they turn up (painting regions costs a few ms a tile)
-    const body = mesh(tileG, def && o.faceUp ? this.tileMat(def) : this.terrainMat(terrain), 0, 0, 0, o.flip, false);
+    const body = mesh(tileG, def && o.faceUp ? this.tileMat(def, this.levelAt(o.hex)) : this.terrainMat(terrain), 0, 0, 0, o.flip, false);
     o.body = body;
     body.userData.hex = o.hex;
     const P = o.props, h = (n: number) => hash(o.hex.q * 7 + 13, o.hex.r * 11 + 5, n);

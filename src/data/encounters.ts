@@ -117,6 +117,79 @@ export const SHARED_ENCOUNTERS: EncounterCard[] = [
   },
 
   // ===================================================================================================== TOWN
+  // ---- Shop events: drawn when you visit a market; the last choice always just opens the shop ------------------
+  {
+    id: 's-haggler', deck: 'shop', title: "The Hagglers' Duel", keep: true,
+    text: 'Two stallholders are locked in a shouting match over who undercut whom. A crowd has gathered. Bets are being taken.',
+    options: [
+      { label: 'Take a side and argue its case', flavor: 'You step between them, raise a finger, and begin a speech about fair pricing.', test: { sigils: ['C'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }, { k: 'xp', n: 1 }], text: 'Your side wins. The grateful stallholder presses coins into your hand.', fail: [{ k: 'glimmer', n: -1 }], failText: 'Both of them turn on you. You pay a fine to a man who is not, as far as you can tell, any kind of official.' },
+      { label: 'Bet on the louder one', flavor: 'You slip a coin to the bookie and point at the one with the bigger lungs.', req: { glimmer: 1 }, test: { sigils: ['K', 'I'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }], text: 'Volume wins, as it so often does.', fail: [{ k: 'glimmer', n: -1 }], failText: 'The quiet one wins with a single devastating price list.' },
+      { label: 'Just shop', flavor: 'You leave them to it and slip past to the counters.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
+  {
+    id: 's-sample', deck: 'shop', title: "Free Samples", keep: true,
+    text: 'A cheerful vendor is handing out free tastes of a tonic that smells of mint, iron and regret.',
+    options: [
+      { label: 'Try a sample', flavor: 'You take the thimble-sized cup and knock it back before you can think better of it.', test: { sigils: ['G'], diff: 1 }, effects: [{ k: 'heal', n: 2 }], text: 'It burns, then warms, then mends.', fail: [{ k: 'wild', n: 1 }], failText: 'Your ears hum for an hour. That was not mint.' },
+      { label: 'Work out the recipe', flavor: 'You sniff the bottle, squint at the sediment, and start listing ingredients aloud.', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'itemDraw', slot: 'potion' }], text: 'The vendor pays you to stop talking, with a bottle of the real stuff.', fail: [{ k: 'damage', n: 1 }], failText: 'You guess "nettle" and are stung for your trouble. It was nettle.' },
+      { label: 'Just shop', flavor: 'You decline politely and head for the shelves.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
+  {
+    id: 's-pickpocket', deck: 'shop', title: "Light Fingers", keep: true,
+    text: 'Someone bumps you in the crush between the stalls. Your purse feels lighter. A small figure is already halfway down the row.',
+    options: [
+      { label: 'Give chase', flavor: 'You vault a crate of turnips and tear after the little thief.', test: { sigils: ['A'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }], text: 'You catch them, take back your purse, and a little of theirs for the trouble.', fail: [{ k: 'glimmer', n: -2 }], failText: 'They vanish under a cart. Two of your coins vanish with them.' },
+      { label: 'Shout for the market watch', flavor: 'You cup your hands and bellow for whoever keeps the peace around here.', test: { sigils: ['C', 'M'], diff: 1 }, effects: [{ k: 'glimmer', n: 1 }, { k: 'xp', n: 1 }], text: 'The watch returns your purse, minus a modest finder\'s fee.', fail: [{ k: 'glimmer', n: -1 }], failText: 'The watch arrives, fines you for shouting, and leaves.' },
+      { label: 'Just shop', flavor: 'You check your other pocket, sigh, and go shopping anyway.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
+  {
+    id: 's-auction', deck: 'shop', title: "Lot Number Nine", keep: true,
+    text: 'An auctioneer on a barrel is selling off a dead adventurer\'s kit, one lot at a time. Nobody is bidding on the mysterious lot nine.',
+    options: [
+      { label: 'Bid on lot nine', flavor: 'You raise a hand before your sense can stop it.', req: { glimmer: 2 }, effects: [{ k: 'glimmer', n: -2 }, { k: 'itemDraw' }], text: 'You win. Inside the sack is something useful, and only slightly bloodstained.' },
+      { label: 'Run the auction for him', flavor: 'The auctioneer is hoarse. You climb onto the next barrel and take over.', test: { sigils: ['C'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }], text: 'You squeeze three bids out of a crowd of skinflints. He splits the take.', fail: [{ k: 'damage', n: 1 }], failText: 'You fall off the barrel.' },
+      { label: 'Just shop', flavor: 'You watch two lots go, then wander off to the stalls.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
+  {
+    id: 's-broken-cart', deck: 'shop', title: "The Overturned Cart", keep: true,
+    text: 'A trader\'s cart has tipped over in the lane, scattering crates. The trader is pinned under a wheel and very politely asking for help.',
+    options: [
+      { label: 'Lift the cart', flavor: 'You set your feet, grip the axle and heave.', test: { sigils: ['M'], diff: 2 }, effects: [{ k: 'itemDraw' }, { k: 'xp', n: 1 }], text: 'The trader insists you take your pick of the crates.', fail: [{ k: 'damage', n: 2 }], failText: 'The cart lifts, then lands on your foot instead.' },
+      { label: 'Gather the spilled goods', flavor: 'You start stacking crates before the crowd helps itself.', test: { sigils: ['A', 'K'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }], text: 'Every crate saved. The trader pays you a stacker\'s wage.', fail: [{ k: 'glimmer', n: -1 }], failText: 'A crate splits. You pay for the eggs.' },
+      { label: 'Just shop', flavor: 'Someone else is already helping. You step round and get on with your shopping.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
+  {
+    id: 's-fortune', deck: 'shop', title: "The Fortune Teller's Booth", keep: true,
+    text: 'Between a knife-grinder and a pie stall sits a booth draped in purple. A voice inside says your name before you have said it.',
+    options: [
+      { label: 'Have your fortune told', flavor: 'You sit, cross the palm with a coin, and try not to look impressed.', req: { glimmer: 1 }, effects: [{ k: 'glimmer', n: -1 }, { k: 'xp', n: 2 }], text: 'She tells you three true things and one you will not understand until it is too late. Very educational.' },
+      { label: 'Expose the trick', flavor: 'You lean in and look for the mirror, the assistant, the hole in the tent.', test: { sigils: ['I'], diff: 2 }, effects: [{ k: 'glimmer', n: 3 }], text: 'You find the listening tube. She pays you handsomely to keep quiet.', fail: [{ k: 'wild', n: 1 }], failText: 'There is no trick. That is much worse.' },
+      { label: 'Just shop', flavor: 'You step past the booth. The voice wishes you luck with the shopping.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
+  {
+    id: 's-mascot', deck: 'shop', title: "The Shop Cat", keep: true,
+    text: 'The biggest stall in the market is guarded by an enormous cat that sits on whatever you want to buy and stares.',
+    options: [
+      { label: 'Win the cat over', flavor: 'You crouch, slow-blink, and offer the back of your hand.', test: { sigils: ['C', 'S'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }], text: 'The cat approves. The owner, amazed, knocks two coins off everything for you.', fail: [{ k: 'damage', n: 1 }], failText: 'The cat does not approve.' },
+      { label: 'Lure it off with a pie', flavor: 'You buy a fish pie from the next stall and waft it under the cat\'s nose.', req: { glimmer: 1 }, test: { sigils: ['K'], diff: 1 }, effects: [{ k: 'glimmer', n: -1 }, { k: 'itemDraw', slot: 'trinket' }], text: 'The cat follows the pie. Underneath it was something shiny.', fail: [{ k: 'glimmer', n: -1 }], failText: 'The cat eats the pie and stays exactly where it is.' },
+      { label: 'Just shop', flavor: 'You step around the cat and shop elsewhere on the stall.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
+  {
+    id: 's-closing', deck: 'shop', title: "Closing Time", keep: true,
+    text: 'Bells ring across the market. Stallholders begin slamming shutters and throwing the day\'s leftovers into the gutter.',
+    options: [
+      { label: 'Pick through the leftovers', flavor: 'You roll up your sleeves and wade into the gutter with the pigeons.', test: { sigils: ['K', 'G'], diff: 1 }, effects: [{ k: 'itemDraw' }], text: 'One person\'s rubbish is a wanderer\'s new gear.', fail: [{ k: 'damage', n: 1 }], failText: 'A shutter comes down on your fingers.' },
+      { label: 'Offer to help pack up', flavor: 'You grab the end of an awning and start folding.', test: { sigils: ['M', 'A'], diff: 1 }, effects: [{ k: 'glimmer', n: 2 }], text: 'Paid in coin and leftover buns.', fail: [{ k: 'glimmer', n: -1 }], failText: 'You fold the awning with the stallholder inside it. You pay for the damage.' },
+      { label: 'Just shop', flavor: 'You catch the last stall before the shutter drops.', effects: [{ k: 'shop' }], text: 'You get down to business.' },
+    ],
+  },
   {
     id: 't-market-day', deck: 'town', title: 'Market Day', keep: true,
     text: 'Stalls of salvaged goods line the muddy street: rusted swords, suspicious potions, a man selling a single very large egg.',

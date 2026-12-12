@@ -87,7 +87,7 @@ const enemies: EnemyDef[] = [
   { id: 'faction1', name: 'Ashen Zealot', level: 'X', side: 1, weak: ['head', 'body'], abilities: ['blitz'], text: 'A grey-robed fanatic with a torch in each hand and a sermon in each breath. Magic users are kindling.', look: { body: 'humanoid', color: 0x6b6b6b } },
   { id: 'homunculus', name: 'Runaway Homunculus', level: 1, omenClass: 'beast', weak: ['head', 'arms', 'legs'], abilities: ['flee', 'loot'], text: 'A thumb-sized person brewed in a Guild flask. It escaped with a pocketful of reagents and a strong sense of injustice.', look: { body: 'blob', color: 0xd7a0e0 } },
   { id: 'bottle-golem', name: 'Bottle Golem', level: 3, omenClass: 'faction0', weak: ['body'], abilities: ['armored', 'wild'], text: 'A Guild guardian made of ten thousand fused bottles. Every blow sloshes; every shard fizzes.', look: { body: 'golem', color: 0x7fd6c9 } },
-  { id: 'cinder-wyrm', name: 'The Cinder Wyrm', level: 4, omenClass: 'horror', weak: ['head'], abilities: ['blitz', 'wild', 'armored'], text: 'An archmage\'s pet salamander that swallowed a spark of the Ember and grew to fill the vault. It does not like visitors.', look: { body: 'beast', color: 0xd9481e } },
+  { id: 'cinder-wyrm', name: 'The Cinder Wyrm', level: 3, omenClass: 'horror', weak: ['head'], abilities: ['blitz', 'wild', 'armored'], text: 'An archmage\'s pet salamander that swallowed a spark of the Ember and grew to fill the vault. It does not like visitors.', look: { body: 'beast', color: 0xd9481e } },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------

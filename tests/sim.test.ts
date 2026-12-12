@@ -371,7 +371,7 @@ describe.skipIf(!engine || !data)('engine robustness on real campaigns', () => {
     for (const camp of D.CAMPAIGNS) {
       for (const n of [1, 3]) {
         let g = structuredClone(setup(camp.id, n));
-        g.decks = { wild: [], town: [], crypt: [], items: [], agendas: [], perks: [], sigils: [] };
+        g.decks = { wild: [], town: [], crypt: [], shop: [], items: [], agendas: [], perks: [], sigils: [] };
         g.discards = { agendas: [], items: [] };
         g.shopRow = [];
         let steps = 0;

@@ -524,3 +524,7 @@ button.tag { cursor: pointer; min-height: 30px; }
 
 /* while you draw an agenda the log steps aside: the pile sits behind it at your right hand */
 .hud.drawing .log { visibility: hidden; }
+
+/* encounter level on a tile's hover card: warmer the further out */
+.detail-space .enc-level { font-weight: 600; margin: 2px 0 4px; }
+.enc-level.l1 { color: #3d6a2a; } .enc-level.l2 { color: #7a6a1a; } .enc-level.l3 { color: #9a4f14; } .enc-level.l4 { color: #9a2a1a; }

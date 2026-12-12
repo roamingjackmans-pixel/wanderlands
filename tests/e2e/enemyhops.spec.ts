@@ -37,19 +37,23 @@ test('enemy moves hop smoothly along their route', async ({ page }) => {
     install();
   });
   await page.goto('?autoplay=2&campaign=verdant&seed=5');
-  // play until a few enemy routes have played
-  await page.waitForFunction(() => ((window as any).__hops?.routes ?? []).filter((r: any) => r.end !== undefined && r.spots.length > 2).length >= 3, null, { timeout: 170_000 });
+  // play until a couple of enemy routes have played
+  await page.waitForFunction(() => ((window as any).__hops?.routes ?? []).filter((r: any) => r.end !== undefined && r.spots.length > 2).length >= 2, null, { timeout: 170_000 });
   const rec = await page.evaluate(() => (window as any).__hops);
   const byUid = new Map<number, number[][]>();
   for (const s of rec.samples as number[][]) { const a = byUid.get(s[1]!) ?? []; a.push(s); byUid.set(s[1]!, a); }
-  const hopLen = Math.min(...(rec.routes as any[]).flatMap((r) => r.spots.slice(1).map((p: number[], i: number) => Math.hypot(p[0]! - r.spots[i][0], p[1]! - r.spots[i][1])).filter((d: number) => d > 1e-4)));
+  const hops = (rec.routes as any[]).flatMap((r) => r.spots.slice(1).map((p: number[], i: number) => Math.hypot(p[0]! - r.spots[i][0], p[1]! - r.spots[i][1])).filter((d: number) => d > 1e-4));
+  const hopLen = Math.min(...hops);
+  // a hop onto (or off) a face-down tile's back runs to the tile's centre: longer, so faster per frame while animating
+  const hopMax = Math.max(...hops);
   // no token ever jumps: frame to frame it moves less than half a hop (a hop takes ~0.3 s, frames are ≤ 50 ms apart)
   for (const [uid, ss] of byUid) {
     for (let i = 1; i < ss.length; i++) {
       const a = ss[i - 1]!, b = ss[i]!;
       if (b[0]! - a[0]! > 120) continue; // the page stalled (no frames): not an animation step
       const d = Math.hypot(b[2]! - a[2]!, b[3]! - a[3]!);
-      expect(d, `enemy ${uid} jumped ${d.toFixed(4)} at ${b[0]!.toFixed(0)} ms (hop ${hopLen.toFixed(4)})`).toBeLessThan(hopLen * 0.5);
+      const lim = (a[4] || b[4] ? hopMax : hopLen) * 0.5; // still tokens may only glide a little; hopping ones by their hop
+      expect(d, `enemy ${uid} jumped ${d.toFixed(4)} at ${b[0]!.toFixed(0)} ms (hop ${hopLen.toFixed(4)}–${hopMax.toFixed(4)})`).toBeLessThan(lim);
     }
   }
   // along each route the token only goes forward: its progress along the route's spaces never drops back

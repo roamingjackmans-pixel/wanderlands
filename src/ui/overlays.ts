@@ -2,7 +2,7 @@
 // discards. Built from GameState.pending; only the named player gets live buttons, everyone else sees it read-only.
 import { ABILITY_TEXT, agendaDetail, enemyDetail, enemyFigure, itemDetail, itemLines, needText, withDetail } from './details';
 import type { Action, DieFace, Effect, GameState, Sigil, Zone } from '../core/types';
-import { starsForTest } from '../data/balance';
+import { levelBump, starsForTest } from '../data/balance';
 import { bodyFigure, fightDieView, partsOf, partsText, type DieView } from './body';
 import type { Content } from '../data';
 import { btn, h } from './dom';
@@ -63,7 +63,7 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
       const actor = g.players[p.player] ?? me!;
       const views = optionViews(def.options, actor, g, c);
       return card('enc',
-        h('div', { class: 'deck-label small' }, p.player !== mySeat ? `${who(g, p.player)} · ` : '', p.questId ? `Quest: ${c.quests[p.questId]?.title ?? ''}` : `${def.deck} encounter`),
+        h('div', { class: 'deck-label small' }, p.player !== mySeat ? `${who(g, p.player)} · ` : '', p.questId ? `Quest: ${c.quests[p.questId]?.title ?? ''}` : `${def.deck} encounter · level ${p.level ?? 1}`),
         h('h2', { class: 'display' }, def.title),
         h('p', { class: 'story' }, def.text),
         h('div', { class: 'options' }, ...views.filter((v) => !v.hidden).map((v) => {
@@ -75,7 +75,7 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
             // what you need to succeed and a line of story; never what passing or failing brings (you find out)
             h('span', { class: 'olabel' }, v.label),
             opt.flavor ? h('span', { class: 'oflavor small' }, opt.flavor) : null,
-            opt.test ? h('span', { class: 'otest' }, ...opt.test.sigils.map((s) => sigilBadge(s)), ` ${plural(starsForTest(opt.test.diff), 'star')} needed`) : null,
+            opt.test ? h('span', { class: 'otest' }, ...opt.test.sigils.map((s) => sigilBadge(s)), ` ${plural(starsForTest(opt.test.diff + levelBump(p.level ?? 1)), 'star')} needed`) : null,
             costOf(opt) ? h('span', { class: 'oneed small' }, `Costs ${costOf(opt)} glimmer`) : null,
             v.need ? h('span', { class: 'oneed small' }, v.need) : null);
         })),
@@ -99,10 +99,11 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
       return rollPanel(x, p, mine, waiting);
     case 'shop': {
       const buyer = g.players[p.player];
-      const sellable = buyer ? buyer.inventory : [];
+      // everything you carry sells: your pack and your equipped gear
+      const sellable = buyer ? [...buyer.inventory, ...(['weapon', 'apparel', 'familiar'] as const).map((s) => buyer.equipped[s]).filter((x): x is string => !!x)] : [];
       return card('shop',
         h('h2', { class: 'display' }, 'The market'),
-        h('p', { class: 'small muted' }, `You have ${buyer?.glimmer ?? 0} glimmer · ${plural(p.interactions, 'trade')} left`),
+        h('p', { class: 'small muted' }, `You have ${buyer?.glimmer ?? 0} glimmer · ${plural(p.interactions, 'buy or sell', 'buys or sells')} left here (a market lets you buy or sell as many items as its level)`),
         h('div', { class: 'shop-row' }, ...g.shopRow.map((id) => {
           const it = c.items[id];
           if (!it) return null;
@@ -112,7 +113,7 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
             h('p', { class: 'small flavor' }, it.text),
             btn(`Buy · ${x.buyPrice(id)}${x.buyPrice(id) < it.cost ? ` (was ${it.cost})` : ''}`, () => x.act({ a: 'buy', item: id }), { cls: 'small', disabled: !mine || (buyer?.glimmer ?? 0) < x.buyPrice(id) || p.interactions <= 0 }));
         })),
-        sellable.length ? h('div', null, h('h3', null, 'Sell from your pack'),
+        sellable.length ? h('div', null, h('h3', null, 'Sell what you carry'),
           h('div', { class: 'row wrap' }, ...sellable.map((id) => btn(`Sell ${c.items[id]?.name ?? id} · ${x.sellPrice(id)}`, () => x.act({ a: 'sell', item: id }), { cls: 'small', disabled: !mine || p.interactions <= 0 })))) : null,
         mine ? btn('Leave the market', () => x.act({ a: 'leaveShop' }), { cls: 'primary' }) : waiting);
     }

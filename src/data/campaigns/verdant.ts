@@ -203,7 +203,7 @@ export const VERDANT: CampaignDef = {
       look: { body: 'humanoid', color: 0x4fa34a },
     },
     {
-      id: 'verdant-mosswyrm', name: 'Ondrel the Moss-Wyrm', level: 4, omenClass: 'horror', weak: ['head'], abilities: ['armored', 'wild', 'blitz'],
+      id: 'verdant-mosswyrm', name: 'Ondrel the Moss-Wyrm', level: 3, omenClass: 'horror', weak: ['head'], abilities: ['armored', 'wild', 'blitz'],
       text: 'A dragon made of a hillside. Flowers bloom where it exhales and wither where it inhales. It has been asleep for a century and woke up cranky.',
       look: { body: 'beast', color: 0x6f9a3a },
     },
