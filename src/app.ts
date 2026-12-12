@@ -725,7 +725,8 @@ export class App {
     let run: typeof events = [];
     let sawDice = false;
     const flush = async (): Promise<void> => {
-      if (run.length) await timeout(this.table.playEvents(run), 8000);
+      // a long round (many enemies hopping) gets the time it needs: a cut-off would skip the rest (pieces jump)
+      if (run.length) await timeout(this.table.playEvents(run), 6000 + run.length * 1200);
       run = [];
     };
     for (const e of events) {

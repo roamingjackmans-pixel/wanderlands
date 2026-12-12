@@ -8,7 +8,7 @@ vi.mock('../src/data/index', () => ({
 }));
 
 import {
-  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isSpace, legalMoves,
+  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves,
   newGame, registerContent, runEffects, spaceGraph, teamInfluence, goalFor,
 } from '../src/core/engine';
 import { migrate, SAVE_VERSION } from '../src/core/save';
@@ -16,7 +16,7 @@ import { spaceFeatures, spawnSpace } from '../src/core/spaces';
 import type { SpaceFeature } from '../src/core/spaces';
 import type { Action, GameMode, GameState, Hex, Pending, Pos } from '../src/core/types';
 import { FIX, fixtureContent } from './fixture';
-import { CAMP_HEAL, ENEMY_STEPS, MOVE_SPACES, SLOW_GROUND_COST, WILD_GROUND, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
+import { CAMP_HEAL, ENEMY_STEPS, X_BASE, X_MAX, MOVE_SPACES, SLOW_GROUND_COST, WILD_GROUND, QUEST_AGENDA_DRAW, goalForMode, RIVAL_GOALS, SOLO_GOAL, TEAM_GOAL_BASE, TEAM_GOAL_PER_PLAYER } from '../src/data/balance';
 
 registerContent(FIX, fixtureContent());
 
@@ -34,6 +34,14 @@ function ok(g: GameState, seat: number, act: Action): GameState {
   if (!r.ok) throw new Error(`${act.a}: ${r.error}`);
   return r.state;
 }
+/** Answer the waiting fight or test roll with these die faces (indices into DIE_FACES). */
+function answer(g: GameState, seat: number, faces: number[]): GameState {
+  const r = clone(g);
+  if (r.pending.kind !== 'roll') throw new Error(`no roll waiting (${r.pending.kind})`);
+  r.pending.dice = [...faces];
+  return ok(r, seat, { a: 'acceptRoll' });
+}
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 function err(g: GameState, seat: number, act: Action): string {
   const r = apply(g, seat, act);
   if (r.ok) throw new Error(`${act.a} should have failed`);
@@ -284,6 +292,20 @@ describe('turns and actions', () => {
     g = ok(g, 0, { a: 'move', to: P('start', 1) });
     expect(g.events.filter((e) => e.e === 'dice')).toHaveLength(1);
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 5, seat: 0, ranged: false });
+    // the strike is a free fight: the move spent an action, the fight does not
+    expect(g.pending).toMatchObject({ kind: 'roll', purpose: 'fight', player: 0, enemy: 5, ambush: 'move' });
+    expect(g.actionsLeft).toBe(1);
+    g = answer(g, 0, [0, 0, 0]); // head: misses a wolf (legs), no wounds
+    expect(g.pending.kind).toBe('none');
+    expect(g.enemies.some((e) => e.uid === 5)).toBe(true);
+    expect(g.turn).toBe(0);
+    expect(g.actionsLeft).toBe(1);
+    // a wolf killed in that fight is gone, with its XP
+    let k = start(1, 'solo');
+    k.enemies.push({ uid: 5, kind: 'wolf', hex: P('start', 1), active: true });
+    k = answer(ok(k, 0, { a: 'move', to: P('start', 1) }), 0, [2, 3, 2]); // arms+legs, legs, arms+legs: 3 hits, 1 wound
+    expect(k.enemies.some((e) => e.uid === 5)).toBe(false);
+    expect(k.players[0]!.damage).toBe(2); // one wound × level 2
   });
 });
 
@@ -518,11 +540,11 @@ describe('fights', () => {
 
   it('X-level enemies grow with their faction', () => {
     const g = start(1, 'solo');
-    expect(enemyLevel(g, 'cultist')).toBe(1);
+    expect(enemyLevel(g, 'cultist')).toBe(X_BASE); // 2: faction troops start as seasoned fighters
     g.power[0] = 3;
-    expect(enemyLevel(g, 'cultist')).toBe(2);
+    expect(enemyLevel(g, 'cultist')).toBe(X_BASE + 1);
     g.power[0] = 20;
-    expect(enemyLevel(g, 'cultist')).toBe(4);
+    expect(enemyLevel(g, 'cultist')).toBe(X_MAX);
   });
 });
 
@@ -689,6 +711,7 @@ describe('end of round and factions', () => {
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: true });
     expect(g.enemies[0]!.hex).toEqual(near);
+    g = answer(g, 0, [0, 0, 0]); // head: misses an archer (arms)
     // two spaces away: it steps to a touching space and shoots at once
     const two = faceUpSpaces(g).find((s) => {
       g.players[0]!.hex = s;
@@ -782,11 +805,11 @@ describe('end of round and factions', () => {
   it('track end in team mode: the table wins only at the pooled goal', () => {
     const g = start(2, 'team');
     expect(goalFor(g)).toBe(goalForMode('team', 2));
-    expect(goalForMode('team', 2)).toBeLessThanOrEqual(18);
-    g.players[0]!.agendas = ['f0'];
+    expect(goalForMode('team', 2)).toBeLessThanOrEqual(20);
+    g.players[0]!.agendas = ['f0', 'flat'];
     g.players[1]!.agendas = ['f0'];
-    runEffects(g, 0, [{ k: 'power', side: 0, n: 6 }]); // each f0 = 3 + 6 lead = 9
-    expect(teamInfluence(g)).toBe(18);
+    runEffects(g, 0, [{ k: 'power', side: 0, n: 6 }]); // each f0 = 3 + 6 lead = 9, flat 2
+    expect(teamInfluence(g)).toBe(20);
     expect(g.pending).toMatchObject({ kind: 'gameOver', winners: [0, 1] });
   });
 });
@@ -921,4 +944,186 @@ describe('bot on the fixture', () => {
       }
     });
   }
+});
+
+describe('enemy attacks are fights', () => {
+  /** One wanderer on start space 1 with an Ash Rat (weak: head, body; level 1) on the same space; the omen names rats. */
+  function ratAttack(): GameState {
+    const g = start(1, 'solo');
+    g.decks.agendas = ['flat', 'flat'];
+    g.players[0]!.hex = P('start', 1);
+    g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 1), active: false });
+    return ok(g, 0, { a: 'endTurn' });
+  }
+
+  it('an omen attack opens a free fight roll for the wanderer it targets', () => {
+    const g = ratAttack();
+    expect(g.round).toBe(2);
+    expect(g.pending).toMatchObject({ kind: 'roll', purpose: 'fight', player: 0, enemy: 3, ambush: 'round', need: 1 });
+    // the board's lunge plays before the fight's dice
+    const atk = g.events.findIndex((e) => e.e === 'enemyAttack');
+    expect(atk).toBeGreaterThanOrEqual(0);
+    expect(g.events.findIndex((e, i) => i > atk && e.e === 'dice')).toBeGreaterThan(atk);
+    expect(g.pendingAttacks).toEqual([]);
+    // nothing else may happen until it is fought
+    expect(apply(g, 0, { a: 'camp' }).ok).toBe(false);
+    expect(botAction(g, 0).a).toMatch(/acceptRoll|reroll/);
+  });
+
+  it('accepting the roll can kill the enemy, hurt the wanderer, or both; the round goes on', () => {
+    const kill = answer(ratAttack(), 0, [0, 0, 0]); // head: 3 hits, no wounds
+    expect(kill.enemies).toEqual([]);
+    expect(kill.players[0]!.damage).toBe(0);
+    expect(kill.players[0]!.kills).toBe(1);
+    expect(kill.pending.kind).toBe('none');
+    expect(kill.turn).toBe(0);
+    expect(kill.actionsLeft).toBe(2); // the fight was free
+
+    const hurt = answer(ratAttack(), 0, [3, 3, 3]); // legs: no hits, 3 wounds
+    expect(hurt.enemies).toHaveLength(1);
+    expect(hurt.players[0]!.damage).toBe(3);
+    expect(hurt.actionsLeft).toBe(2);
+
+    const both = answer(ratAttack(), 0, [0, 3, 5]); // one hit (head), two wounds
+    expect(both.enemies).toEqual([]);
+    expect(both.players[0]!.damage).toBe(2);
+  });
+
+  it('a wanderer can fall in the fight: back to the start, but their coming turn is kept', () => {
+    const g = ratAttack();
+    g.players[0]!.damage = g.players[0]!.maxHp - 1;
+    const after = answer(g, 0, [3, 3, 3]);
+    expect(isDefeated(after.players[0]!)).toBe(false);
+    expect(after.players[0]!.defeats).toBe(1);
+    expect(after.players[0]!.hex).toEqual(P('start', 0));
+    expect(after.turn).toBe(0);
+    expect(after.actionsLeft).toBe(2);
+  });
+
+  it('several attacks in one round are fought one at a time, then play continues', () => {
+    let g = start(2);
+    g.decks.agendas = ['flat', 'flat'];
+    g.players[0]!.hex = P('start', 1);
+    g.players[1]!.hex = P('start', 2);
+    g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 2), active: false });
+    g.enemies.push({ uid: 4, kind: 'rat', hex: P('start', 1), active: false });
+    g = ok(ok(g, 0, { a: 'endTurn' }), 1, { a: 'endTurn' });
+    expect(g.round).toBe(2);
+    // all enemies moved (none needed to), then the oldest attack is fought first
+    expect(g.pending).toMatchObject({ kind: 'roll', purpose: 'fight', player: 1, enemy: 3 });
+    expect(g.pendingAttacks).toEqual([{ uid: 4, seat: 0, ranged: false, at: P('start', 1), when: 'round' }]);
+    expect(apply(g, 0, { a: 'acceptRoll' }).ok).toBe(false); // not seat 0's fight yet
+    g = answer(g, 1, [3, 3, 3]);
+    expect(g.players[1]!.damage).toBe(3);
+    expect(g.pending).toMatchObject({ kind: 'roll', purpose: 'fight', player: 0, enemy: 4 });
+    expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 4, seat: 0, ranged: false });
+    g = answer(g, 0, [0, 0, 0]);
+    expect(g.enemies.map((e) => e.uid)).toEqual([3]);
+    expect(g.pending.kind).toBe('none');
+    expect(g.pendingAttacks).toEqual([]);
+    expect(g.turn).toBe(0);
+    expect(g.actionsLeft).toBe(2);
+    expect(apply(g, 0, { a: 'camp' }).ok).toBe(true);
+  });
+
+  it('an attack whose wanderer was already sent back to the start is dropped', () => {
+    let g = start(1, 'solo');
+    g.decks.agendas = ['flat', 'flat'];
+    g.players[0]!.hex = P('start', 1);
+    g.players[0]!.damage = g.players[0]!.maxHp - 1;
+    g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 1), active: false });
+    g.enemies.push({ uid: 4, kind: 'rat', hex: P('start', 1), active: false });
+    g = ok(g, 0, { a: 'endTurn' });
+    expect(g.pending).toMatchObject({ kind: 'roll', enemy: 3 });
+    g = answer(g, 0, [3, 3, 3]); // falls
+    expect(g.players[0]!.defeats).toBe(1);
+    expect(g.pending.kind).toBe('none');
+    expect(g.pendingAttacks).toEqual([]);
+    expect(g.enemies).toHaveLength(2);
+  });
+
+  it('bots answer every attack and games keep going', () => {
+    let g = ratAttack();
+    for (let i = 0; i < 6 && g.pending.kind !== 'none'; i++) g = ok(g, 0, botAction(g, 0));
+    expect(g.pending.kind).toBe('none');
+    expect(g.turn).toBe(0);
+  });
+
+  it('a version 2 save gains an empty attack queue', () => {
+    const old = JSON.parse(JSON.stringify(start(1, 'solo')));
+    old.version = 2;
+    delete old.pendingAttacks;
+    const back = migrate(JSON.stringify(old))!;
+    expect(back.version).toBe(SAVE_VERSION);
+    expect(back.pendingAttacks).toEqual([]);
+  });
+});
+
+describe('enemies cross facedown tiles', () => {
+  const shrine = h(0, -1); // facedown in the fixture
+  /** Plain moves between face-up spaces (the old way enemies walked: never onto a facedown tile). */
+  function faceUpDistance(g: GameState, a: Pos, b: Pos): number {
+    const seen = new Map<string, number>([[key3(a), 0]]);
+    const q = [a];
+    for (let i = 0; i < q.length; i++) {
+      const d = seen.get(key3(q[i]!))!;
+      for (const n of spaceGraph(g).get(key3(q[i]!)) ?? []) {
+        if (!faceUp(g, n) || seen.has(key3(n))) continue;
+        seen.set(key3(n), d + 1);
+        q.push(n);
+      }
+    }
+    return seen.get(key3(b)) ?? Infinity;
+  }
+
+  it('a whole facedown tile is one step for an enemy', () => {
+    const g = start(1, 'solo');
+    // the widest shortcut a facedown tile offers: two face-up spaces that both touch it, far apart over face-up ground
+    let best: { a: Pos; b: Pos; tile: Hex; d: number } | null = null;
+    for (const t of g.tiles.filter((x) => !x.faceUp)) {
+      const rim = faceUpSpaces(g).filter((p) => touchedHidden(g, p).some((x) => x.q === t.hex.q && x.r === t.hex.r));
+      for (const a of rim) for (const b of rim) {
+        const d = faceUpDistance(g, a, b);
+        if (!best || d > best.d) best = { a, b, tile: t.hex, d };
+      }
+    }
+    const { a, b, tile } = best!;
+    expect(best!.d).toBeGreaterThan(2);
+    g.players[0]!.hex = b;
+    g.enemies.push({ uid: 3, kind: 'rat', hex: a, active: false });
+    expect(enemyTarget(g, 3)).toEqual({ seat: 0, distance: 2 }); // a, across the hidden tile, b
+    // standing on the tile's back: one step from every face-up space touching it
+    g.enemies[0]!.hex = { ...tile, s: -1 };
+    expect(isEnemySpot(g, g.enemies[0]!.hex)).toBe(true);
+    expect(isEnemySpot(g, { q: 1, r: 0, s: -1 })).toBe(false); // the grove is face up: no tile-back spot there
+    expect(enemyTarget(g, 3)).toEqual({ seat: 0, distance: 1 });
+    // an omen walks it across: a, the hidden tile (one step), b
+    let r = start(1, 'solo');
+    r.decks.agendas = ['flat', 'flat'];
+    r.players[0]!.hex = b;
+    r.enemies.push({ uid: 3, kind: 'rat', hex: a, active: false });
+    r = ok(r, 0, { a: 'endTurn' });
+    const moves = r.events.filter((e) => e.e === 'enemyMove');
+    expect(moves.map((m) => (m as { to: Pos }).to)).toEqual([{ ...tile, s: -1 }, b]);
+    expect(r.enemies[0]!.hex).toEqual(b);
+  });
+
+  it('wanderers still cannot step onto a facedown tile', () => {
+    const g = start(1, 'solo');
+    expect(legalMoves(g, 0).every((p) => p.s >= 0 && faceUp(g, p))).toBe(true);
+  });
+
+  it('flipping a tile an enemy is crossing puts it on a real space of that tile', () => {
+    let g = start(1, 'solo');
+    g.enemies.push({ uid: 3, kind: 'rat', hex: { ...shrine, s: -1 }, active: true });
+    standTouching(g, 0, shrine);
+    g = ok(g, 0, { a: 'explore', hex: shrine });
+    const e = g.enemies.find((x) => x.uid === 3)!;
+    expect(e.hex.q === shrine.q && e.hex.r === shrine.r).toBe(true);
+    expect(isSpace(g, e.hex)).toBe(true);
+    expect(g.events).toContainEqual({ e: 'enemyMove', uid: 3, from: { ...shrine, s: -1 }, to: e.hex });
+    // a save keeps a tile-back position as it is
+    const back = migrate(JSON.stringify({ ...g, enemies: [{ uid: 9, kind: 'rat', hex: { q: 1, r: -1, s: -1 }, active: false }] }))!;
+    expect(back.enemies[0]!.hex).toEqual({ q: 1, r: -1, s: -1 });
+  });
 });

@@ -44,9 +44,9 @@ function terrainTex(t: Terrain): THREE.CanvasTexture {
     }
     c.globalAlpha = 1;
     if (t === 'marsh') { c.fillStyle = 'rgba(60,110,130,0.55)'; for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(hash(i, 3) * 256, hash(i, 4) * 256, 30, 16, i, 0, Math.PI * 2); c.fill(); } }
-    if (t === 'blighted') { c.strokeStyle = 'rgba(170,255,90,0.6)'; c.lineWidth = 3; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(128, 128); c.lineTo(hash(i, 1) * 256, hash(i, 2) * 256); c.stroke(); } }
+    // blight: soft sickly patches, no lines (lines read as region borders)
+    if (t === 'blighted') { for (let i = 0; i < 7; i++) { const x = hash(i, 1) * 256, y = hash(i, 2) * 256, r = 18 + hash(i, 3) * 26; const g = c.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, 'rgba(170,255,90,0.32)'); g.addColorStop(1, 'rgba(170,255,90,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } }
     if (t === 'crater') { const g = c.createRadialGradient(128, 128, 10, 128, 128, 110); g.addColorStop(0, 'rgba(20,10,8,0.9)'); g.addColorStop(0.6, 'rgba(60,30,20,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); }
-    if (t === 'plains') { c.strokeStyle = 'rgba(90,70,30,0.5)'; c.lineWidth = 6; c.beginPath(); c.moveTo(0, 150); c.bezierCurveTo(80, 120, 160, 190, 256, 140); c.stroke(); }
     // painted edge
     c.strokeStyle = 'rgba(20,12,6,0.6)'; c.lineWidth = 10; c.beginPath();
     for (let i = 0; i <= 6; i++) { const ang = (i / 6) * Math.PI * 2; c.lineTo(128 + Math.sin(ang) * 124, 128 + Math.cos(ang) * 124); }
@@ -78,14 +78,19 @@ function glowTex(): THREE.CanvasTexture {
 interface TileObj { root: THREE.Group; flip: THREE.Group; props: THREE.Group; hex: Hex; terrain: Terrain | null; faceUp: boolean; id: string; anim: boolean; hl: THREE.Mesh | null; body: THREE.Mesh | null }
 /** A mini's meshes (body / glow / glass) and how to get its geometry at either detail level. */
 interface MiniSlot { meshes: [THREE.Mesh, THREE.Mesh, THREE.Mesh]; get: (hi: boolean) => MiniGeo; hi: boolean }
-interface PieceObj { root: THREE.Group; seat: number; hex: Pos; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number; mine: boolean; own: THREE.Material[]; hold: boolean; mini: MiniSlot }
+/** A token's place on the board: `hex` is where the state has it, `at` the space it is drawn on (it lags `hex` until its
+ *  move plays), `goal` the world spot it eases to while resting (fan-out changes glide), `seq` cancels a stale hop. */
+interface Placed { hex: Pos; at: Pos; goal: THREE.Vector3; placed: boolean; easing: boolean; seq: number }
+interface PieceObj extends Placed { root: THREE.Group; seat: number; anim: boolean; ring: THREE.Mesh; wanderer: string; tint: number; mine: boolean; own: THREE.Material[]; hold: boolean; mini: MiniSlot }
 /** An enemy token. `tip` tips the whole token over its base edge (dormant: lying on its side); `shown` is the
  *  activity being drawn (it can lag the state while an omen waits to play); `mats` are this token's own materials (dimmed). */
-interface EnemyObj {
-  root: THREE.Group; tip: THREE.Group; figure: THREE.Group; uid: number; hex: Pos; active: boolean; shown: boolean; anim: boolean; kind: string; dim: number;
-  hold: boolean; dying: boolean; glow: THREE.Mesh; glowT: number; mats: { m: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial; c: THREE.Color }[]; lastDim: number;
+interface EnemyObj extends Placed {
+  root: THREE.Group; tip: THREE.Group; figure: THREE.Group; uid: number; active: boolean; shown: boolean; anim: boolean; kind: string; dim: number;
+  dying: boolean; pending: boolean; glow: THREE.Mesh; glowT: number; mats: { m: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial; c: THREE.Color }[]; lastDim: number;
   mini: MiniSlot; br: number;
 }
+/** Farther than this from its resting spot, a token snaps there (a skipped move) instead of easing (a fan-out change). */
+const EASE_MAX = 0.045;
 
 export class Board {
   readonly group = new THREE.Group();
@@ -345,7 +350,7 @@ export class Board {
     const ring = mesh(geo('b:pRing2', () => new THREE.TorusGeometry(0.0303, 0.0028, 6, 32).rotateX(Math.PI / 2)), mat(tint, { emissive: tint, ei: 0.75, rough: 0.4 }), 0, 0.0036, 0, root, false);
     root.traverse((m) => { m.userData.piece = seat; });
     this.pieceGroup.add(root);
-    return { root, seat, hex: { q: 0, r: 0, s: 0 }, anim: false, ring, wanderer: w?.id ?? '', tint, mine, own, hold: false, mini };
+    return { root, seat, hex: { q: 0, r: 0, s: 0 }, at: { q: 0, r: 0, s: 0 }, goal: new THREE.Vector3(), placed: false, easing: false, seq: 0, anim: false, ring, wanderer: w?.id ?? '', tint, mine, own, hold: false, mini };
   }
 
   // ------------------------------------------------------------------------------------------------- enemies
@@ -370,7 +375,7 @@ export class Board {
     root.traverse((o) => { o.userData.enemy = e.uid; });
     this.enemyGroup.add(root);
     const br = mini.get(this.detail).radius;
-    return { root, tip, figure: fig, uid: e.uid, hex: { q: 0, r: 0, s: 0 }, active: false, shown: false, anim: false, kind: e.kind, dim: 0, hold: false, dying: false, glow, glowT: 0, mats, lastDim: -1, mini, br };
+    return { root, tip, figure: fig, uid: e.uid, hex: { q: 0, r: 0, s: 0 }, at: { q: 0, r: 0, s: 0 }, goal: new THREE.Vector3(), placed: false, easing: false, seq: 0, active: false, shown: false, anim: false, kind: e.kind, dim: 0, dying: false, pending: false, glow, glowT: 0, mats, lastDim: -1, mini, br };
   }
 
   // ------------------------------------------------------------------------------------------------- track
@@ -493,11 +498,11 @@ export class Board {
     }
     const evs = g.events ?? [];
     const fresh = evs !== this.settled && evs.length > 0;
-    const held = { seats: new Set<number>(), uids: new Set<number>(), flips: new Set<string>(), dying: new Set<number>(), spawn: new Set<number>(), wake: new Set<string>() };
+    const held = { seats: new Set<number>(), moves: new Map<number, Pos>(), flips: new Set<string>(), dying: new Set<number>(), spawn: new Set<number>(), wake: new Set<string>() };
     if (fresh) {
       for (const e of evs) {
         if (e.e === 'move') held.seats.add(e.seat);
-        else if (e.e === 'enemyMove' || e.e === 'enemyAttack') held.uids.add(e.uid);
+        else if (e.e === 'enemyMove') { if (!held.moves.has(e.uid)) held.moves.set(e.uid, e.from); } // where its route starts
         else if (e.e === 'flip') held.flips.add(key(e.hex));
         else if (e.e === 'enemyDie') held.dying.add(e.uid);
         else if (e.e === 'enemySpawn') held.spawn.add(e.uid);
@@ -524,9 +529,10 @@ export class Board {
       const tint = this.looks[p.seat]?.tokenColor ?? [0xe05a4a, 0x4a9ae0, 0x6ad05a, 0xe0c04a][p.seat % 4]!;
       let o = this.pieces.get(p.seat);
       if (o && (o.wanderer !== p.wanderer || o.tint !== tint || o.mine !== (p.seat === this.mySeat))) { this.dropPiece(o); o = undefined; }
-      if (!o) { o = this.buildPiece(p.seat, c?.wanderers[p.wanderer], tint); this.pieces.set(p.seat, o); o.hex = p.hex; this.placePiece(o, p.hex); }
+      if (!o) { o = this.buildPiece(p.seat, c?.wanderers[p.wanderer], tint); this.pieces.set(p.seat, o); o.at = p.hex; }
       o.hex = p.hex;
       o.hold = held.seats.has(p.seat);
+      if (!o.hold) o.at = p.hex; // a held piece stays drawn where it was until its move plays
     }
     for (const [s, o] of this.pieces) if (!seats.has(s)) { this.dropPiece(o); this.pieces.delete(s); }
     // enemies
@@ -539,9 +545,12 @@ export class Board {
       o.active = e.active;
       if (!(o.shown !== e.active && held.wake.has(e.kind))) o.shown = e.active;
       if (isNew && held.spawn.has(e.uid)) o.root.scale.setScalar(0.001);
-      if (isNew && !held.spawn.has(e.uid)) this.placeEnemyNow(o, e.hex);
-      if (isNew && held.spawn.has(e.uid)) this.placeEnemyNow(o, e.hex);
-      o.hold = !isNew && held.uids.has(e.uid);
+      // drawn where it stands until its moves play: a new one where its route starts, else where it already was
+      // (one standing on a face-down tile that is about to flip rides the flip, then hops onto its new space)
+      const from = held.moves.get(e.uid);
+      o.pending = !!from;
+      if (isNew) o.at = from ?? e.hex;
+      else if (!from && !(o.at.s < 0 && held.flips.has(key(o.at)) && !samePos(o.at, e.hex))) o.at = e.hex;
       o.hex = e.hex;
     }
     for (const [u, o] of this.enemies) {
@@ -560,9 +569,10 @@ export class Board {
     const g = this.game;
     if (!g) return;
     this.settled = g.events ?? [];
-    for (const o of this.pieces.values()) o.hold = false;
+    for (const o of this.pieces.values()) { o.hold = false; o.at = o.hex; }
     for (const [u, o] of this.enemies) {
-      o.hold = false; o.shown = o.active;
+      o.shown = o.active;
+      if (!o.dying) o.at = o.hex;
       if (o.dying && !o.anim) { this.dropEnemy(o); this.enemies.delete(u); }
     }
     for (const t of this.tiles.values()) {
@@ -573,10 +583,36 @@ export class Board {
     this.placeAll();
   }
 
-  /** Put every piece and enemy that isn't animating or held on its space (several on one space fan out). */
+  /**
+   * Rest every piece and enemy that isn't animating or held on the space it is drawn on (several on one space fan
+   * out). A token new to the board, or far from that spot (its move was skipped), is put there at once; one already
+   * close (a fan-out change: someone arrived or left) glides there in update().
+   */
   private placeAll(): void {
-    for (const o of this.pieces.values()) if (!o.anim && !o.hold) this.placePiece(o, o.hex);
-    for (const o of this.enemies.values()) if (!o.anim && !o.hold && !o.dying) this.placeEnemyNow(o, o.hex);
+    for (const o of this.pieces.values()) if (!o.anim && (!o.hold || !o.placed)) this.rest(o, this.piecePos(o.seat, o.at, o.goal));
+    for (const o of this.enemies.values()) if (!o.anim && !o.dying) this.rest(o, this.enemyPos(o, o.at, o.goal));
+  }
+  private rest(o: Placed & { root: THREE.Object3D }, goal: THREE.Vector3): void {
+    const d = o.root.position.distanceTo(goal);
+    o.easing = o.placed && d > 1e-6 && d <= EASE_MAX;
+    if (!o.easing) o.root.position.copy(goal);
+    o.placed = true;
+  }
+  /** Ease resting tokens toward their spots (no allocation; called every frame). */
+  private easeTokens(dt: number): void {
+    const k = damp(this.reduced ? 18 : 10, dt);
+    for (const o of this.pieces.values()) if (o.easing) this.easeOne(o, !o.anim && !o.hold, k);
+    for (const o of this.enemies.values()) if (o.easing) this.easeOne(o, !o.anim && !o.dying, k);
+  }
+  private easeOne(o: Placed & { root: THREE.Object3D }, free: boolean, k: number): void {
+    if (!free) { o.easing = false; return; } // an animation or a hold took it over
+    const p = o.root.position;
+    if (p.distanceToSquared(o.goal) < 1e-10) { p.copy(o.goal); o.easing = false; } else p.lerp(o.goal, k);
+  }
+  /** Every gliding token straight onto its spot (tab hidden). */
+  private snapTokens(): void {
+    for (const o of this.pieces.values()) if (o.easing) { o.easing = false; if (!o.anim && !o.hold) o.root.position.copy(o.goal); }
+    for (const o of this.enemies.values()) if (o.easing) { o.easing = false; if (!o.anim && !o.dying) o.root.position.copy(o.goal); }
   }
 
   private dropPiece(o: PieceObj): void { this.pieceGroup.remove(o.root); for (const m of o.own) m.dispose(); o.own.length = 0; }
@@ -596,7 +632,8 @@ export class Board {
   /** World spot of a space (tile-top height). */
   spotPos(p: Pos, out: THREE.Vector3): THREE.Vector3 {
     const def = this.defAt(p);
-    if (!def) return hexToWorld(p, out, TILE_TOP);
+    // s < 0: a face-down tile as a whole (enemies may stand there): the centre of its back
+    if (!def || p.s < 0) return hexToWorld(p, out, TILE_TOP);
     return spaceToWorld(p, def, out, TILE_TOP);
   }
   /** The face-up space whose painted region is under world (x, z) (d = 0); with `onlyHighlighted`, a highlighted
@@ -610,11 +647,11 @@ export class Board {
 
   /** Who stands on a space, in a stable order: wanderers by seat, then enemies by uid. */
   private occupants(p: Pos): { seats: number[]; uids: number[] } {
-    const g = this.game;
+    // where tokens are drawn (`at`), not the state: a token whose move hasn't played yet still holds its old slot
     const seats: number[] = [], uids: number[] = [];
-    if (!g) return { seats, uids };
-    for (const x of g.players) if (samePos(x.hex, p)) seats.push(x.seat);
-    for (const e of g.enemies) if (samePos(e.hex, p)) uids.push(e.uid);
+    for (const x of this.pieces.values()) if (samePos(x.at, p)) seats.push(x.seat);
+    for (const e of this.enemies.values()) if (samePos(e.at, p)) uids.push(e.uid);
+    seats.sort((a, b) => a - b); uids.sort((a, b) => a - b);
     return { seats, uids };
   }
   private fan(i: number, n: number, out: THREE.Vector3): THREE.Vector3 {
@@ -630,7 +667,6 @@ export class Board {
     const i = o.seats.indexOf(seat);
     return this.fan(i < 0 ? o.seats.length : i, Math.max(o.seats.length + o.uids.length, i < 0 ? o.seats.length + o.uids.length + 1 : 0), out);
   }
-  private placePiece(o: PieceObj, p: Pos): void { this.piecePos(o.seat, p, o.root.position); }
   private enemyPos(o: EnemyObj, p: Pos, out: THREE.Vector3): THREE.Vector3 {
     this.spotPos(p, out);
     const oc = this.occupants(p);
@@ -638,7 +674,6 @@ export class Board {
     const i = oc.uids.indexOf(o.uid);
     return this.fan(i < 0 ? n : oc.seats.length + i, i < 0 ? n + 1 : n, out);
   }
-  private placeEnemyNow(o: EnemyObj, p: Pos): void { this.enemyPos(o, p, o.root.position); }
 
   /** Shortest walk between two spaces over the board's space graph (for enemy moves). Ends included. */
   private walk(a: Pos, b: Pos): Pos[] {
@@ -682,6 +717,7 @@ export class Board {
     // reachable spaces: the whole region is tinted gold with a glowing edge (one overlay per tile, bits per region)
     for (const t of this.tiles.values()) { const u = this.hlUniforms(t, false); if (u) u.uBits.value = 0; }
     for (const p of move) {
+      if (p.s < 0) continue; // a whole face-down tile has no region to tint
       const t = this.tiles.get(key(p));
       const u = t && this.hlUniforms(t, true);
       if (u) u.uBits.value += 2 ** p.s;
@@ -776,6 +812,13 @@ export class Board {
     o.anim = true; o.props.visible = true;
     this.paintTop(o);
     o.flip.rotation.z = Math.PI;
+    // enemies standing on its back ride the lift, then hop onto the spaces the state gives them
+    const riders: { e: EnemyObj; y: number }[] = [];
+    for (const e of this.enemies.values()) {
+      if (e.at.s >= 0 || e.at.q !== h.q || e.at.r !== h.r || e.anim || e.dying) continue;
+      e.anim = true; e.easing = false; e.seq++;
+      riders.push({ e, y: e.root.position.y });
+    }
     let t = 0;
     return new Promise((res) => {
       this.anims.push((dt) => {
@@ -785,23 +828,40 @@ export class Board {
         o.flip.position.y = TILE_H / 2 + lift;
         o.flip.rotation.z = Math.PI * (1 - smooth((u - 0.12) / 0.7));
         o.props.visible = u > 0.45;
-        if (u >= 1) { o.flip.position.y = TILE_H / 2; o.flip.rotation.z = 0; o.anim = false; o.faceUp = true; res(); return true; }
+        for (const r of riders) r.e.root.position.y = r.y + lift;
+        if (u >= 1) {
+          o.flip.position.y = TILE_H / 2; o.flip.rotation.z = 0; o.anim = false; o.faceUp = true;
+          for (const r of riders) {
+            r.e.root.position.y = r.y; r.e.anim = false;
+            // its own move events (if any) carry it on; else it settles onto the space it now has
+            if (!r.e.pending && !r.e.dying && !samePos(r.e.at, r.e.hex)) void this.moveEnemyRoute(r.e.uid, [r.e.hex]);
+          }
+          this.placeAll();
+          res(); return true;
+        }
         return false;
       });
     });
   }
 
-  /** Hop a token through world points (one hop per space). */
-  private hopThrough(obj: THREE.Object3D, pts: THREE.Vector3[], hop: number, height: number, done: () => void): Promise<void> {
+  /**
+   * Hop a token through world points (one hop per space), then let it rest. A newer hop of the same token (a later
+   * state's move started before this one ended) cancels this one where it is; the newer one starts from there.
+   */
+  private hopThrough(o: Placed & { root: THREE.Object3D; anim: boolean }, pts: THREE.Vector3[]): Promise<void> {
+    const hop = this.reduced ? 0.2 : 0.3, height = this.reduced ? 0.012 : 0.025;
+    const obj = o.root, seq = ++o.seq;
+    o.anim = true; o.easing = false;
     let t = 0;
     return new Promise((res) => {
       this.anims.push((dt) => {
+        if (o.seq !== seq) { res(); return true; }
         t += dt / hop;
         const seg = Math.min(Math.floor(t), pts.length - 2), u = clamp(t - seg, 0, 1);
         const a = pts[seg]!, b = pts[seg + 1]!;
         obj.position.lerpVectors(a, b, smooth(u));
         obj.position.y = lerp(a.y, b.y, u) + Math.sin(u * Math.PI) * height;
-        if (t >= pts.length - 1) { done(); res(); return true; }
+        if (t >= pts.length - 1) { obj.position.copy(pts[pts.length - 1]!); o.anim = false; this.placeAll(); res(); return true; }
         return false;
       });
     });
@@ -812,34 +872,50 @@ export class Board {
     const o = this.pieces.get(seat);
     if (!o) return Promise.resolve();
     o.hold = false;
-    if (path.length === 0) { this.placePiece(o, o.hex); return Promise.resolve(); }
+    if (path.length === 0) { o.at = o.hex; this.placeAll(); return Promise.resolve(); }
+    o.at = path[path.length - 1]!;
     o.anim = true;
+    this.placeAll(); // whoever shares the spaces it leaves or joins makes room
     const pts = path.map((p, i) => (i === path.length - 1 ? this.piecePos(seat, p, new THREE.Vector3()) : this.spotPos(p, new THREE.Vector3())));
     const start = o.root.position.clone();
     if (pts[0]!.distanceTo(start) < 0.004) pts[0] = start; else pts.unshift(start);
     if (pts.length < 2) pts.push(start.clone());
-    return this.hopThrough(o.root, pts, this.reduced ? 0.2 : 0.3, this.reduced ? 0.012 : 0.025, () => { o.anim = false; this.placeAll(); });
+    return this.hopThrough(o, pts);
   }
 
-  /** Move an enemy spot to spot from `from` to `to` (the shortest walk over the spaces). */
+  /** Move an enemy one step (`from` → `to`); see moveEnemyRoute. */
   moveEnemy(uid: number, to: Pos, from?: Pos): Promise<void> {
+    return this.moveEnemyRoute(uid, from ? [from, to] : [to]);
+  }
+
+  /**
+   * An enemy's whole move for the moment: hop spot to spot from where it is drawn through each space of `route` (gaps
+   * filled by the shortest walk), the same hops as a wanderer's. A route that goes nowhere doesn't animate at all.
+   */
+  moveEnemyRoute(uid: number, route: Pos[]): Promise<void> {
     const o = this.enemies.get(uid);
     if (!o) return Promise.resolve();
-    o.hold = false;
-    const path = from ? this.walk(from, to) : [to];
+    o.pending = false;
+    const spaces: Pos[] = [o.at];
+    for (const p of route) {
+      const last = spaces[spaces.length - 1]!;
+      if (samePos(last, p)) continue;
+      const w = this.walk(last, p);
+      for (let i = 1; i < w.length; i++) spaces.push(w[i]!);
+    }
+    if (spaces.length < 2) { this.placeAll(); return Promise.resolve(); }
+    o.at = spaces[spaces.length - 1]!;
     o.anim = true;
-    const pts = path.map((p, i) => (i === path.length - 1 ? this.enemyPos(o, p, new THREE.Vector3()) : this.spotPos(p, new THREE.Vector3())));
-    pts[0] = o.root.position.clone();
-    if (pts.length < 2) pts.push(this.enemyPos(o, to, new THREE.Vector3()));
-    return this.hopThrough(o.root, pts, this.reduced ? 0.22 : 0.32, this.reduced ? 0.01 : 0.022, () => { o.anim = false; this.placeAll(); });
+    this.placeAll(); // whoever shares the spaces it leaves or joins makes room
+    const pts = spaces.map((p, i) => (i === 0 ? o.root.position.clone() : i === spaces.length - 1 ? this.enemyPos(o, p, new THREE.Vector3()) : this.spotPos(p, new THREE.Vector3())));
+    return this.hopThrough(o, pts);
   }
 
   /** An enemy strikes a wanderer: a lunge at the piece, or (ranged) a small spark flying to it. */
   enemyAttack(uid: number, seat: number, ranged: boolean): Promise<void> {
     const o = this.enemies.get(uid), p = this.pieces.get(seat);
     if (!o || !p) return Promise.resolve();
-    o.hold = false;
-    if (!o.anim) this.placeEnemyNow(o, o.hex);
+    if (!o.anim && !o.dying) { o.easing = false; o.root.position.copy(this.enemyPos(o, o.at, o.goal)); }
     o.glowT = Math.max(o.glowT, 0.8);
     const a = o.root.position.clone(), b = p.root.position.clone();
     if (ranged) {
@@ -861,7 +937,7 @@ export class Board {
         });
       });
     }
-    o.anim = true;
+    o.anim = true; o.seq++; // a lunge takes over from any hop still running
     const dir = b.clone().sub(a); const reach = Math.max(0, dir.length() - 0.012);
     dir.normalize().multiplyScalar(this.reduced ? reach * 0.4 : reach * 0.8);
     let t = 0; const dur = this.reduced ? 0.4 : 0.55;
@@ -871,7 +947,7 @@ export class Board {
         const k = u < 0.4 ? easeOut(u / 0.4) : 1 - smooth((u - 0.4) / 0.6);
         o.root.position.copy(a).addScaledVector(dir, k); o.root.position.y = a.y + Math.sin(k * Math.PI * 0.5) * 0.012;
         o.tip.rotation.x = k * 0.25;
-        if (u >= 1) { o.root.position.copy(a); o.tip.rotation.x = 0; o.anim = false; res(); return true; }
+        if (u >= 1) { o.root.position.copy(a); o.tip.rotation.x = 0; o.anim = false; this.placeAll(); res(); return true; }
         return false;
       });
     });
@@ -892,13 +968,17 @@ export class Board {
   spawnEnemy(uid: number): Promise<void> {
     const o = this.enemies.get(uid);
     if (!o) return Promise.resolve();
-    o.anim = true; let t = 0;
-    this.placeEnemyNow(o, o.hex);
+    // it appears in place: grows and rises a little out of its own spot (never slides there)
+    o.anim = true; o.easing = false; o.seq++; let t = 0;
+    const spot = this.enemyPos(o, o.at, new THREE.Vector3());
+    o.root.position.copy(spot);
+    const rise = this.reduced ? 0.004 : 0.012, dur = this.reduced ? 0.3 : 0.45;
     return new Promise((res) => {
       this.anims.push((dt) => {
-        t += dt / 0.45; const u = clamp(t, 0, 1);
-        o.root.scale.setScalar(ENEMY_S * Math.max(0.01, easeOut(u) * (1 + Math.sin(u * Math.PI) * 0.15)));
-        if (u >= 1) { o.root.scale.setScalar(ENEMY_S); o.anim = false; res(); return true; }
+        t += dt / dur; const u = clamp(t, 0, 1);
+        o.root.scale.setScalar(ENEMY_S * Math.max(0.01, easeOut(u) * (1 + Math.sin(u * Math.PI) * (this.reduced ? 0 : 0.12))));
+        o.root.position.y = spot.y - rise * (1 - easeOut(u));
+        if (u >= 1) { o.root.scale.setScalar(ENEMY_S); o.root.position.y = spot.y; o.anim = false; this.placeAll(); res(); return true; }
         return false;
       });
     });
@@ -908,7 +988,7 @@ export class Board {
   killEnemy(uid: number): Promise<void> {
     const o = this.enemies.get(uid);
     if (!o) return Promise.resolve();
-    o.anim = true; let t = 0;
+    o.anim = true; o.easing = false; o.seq++; let t = 0; // where it stands (a hop still running stops there)
     const d0 = o.dim;
     return new Promise((res) => {
       this.anims.push((dt) => {
@@ -918,7 +998,8 @@ export class Board {
         if (u >= 1) {
           o.anim = false;
           if (!this.game?.enemies.some((e) => e.uid === uid)) { this.dropEnemy(o); this.enemies.delete(uid); }
-          else { o.dying = false; o.root.scale.setScalar(ENEMY_S); this.placeEnemyNow(o, o.hex); }
+          else { o.dying = false; o.root.scale.setScalar(ENEMY_S); }
+          this.placeAll(); // the others on its space close the gap (glide)
           res(); return true;
         }
         return false;
@@ -953,6 +1034,7 @@ export class Board {
 
   update(dt: number, t: number): void {
     for (let i = this.anims.length - 1; i >= 0; i--) if (this.anims[i]!(dt)) this.anims.splice(i, 1);
+    this.easeTokens(dt);
     // enemies: active ones stand upright, dormant ones lie on their side, dimmer; standing up / falling is eased
     for (const e of this.enemies.values()) {
       const target = e.shown ? 0 : 1;
@@ -1001,6 +1083,7 @@ export class Board {
 /** Finish every running animation now (tab hidden, or a new state must show at once). */
   finishAll(): void {
     for (let n = 0; n < 4 && this.anims.length; n++) for (let i = this.anims.length - 1; i >= 0; i--) if (this.anims[i]!(1e3)) this.anims.splice(i, 1);
+    this.snapTokens();
   }
   dispose(): void {
     for (const p of this.pieces.values()) this.dropPiece(p);
@@ -1015,8 +1098,8 @@ export class Board {
 
   hexExists(h: Hex): boolean { return this.tiles.has(key(h)); }
   pieceObj(seat: number): THREE.Group | undefined { return this.pieces.get(seat)?.root; }
-  setPieceAnim(seat: number, on: boolean): void { const p = this.pieces.get(seat); if (p) p.anim = on; }
-  snapPiece(seat: number): void { const p = this.pieces.get(seat); if (p) { p.anim = false; this.placePiece(p, p.hex); } }
+  setPieceAnim(seat: number, on: boolean): void { const p = this.pieces.get(seat); if (p) { p.anim = on; p.easing = false; if (on) p.seq++; } }
+  snapPiece(seat: number): void { const p = this.pieces.get(seat); if (p) { p.anim = false; p.easing = false; p.root.position.copy(this.piecePos(seat, p.at, p.goal)); } }
   colorOf(c: number): string { return hexStr(c); }
   tmpVec(): THREE.Vector3 { return this.tmp; }
 }

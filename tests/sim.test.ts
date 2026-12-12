@@ -248,7 +248,8 @@ function checkInvariants(E: Engine, g: GameState, where: string): void {
     if (new Set(p.sigils).size !== p.sigils.length || p.sigils.length > 7) fail(`seat ${p.seat} sigils ${p.sigils}`);
     if (p.revealed && !p.agendas.includes(p.revealed)) fail(`seat ${p.seat} revealed agenda not in hand`);
   }
-  for (const e of g.enemies) if (!E.isSpace(g, e.hex)) fail(`enemy ${e.uid} not on a space: ${JSON.stringify(e.hex)}`);
+  // enemies stand on a space, or (crossing) on a whole facedown tile as s: -1
+  for (const e of g.enemies) if (!E.isEnemySpot(g, e.hex)) fail(`enemy ${e.uid} not on a space or facedown tile: ${JSON.stringify(e.hex)}`);
   if (new Set(g.enemies.map((e) => e.uid)).size !== g.enemies.length) fail('duplicate enemy uid');
   if (pend.kind !== 'none' && pend.kind !== 'gameOver' && !g.players[pend.player]) fail(`pending.player ${pend.player}`);
   if (g.turn < 0 || g.turn >= g.players.length) fail(`turn ${g.turn}`);
@@ -408,4 +409,44 @@ describe.skipIf(!engine || !data || !process.env.PERF)('perf', () => {
     }
     if (process.env.PERF_OUT) writeFileSync(process.env.PERF_OUT, `[perf] ${nApply} actions: apply ${(tApply * 1000 / nApply).toFixed(1)} us/action, botAction ${(tBot * 1000 / nApply).toFixed(1)} us/action, total ${(tApply + tBot).toFixed(0)} ms`);
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Faction seats: each campaign's two main bases start face up with a dormant garrison of their faction's troops.
+
+const BASES: Record<string, [string, string]> = {
+  alembic: ['al-great-alembic', 'al-ashford'],
+  verdant: ['verdant-foundry', 'verdant-heartgrove'],
+  hollow: ['hollow-fallowkeep', 'hollow-crater'],
+};
+
+describe.skipIf(!engine || !data)('faction bases on real campaigns', () => {
+  if (!engine || !data) return;
+  const E = engine;
+  const D = data;
+  for (const camp of D.CAMPAIGNS) {
+    const bases = BASES[camp.id];
+    if (!bases) continue;
+    it(`${camp.id}: both faction bases start face up, garrisoned by dormant faction troops of level 2`, () => {
+      const g = E.newGame({ seed: 3, campaign: camp.id, mode: 'solo', players: [{ name: 'A', wanderer: D.WANDERERS[0]!.id }] });
+      const c = E.getContent(camp.id);
+      bases.forEach((id, side) => {
+        const t = g.tiles.find((x) => x.tile === id)!;
+        expect(t, id).toBeTruthy();
+        expect(t.faceUp, id).toBe(true);
+        const garrison = g.enemies.filter((e) => e.hex.q === t.hex.q && e.hex.r === t.hex.r && e.kind === `faction${side}`);
+        expect(garrison.length, id).toBeGreaterThanOrEqual(1);
+        expect(garrison.length, id).toBeLessThanOrEqual(2);
+        for (const e of garrison) {
+          expect(e.active, id).toBe(false);
+          expect(E.isSpace(g, e.hex)).toBe(true);
+        }
+        expect(E.enemyLevel(g, `faction${side}`)).toBe(2);
+        // some quest sends wanderers there
+        const tags = c.tiles[id]!.tags;
+        const sent = Object.values(c.quests).some((q) => q.steps.some((s) => s.some((o) => o.at && tags.includes(o.at))));
+        expect(sent, id).toBe(true);
+      });
+    });
+  }
 });

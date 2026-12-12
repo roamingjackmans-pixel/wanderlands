@@ -37,11 +37,11 @@ export const HOLLOW: CampaignDef = {
     { hex: { q: 0, r: -3 }, tile: 'hollow-gallowstor' },
     { hex: { q: 1, r: -3 }, tile: 'hollow-ossuary' },
     { hex: { q: 2, r: -3 }, tile: 'hollow-singingrim' },
-    { hex: { q: 3, r: -3 }, tile: 'hollow-crater' },
+    { hex: { q: 3, r: -3 }, tile: 'hollow-crater', faceUp: true }, // the Crown's seat (garrisoned)
     { hex: { q: 1, r: -2 }, tile: 'hollow-ashroad' },
     { hex: { q: 2, r: -2 }, tile: 'hollow-mourning' },
     { hex: { q: 3, r: -2 }, tile: 'hollow-cinderslope' },
-    { hex: { q: 1, r: -1 }, tile: 'hollow-fallowkeep' },
+    { hex: { q: 1, r: -1 }, tile: 'hollow-fallowkeep', faceUp: true }, // the Hearthbound seat (garrisoned)
     { hex: { q: 2, r: -1 }, tile: 'hollow-rut' },
     { hex: { q: 3, r: -1 }, tile: 'hollow-catacombs' },
     { hex: { q: 3, r: 0 }, tile: 'hollow-gallowsgrass' },

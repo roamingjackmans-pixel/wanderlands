@@ -30,7 +30,7 @@ import type { Content } from '../data';
 import { contentFor } from '../data';
 import { rand, randInt, shuffle } from './rng';
 import { distance, key, neighbors, same } from './hex';
-import { buildSpaceGraph, iconAt, posKey, samePos, spaceCount, spaceFeatures, spawnSpace, tileOf } from './spaces';
+import { buildSpaceGraph, iconAt, localSpaces, posKey, samePos, spaceCount, spaceFeatures, spawnSpace, tileOf } from './spaces';
 import type { SpaceFeature, SpaceGraph } from './spaces';
 
 export type { SpaceFeature, SpaceGraph } from './spaces';
@@ -112,6 +112,16 @@ export function isSpace(g: GameState, p: Pos): boolean {
   if (!t || !Number.isInteger(p.s) || p.s < 0) return false;
   return p.s < spaceCount(C(g).tiles[t.tile] ?? { id: t.tile });
 }
+/**
+ * Where an enemy may stand: a real space, or a whole facedown tile (`s: HIDDEN_TILE`). Enemies cross facedown tiles
+ * as one step; wanderers never stand on them.
+ */
+export function isEnemySpot(g: GameState, p: Pos): boolean {
+  if (p.s === HIDDEN_TILE) return !!tileAt(g, p) && !faceUpAt(g, p);
+  return isSpace(g, p);
+}
+/** The space index that stands for a whole facedown tile (an enemy crossing it). */
+export const HIDDEN_TILE = -1;
 
 function log(g: GameState, seat: number, text: string): void {
   g.log.push({ t: g.round, seat, text });
@@ -234,6 +244,7 @@ export function newGame(opts: SetupOptions): GameState {
     discards: { agendas: [], items: [] },
     shopRow: [],
     pending: { kind: 'none' },
+    pendingAttacks: [],
     log: [],
     events: [],
   };
@@ -380,6 +391,21 @@ function flip(g: GameState, h: Hex): void {
   t.faceUp = true;
   const def = C(g).tiles[t.tile];
   ev(g, { e: 'flip', hex: { q: h.q, r: h.r } });
+  // enemies crossing the tile (standing on its back) step onto its centre-most space
+  const crossing = g.enemies.filter((e) => e.hex.q === h.q && e.hex.r === h.r && e.hex.s === HIDDEN_TILE);
+  if (crossing.length) {
+    const centers = localSpaces(def ?? { id: t.tile });
+    let mid = 0;
+    centers.forEach((p, i) => {
+      const m = centers[mid]!;
+      if (p.x * p.x + p.y * p.y < m.x * m.x + m.y * m.y) mid = i;
+    });
+    for (const e of crossing) {
+      const to = spaceOn(h, mid);
+      ev(g, { e: 'enemyMove', uid: e.uid, from: { ...e.hex }, to: { ...to } });
+      e.hex = to;
+    }
+  }
   (def?.spawns ?? []).forEach((kind, i) => spawnEnemy(g, kind, spawnAt(g, h, i), false));
 }
 
@@ -909,7 +935,8 @@ function finishOption(g: GameState, seat: number, card: EncounterCard, opt: Enco
   }
 }
 
-function startFight(g: GameState, seat: number, uid: number): void {
+/** A fight roll against an enemy. `ambush`: the enemy attacked first (a free fight, see PendingAttack). */
+function startFight(g: GameState, seat: number, uid: number, ambush?: 'round' | 'move'): void {
   const p = g.players[seat]!;
   const enemy = g.enemies.find((e) => e.uid === uid)!;
   const def = C(g).enemies[enemy.kind];
@@ -920,9 +947,9 @@ function startFight(g: GameState, seat: number, uid: number): void {
   const level = enemyLevel(g, enemy.kind);
   const need = Math.min(B.DICE, level + (def?.abilities.includes('armored') ? B.ARMORED_EXTRA : 0));
   const dice = Array.from({ length: B.DICE }, () => rollDie(g));
-  g.pending = { kind: 'roll', player: seat, purpose: 'fight', dice, rerolls, enemy: uid, need };
+  g.pending = { kind: 'roll', player: seat, purpose: 'fight', dice, rerolls, enemy: uid, need, ...(ambush ? { ambush } : {}) };
   ev(g, { e: 'dice', seat, dice: [...dice] });
-  log(g, seat, `${p.name} fights ${def?.name ?? enemy.kind} (level ${level}).`);
+  if (!ambush) log(g, seat, `${p.name} fights ${def?.name ?? enemy.kind} (level ${level}).`);
 }
 
 function finishFight(g: GameState, seat: number, pend: Extract<Pending, { kind: 'roll' }>): void {
@@ -936,12 +963,15 @@ function finishFight(g: GameState, seat: number, pend: Extract<Pending, { kind: 
   const wounds = pend.dice.filter((f) => B.DIE_FACES[f]!.wound).length;
   const taken = Math.max(0, wounds - armorOf(g, p) - perkCount(g, p, 'ignoreWound'));
   const killed = hits >= pend.need;
+  // a defeat in an end-of-round fight sends you to the start but does not cost the turn you are about to take
+  const keepActions = pend.ambush === 'round' ? g.actionsLeft : null;
   if (killed) {
     g.enemies = g.enemies.filter((e) => e.uid !== enemy.uid);
     ev(g, { e: 'enemyDie', uid: enemy.uid });
     log(g, seat, `${p.name} defeats ${def?.name ?? enemy.kind}.`);
   }
   hurt(g, p, taken * level * B.WOUND_DAMAGE_PER_LEVEL, !!def?.abilities.includes('wild'));
+  if (keepActions !== null && (g.pending as Pending).kind !== 'gameOver') g.actionsLeft = keepActions;
   if (killed) {
     p.xp += level;
     p.kills++;
@@ -956,33 +986,75 @@ function finishFight(g: GameState, seat: number, pend: Extract<Pending, { kind: 
   }
 }
 
-/** An enemy strikes a wanderer: level × ENEMY_ATTACK_DICE_PER_LEVEL + ENEMY_ATTACK_EXTRA_DICE dice, each wound = 1. */
-function enemyAttack(g: GameState, e: EnemyState, p: PlayerState, ranged = false): void {
-  const def = C(g).enemies[e.kind];
+/**
+ * An enemy attacks a wanderer: the attack is queued (GameState.pendingAttacks) and becomes a real fight, free for the
+ * wanderer, once nothing else is pending (startQueuedAttack, from settle()). Wounds hurt the wanderer, hits can kill it.
+ */
+function enemyAttack(g: GameState, e: EnemyState, p: PlayerState, ranged: boolean, when: 'round' | 'move'): void {
   e.active = true;
-  ev(g, { e: 'enemyAttack', uid: e.uid, seat: p.seat, ranged });
-  const n = enemyLevel(g, e.kind) * B.ENEMY_ATTACK_DICE_PER_LEVEL + B.ENEMY_ATTACK_EXTRA_DICE;
-  const dice = Array.from({ length: n }, () => rollDie(g));
-  ev(g, { e: 'dice', seat: p.seat, dice });
-  const wounds = dice.filter((f) => B.DIE_FACES[f]!.wound).length;
-  const taken = Math.max(0, wounds - armorOf(g, p) - perkCount(g, p, 'ignoreWound'));
-  log(g, p.seat, `${def?.name ?? e.kind} ${ranged ? 'shoots at' : 'attacks'} ${p.name}${taken ? ` for ${taken}` : ' but misses'}.`);
-  hurt(g, p, taken, !!def?.abilities.includes('wild'));
+  g.pendingAttacks.push({ uid: e.uid, seat: p.seat, ranged, at: { ...p.hex }, when });
 }
 
 /**
- * Moves needed from `from` to every space, over face-up tiles (enemies ignore terrain costs and each other), with the
- * previous space on a shortest path (for stepping along it). The start space counts even if its tile is facedown.
+ * Opens the next queued attack as a fight roll for its wanderer. Attacks whose enemy is gone (or fled back to sleep)
+ * or whose wanderer is no longer where they were attacked (sent back to the start) are dropped. True if one opened.
+ */
+function startQueuedAttack(g: GameState): boolean {
+  while (g.pendingAttacks.length) {
+    const a = g.pendingAttacks.shift()!;
+    const e = g.enemies.find((x) => x.uid === a.uid);
+    const p = g.players[a.seat];
+    if (!e || !e.active || !p || !samePos(p.hex, a.at) || ignores(g, e, p)) continue;
+    const def = C(g).enemies[e.kind];
+    ev(g, { e: 'enemyAttack', uid: e.uid, seat: p.seat, ranged: a.ranged });
+    log(g, p.seat, `${def?.name ?? e.kind} ${a.ranged ? 'shoots at' : 'attacks'} ${p.name}: fight (level ${enemyLevel(g, e.kind)}).`);
+    startFight(g, p.seat, e.uid, a.when);
+    return true;
+  }
+  return false;
+}
+
+/** The node of the enemy graph a position is on: the space itself on a face-up tile, else the whole facedown tile. */
+function enemyNode(g: GameState, p: Pos): Pos {
+  return faceUpAt(g, p) ? p : spaceOn(p, HIDDEN_TILE);
+}
+
+/**
+ * Enemy graph neighbours: face-up spaces are nodes as on the space graph, and each facedown tile is ONE node
+ * ({ s: HIDDEN_TILE }) touching every face-up space that touches any of its spaces, and its facedown neighbours.
+ */
+function enemyTouching(g: GameState, node: Pos): Pos[] {
+  const from = node.s === HIDDEN_TILE
+    ? Array.from({ length: spaceCount(tileDef(g, node) ?? { id: '' }) }, (_, s) => spaceOn(node, s))
+    : [node];
+  const seen = new Set<string>([posKey(node)]);
+  const out: Pos[] = [];
+  for (const s of from) {
+    for (const n of touching(g, s)) {
+      const m = enemyNode(g, n);
+      const k = posKey(m);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(m);
+    }
+  }
+  return out;
+}
+
+/**
+ * Steps needed from `from` to every node of the enemy graph (face-up spaces, facedown tiles as single nodes; enemies
+ * ignore terrain costs and each other), with the previous node on a shortest path (for stepping along it).
  */
 function enemyBfs(g: GameState, from: Pos): Map<string, { d: number; prev: Pos | null }> {
-  const out = new Map<string, { d: number; prev: Pos | null }>([[posKey(from), { d: 0, prev: null }]]);
-  const queue: Pos[] = [from];
+  const start = enemyNode(g, from);
+  const out = new Map<string, { d: number; prev: Pos | null }>([[posKey(start), { d: 0, prev: null }]]);
+  const queue: Pos[] = [start];
   for (let i = 0; i < queue.length; i++) {
     const cur = queue[i]!;
     const d = out.get(posKey(cur))!.d;
-    for (const n of touching(g, cur)) {
+    for (const n of enemyTouching(g, cur)) {
       const k = posKey(n);
-      if (out.has(k) || !faceUpAt(g, n)) continue;
+      if (out.has(k)) continue;
       out.set(k, { d: d + 1, prev: cur });
       queue.push(n);
     }
@@ -1025,18 +1097,21 @@ function enemyActs(g: GameState, e: EnemyState): boolean {
   if (!t) return false;
   const target = g.players[t.seat]!;
   const ranged = !!def?.abilities.includes('ranged');
-  if (t.distance === 0 || (ranged && t.distance <= 1)) {
-    enemyAttack(g, e, target, t.distance > 0);
+  const start = enemyNode(g, e.hex);
+  // (a ranged enemy shoots only from a real space, never from the back of a facedown tile)
+  if (t.distance === 0 || (ranged && t.distance <= 1 && start.s !== HIDDEN_TILE)) {
+    enemyAttack(g, e, target, t.distance > 0, 'round');
     return true;
   }
   // walk back from the target to the enemy: the shortest path, enemy end first
   const path: Pos[] = [];
   let at: Pos | null = target.hex;
-  for (let guard = 0; at && !samePos(at, e.hex) && guard < 1000; guard++) {
+  for (let guard = 0; at && !samePos(at, start) && guard < 1000; guard++) {
     path.unshift(at);
     at = field.get(posKey(at))?.prev ?? null;
   }
-  // up to ENEMY_STEPS spaces, never past the target's space; a blitz enemy attacks whoever it steps onto (and stops)
+  // up to ENEMY_STEPS nodes (a whole facedown tile is one), never past the target's space; a blitz enemy attacks
+  // whoever it steps onto (and stops)
   const blitz = !!def?.abilities.includes('blitz');
   for (const step of path.slice(0, B.ENEMY_STEPS)) {
     const to = { q: step.q, r: step.r, s: step.s };
@@ -1044,12 +1119,12 @@ function enemyActs(g: GameState, e: EnemyState): boolean {
     e.hex = to;
     const met = g.players.filter((p) => samePos(p.hex, to) && !ignores(g, e, p));
     if (blitz && met.length) {
-      for (const p of met) enemyAttack(g, e, p);
+      for (const p of met) enemyAttack(g, e, p, false, 'round');
       break;
     }
     if (met.length) break; // reached a wanderer: it waits there (attacks at its next activation)
-    if (ranged && samePos(to, path[path.length - 2] ?? e.hex)) {
-      enemyAttack(g, e, target, true); // a ranged enemy that closes to a touching space shoots at once
+    if (ranged && to.s !== HIDDEN_TILE && samePos(to, path[path.length - 2] ?? start)) {
+      enemyAttack(g, e, target, true, 'round'); // a ranged enemy that closes to a touching space shoots at once
       break;
     }
   }
@@ -1108,7 +1183,7 @@ function endOfRound(g: GameState): void {
   g.round++;
 }
 
-/** After any action: prompts that follow from state (level up, over-full hands), automatic end of turn. */
+/** After any action: prompts that follow from state (level up, over-full hands), queued enemy attacks, automatic end of turn. */
 function settle(g: GameState): void {
   for (let guard = 0; guard < 16; guard++) {
     if (g.pending.kind !== 'none') return;
@@ -1130,8 +1205,10 @@ function settle(g: GameState): void {
       }
       if (prompted) return;
     }
+    // enemy attacks waiting (end of round, blitz): each is fought, one at a time, before play goes on
+    if (startQueuedAttack(g)) return;
     if (g.actionsLeft > 0 || g.pending.kind !== 'none') return;
-    endTurn(g); // the next seat may now owe a prompt (e.g. a discard after the round's attacks): look again
+    endTurn(g); // the next seat may now owe a prompt or a fight (the round's attacks): look again
   }
 }
 
@@ -1342,7 +1419,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
       }
       // blitz enemies strike as you arrive on their space (unless the wildmagic already sent you back to the start)
       if (samePos(p.hex, to)) {
-        for (const e of hostileHere(g, p.hex, p)) if (c.enemies[e.kind]?.abilities.includes('blitz')) enemyAttack(g, e, p);
+        for (const e of hostileHere(g, p.hex, p)) if (c.enemies[e.kind]?.abilities.includes('blitz')) enemyAttack(g, e, p, false, 'move');
       }
       return null;
     }

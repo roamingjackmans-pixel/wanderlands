@@ -12,7 +12,11 @@ export const SIGILS: Sigil[] = ['M', 'A', 'G', 'I', 'C', 'K', 'S'];
 /** Axial hex coordinates of a tile. Neighbours and distance live in src/core/hex.ts. */
 export interface Hex { q: number; r: number }
 
-/** A space on a tile (each tile has 3–6; see src/core/spaces.ts). Wanderers and enemies stand on spaces. */
+/**
+ * A space on a tile (each tile has 3–6; see src/core/spaces.ts). Wanderers and enemies stand on spaces.
+ * `s: -1` (HIDDEN_TILE in engine.ts) means the whole tile: only an enemy crossing a facedown tile stands there (enemies
+ * cross a facedown tile as one step). When the tile is flipped, such enemies move onto its centre-most space.
+ */
 export interface Pos { q: number; r: number; s: number }
 
 /** Where a rune die can strike. Enemies are weak in some zones; a die face hitting a weak zone is a hit. */
@@ -337,6 +341,8 @@ export type Pending =
       questId?: string;
       enemy?: number;
       need: number; // successes (test) or hits (fight) needed
+      /** fight only: the enemy attacked first, so the fight is free (no action). 'round': end of round; 'move': a blitz enemy as you arrived */
+      ambush?: 'round' | 'move';
     }
   | { kind: 'shop'; player: number; interactions: number }
   | { kind: 'levelUp'; player: number; choices: Sigil[] }
@@ -344,6 +350,18 @@ export type Pending =
   | { kind: 'gameOver'; winners: number[]; reason: string };
 
 export interface LogEntry { t: number; seat: number; text: string }
+
+/** An enemy attack waiting to be fought (GameState.pendingAttacks). */
+export interface PendingAttack {
+  uid: number;
+  seat: number;
+  /** a ranged enemy shooting from a touching space */
+  ranged: boolean;
+  /** where the wanderer stood when attacked: if they are no longer there (e.g. sent back to the start), it is dropped */
+  at: Pos;
+  /** 'round': an end-of-round omen activation; 'move': a blitz enemy as the wanderer arrived on its space */
+  when: 'round' | 'move';
+}
 
 export interface GameState {
   version: number;
@@ -368,6 +386,11 @@ export interface GameState {
   discards: { agendas: string[]; items: string[] };
   shopRow: string[]; // 4 item ids
   pending: Pending;
+  /**
+   * Enemy attacks waiting to be resolved, oldest first. Every attack is a real fight: each becomes a free fight roll
+   * for that wanderer, one at a time, once nothing else is pending. Plain JSON.
+   */
+  pendingAttacks: PendingAttack[];
   log: LogEntry[];
   /** Short-lived events for the table to animate (dice, tile flips, damage numbers). Cleared at the start of each action. */
   events: GameEvent[];

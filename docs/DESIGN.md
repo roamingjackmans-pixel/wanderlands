@@ -6,6 +6,10 @@ the values below are the current ones. Bot balance results: `docs/balance/report
 ## Setup
 - The board is the campaign layout. The start tile (tag `start`, at 0,0) and any `faceUp` tiles begin revealed; their
   enemies spawn **dormant**.
+- Each faction's **main base** begins face up, garrisoned by one dormant faction trooper on its lair (the first omen
+  naming that faction wakes them), and quests send wanderers there: alembic the Great Alembic (Guild) and Ashford
+  (Wardens); verdant Foundry Saint-Anvil (Conclave) and the Heartgrove (Court); hollow Fallowkeep (Hearthbound) and the
+  Crown Crater (Crown).
 - Each wanderer starts on **space 0 of the start tile** with **16 HP**, their starting sigil, trait and gear (weapon, apparel and
   familiar equipped, anything else in the pack), **4 glimmer** and **1 agenda card**.
 - Shuffled decks: wild / town / crypt encounters, items (everything with a cost above 0 that is not tagged `starter`),
@@ -17,7 +21,8 @@ the values below are the current ones. Bot balance results: `docs/balance/report
 Every hex tile is carved into **3–6 spaces** (`src/core/spaces.ts`; a tile's `spaces` sets the count, otherwise it is
 picked from the tile id): irregular regions with curving borders, unique to each tile and the same in every game. Town
 tiles have at least 4 spaces, the start tile 5. Two spaces **touch** when their regions share a border, inside a tile
-or across a tile edge. Wanderers and enemies always stand on a space.
+or across a tile edge. Wanderers always stand on a space of a face-up tile. Enemies stand on a space too, except while
+crossing a **facedown** tile: then they stand on the whole tile (`s: -1`; see Enemies).
 
 **What is on a space** (`spaceFeatures`). Every space holds something:
 - an **encounter**: a city (town deck), wild or crypt. A tile's icons fill its first spaces (space 0 first);
@@ -37,9 +42,11 @@ shop and start-tile spaces are always normal ground.
 **2 actions**, in any mix, repeats allowed. When the actions run out the turn passes by itself.
 - **Move**: up to **3 movement** along touching spaces, face-up tiles only. Each space costs 1, or 2 if its ground is
   slow. You may step onto a space with an awake hostile enemy, but you stop there (you can't pass through it). Every
-  wild-ground space you enter gives 1 Wildmagic. **Blitz** enemies attack as soon as you arrive on their space.
-- **Explore**: flip a hidden tile next to the tile you stand on (from any of its spaces). Its enemies appear dormant on
-  their lairs.
+  wild-ground space you enter gives 1 Wildmagic. **Blitz** enemies attack as soon as you arrive on their space (a free
+  fight, see Enemy attacks).
+- **Explore**: flip a hidden tile that **touches the space you stand on** (a space of it shares a border with yours).
+  Standing in the middle of a tile, touching no edge, you must first move to its rim. Its enemies appear dormant on
+  their lairs; an enemy that was crossing it steps onto its centre-most space.
 - **Encounter**: stand on the space holding that deck's icon, with no awake hostile enemy on that space. Draws the top
   card of that deck.
 - **Shop**: stand on a shop space with no awake hostile enemy on it. Opens the market (3 interactions, as below).
@@ -91,24 +98,35 @@ three dice (12.5% before rerolls).
   - a survivor with `flee` goes dormant.
 
 ## Enemies and omens
-- Enemy level is fixed, or **X** = 1 + floor(that faction's power / 3), at most 4.
+- Enemy level is fixed, or **X** = 2 + floor(that faction's power / 3), at most 4 (faction troops: 2 at the start, 3
+  from power 3, 4 from power 6).
+- **Enemy movement graph**: face-up spaces as on the space graph, plus each **facedown tile as one node** that touches
+  every face-up space touching any of its spaces, and its facedown neighbours. So an enemy crosses a whole hidden tile in
+  one step, and flipping tiles slows them down (they must then walk space by space). Wanderers never enter facedown
+  tiles; ranged enemies never shoot from one.
 - **End of round** (after every seat has played): an **activation**.
   1. Draw the top agenda card as the **omen**. Its omen list names enemy classes: beast, raider, horror, faction0,
      faction1. Campaign specials answer to one of them (`omenClass`: bosses mostly horror). Every enemy of those classes on
      the board wakes (stands up) and acts; **no other enemy acts**, awake or not. If none of those kinds are on the
      board, nothing happens, but the omen is still shown (`Omen: … — no Glass-tusk Boars on the board`).
-  2. Each of them, oldest first, picks a **target**: the nearest wanderer it does not ignore, counted in moves along
-     touching spaces over face-up tiles (enemies ignore terrain costs). Ties go to the wanderer with the **least HP
-     left** (max HP − damage − Wildmagic), then to seat order from the first player.
-  3. Then: a **ranged** enemy 0–1 spaces from its target attacks it (without moving). Any enemy on its target's space
-     attacks it. Otherwise it moves up to **3 spaces** along the shortest path toward the target, stopping on the first
+  2. Each of them, oldest first, picks a **target**: the nearest wanderer it does not ignore, counted in steps on the
+     enemy movement graph (enemies ignore terrain costs). Ties go to the wanderer with the **least HP left** (max HP −
+     damage − Wildmagic), then to seat order from the first player.
+  3. Then: a **ranged** enemy 0–1 steps from its target attacks it (without moving). Any enemy on its target's space
+     attacks it. Otherwise it moves up to **3 steps** along the shortest path toward the target, stopping on the first
      space with a wanderer it does not ignore. A **blitz** enemy that steps onto wanderers attacks each of them at once;
      a **ranged** enemy that comes within 1 space of its target shoots it at once; others wait on the wanderer's space
      and attack at their next activation.
   4. The omen goes to the agenda discard. If it was a faction agenda, that faction gains **+1 power**.
+  5. All enemies move first; their attacks wait in a queue (`pendingAttacks`) and are then fought one at a time, oldest
+     first. The next turn starts when the queue is empty.
 - **Blitz** enemies also attack a wanderer who moves onto their space (see Move).
-- **Enemy attack**: 1 die per enemy level. Each wound face does 1 damage (armor and ignore-wound perks cancel wounds;
-  `wild` enemies give Wildmagic instead).
+- **Enemy attacks are fights.** Any attack (omen activation, ranged shot, blitz) opens a **free fight** for the wanderer
+  attacked (no action spent): the same roll, rerolls and resolution as the Fight action, so wounds hurt you and enough
+  hits kill the enemy (XP, kill, loot, quest kill objectives as usual), and either side may fall. An attack is dropped
+  if its enemy is already dead (or fled back to sleep) or its wanderer is no longer where it was attacked (e.g. sent
+  back to the start by an earlier fight). A wanderer defeated in an end-of-round fight still takes their coming turn; one
+  defeated by a blitz on their own move loses the rest of the turn.
 - When the agenda deck runs out, the discard is reshuffled and the faction with less power gains +1 (both if tied).
   If no omen can be drawn at all (every agenda card is in someone's hand), the trailing faction gains +1 the same way,
   so the clock always ticks.
@@ -161,9 +179,9 @@ You get agenda cards from encounter effects and **+1 for every quest you complet
 
 | Mode | Goal |
 |---|---|
-| Solo | 12 |
+| Solo | 13 |
 | Rivals | 11 / 10 / 9 / 8 for 1 / 2 / 3 / 4 players, each on their own |
-| Team | 7 + 5 × players, pooled (2p 17, 3p 22, 4p 27) |
+| Team | 7 + 6 × players, pooled (2p 19, 3p 25, 4p 31) |
 
 Victory is checked after every action. In solo and rivals, anyone at their goal wins (ties share the win). In team,
 the pooled total reaching the goal makes everyone win.
@@ -181,3 +199,10 @@ the pooled total reaching the goal makes everyone win.
 - A faction reaching the end of the track (12 in the current campaigns) **ends the game**:
   - rivals: everyone at or above their goal wins, otherwise everyone loses;
   - solo and team: the table wins only if the goal is met.
+
+## Bots (simulations, empty chairs)
+`src/core/bot.ts`, greedy and deterministic. It answers every roll (including the free fights enemy attacks open),
+routes by movement cost (slow ground costs 2, wild ground is avoided a little), and plans exploring: to flip a hidden
+quest tile it walks to a face-up space touching that tile, and if none can be reached it digs toward it from the rim
+of the nearest hidden tiles; when wandering it heads for rim spaces, and among equally good moves it prefers ending on
+a space that touches a hidden tile (`BOT_RIM_BONUS`) so the next action can explore.

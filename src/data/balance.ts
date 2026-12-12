@@ -46,17 +46,13 @@ export const QUEST_AGENDA_DRAW = 1;
 export const LEVEL_UP_AGENDA_DRAW = 0;
 
 /** Enemy level 'X' = X_BASE + floor(power / X_STEP), capped at X_MAX. */
-export const X_BASE = 1;
+export const X_BASE = 2;
 export const X_STEP = 3;
 export const X_MAX = 4;
 /** Fight: hits needed = level (+1 if armored), but never more than the dice rolled, so every enemy is beatable. */
 export const ARMORED_EXTRA = 1;
-/** Fight: each un-armored wound deals this × enemy level damage. */
+/** Fight: each un-armored wound deals this × enemy level damage. Enemy attacks (omen activation, blitz) are fights too. */
 export const WOUND_DAMAGE_PER_LEVEL = 1;
-/** Enemy attack (activation or blitz ambush): dice = level × this + ENEMY_ATTACK_EXTRA_DICE; each wound = 1 damage. */
-export const ENEMY_ATTACK_DICE_PER_LEVEL = 1;
-/** ...plus this many dice on every enemy attack. */
-export const ENEMY_ATTACK_EXTRA_DICE = 0;
 /** Spaces an activated enemy moves toward its target (it stops on reaching a wanderer; blitz enemies attack then). */
 export const ENEMY_STEPS = 3;
 
@@ -74,10 +70,10 @@ export const OMEN_POWER_EVERY = 1;
 export const RESHUFFLE_POWER = 1;
 
 /** Influence needed to win. */
-export const SOLO_GOAL = 12;
+export const SOLO_GOAL = 13;
 export const RIVAL_GOALS = [11, 10, 9, 8]; // by player count 1..4
 export const TEAM_GOAL_BASE = 7;
-export const TEAM_GOAL_PER_PLAYER = 5;
+export const TEAM_GOAL_PER_PLAYER = 6;
 export function goalForMode(mode: GameMode, players: number): number {
   if (mode === 'team') return TEAM_GOAL_BASE + TEAM_GOAL_PER_PLAYER * players;
   if (mode === 'solo') return SOLO_GOAL;
@@ -93,3 +89,5 @@ export const NO_PERK_GLIMMER = 2;
 /** Bot tuning (simulations only). */
 export const BOT_CAMP_AT = 0.55; // camp when damage+wild reaches this share of max HP
 export const BOT_FIGHT_MAX_LEVEL = 2;
+/** Bot route choice: how much it prefers ending a move on a space touching a hidden tile (in movement points). */
+export const BOT_RIM_BONUS = 0.4;

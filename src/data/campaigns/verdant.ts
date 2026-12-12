@@ -30,7 +30,7 @@ export const VERDANT: CampaignDef = {
     { hex: { q: 1, r: 0 }, tile: 'verdant-rivetfield', faceUp: true },
     { hex: { q: -1, r: 0 }, tile: 'verdant-mossgate', faceUp: true },
     { hex: { q: 0, r: -1 }, tile: 'verdant-boneyard' },
-    { hex: { q: 1, r: -1 }, tile: 'verdant-foundry' },
+    { hex: { q: 1, r: -1 }, tile: 'verdant-foundry', faceUp: true }, // the Conclave's seat (garrisoned)
     { hex: { q: 2, r: -1 }, tile: 'verdant-aqueduct' },
     { hex: { q: 3, r: -1 }, tile: 'verdant-spire' },
     { hex: { q: 2, r: -2 }, tile: 'verdant-ninefold-gate' },
@@ -43,7 +43,7 @@ export const VERDANT: CampaignDef = {
     { hex: { q: 2, r: 0 }, tile: 'verdant-bridge' },
     { hex: { q: 3, r: 0 }, tile: 'verdant-rustwaste' },
     { hex: { q: -2, r: 0 }, tile: 'verdant-sporehall' },
-    { hex: { q: -3, r: 0 }, tile: 'verdant-heartgrove' },
+    { hex: { q: -3, r: 0 }, tile: 'verdant-heartgrove', faceUp: true }, // the Court's seat (garrisoned)
     { hex: { q: -3, r: 1 }, tile: 'verdant-wyrmden' },
     { hex: { q: -2, r: 1 }, tile: 'verdant-bog' },
     { hex: { q: -1, r: 1 }, tile: 'verdant-orchard' },

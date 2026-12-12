@@ -60,7 +60,7 @@ export function demoGame(c: Content): GameState {
     ],
     nextUid: 7, power: [4, 7], firedPowerEvents: [], quests: [], flags: [],
     decks: { wild: [], town: [], crypt: [], items: [], agendas: [], perks: [], sigils: [] }, discards: { agendas: [], items: [] }, shopRow: [],
-    pending: { kind: 'none' }, log: [], events: [],
+    pending: { kind: 'none' }, pendingAttacks: [], log: [], events: [],
   };
 }
 

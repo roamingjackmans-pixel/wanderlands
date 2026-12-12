@@ -81,7 +81,9 @@ and round emblem badges for what each space holds (city, shop, wild, crypt, enem
 symbol; two side by side when a space holds two). Pieces stand at the region centres (`localSpaces` × HEX); props are
 small and kept off centres and badges. Clicks and drops pick the region under the pointer (`spaceUnder`). Face-down
 tiles show their rune back. Several pieces on a space fan out. A new state's events hold whatever they animate (moving
-pieces/enemies, flips, deaths, spawns, enemies an omen wakes) until `playEvents` or `settleEvents` shows it.
+pieces/enemies, flips, deaths, spawns, enemies an omen wakes) until `playEvents` animates it; `settleEvents()` releases
+whatever is left, once per state. An enemy's consecutive `enemyMove` steps play as one continuous route of hops
+(`board.moveEnemyRoute`); enemies on a face-down tile (`s: -1`) stand at the centre of its back.
 Miniatures (`src/scene/minis.ts`): every enemy kind and wanderer is a procedurally sculpted mini (swept / lathed /
 noise-deformed parts, vertex-painted, merged), built once per kind and detail level and cached; three shared materials
 (skin with a bump map, unlit glow + atlas, glass). Detailed versions (≤ 6k triangles) while zoomed in (zoom > ~0.45),
@@ -133,3 +135,9 @@ An omen pile sits in front of your own seat (face-down stack sized by `g.decks.a
 it). `showOmen(view, instant)` plays the end-of-round draw (lift, flip, hover ~3 s, land on the discard); `omenView(e, g,
 content)` (src/scene/omenPile.ts) builds what the card shows; `onOmenHover` fires over the pile/discard. Creature sprites
 come from src/scene/classIcons.ts, the same painter the hex lair badges use.
+
+### Enemy attacks are fights; hidden tiles (rules)
+Every enemy attack (omen activation, ranged, blitz) is queued in `GameState.pendingAttacks` and resolved one at a time as
+a free fight roll for that wanderer (`pending.roll` with `ambush: true`), both sides can be hurt or killed. Enemies may
+stand on a face-down tile as a whole (`Pos.s === HIDDEN_TILE` = -1) and cross it in one step; `isEnemySpot(g, pos)`
+validates enemy positions. `SAVE_VERSION` 3.

@@ -241,6 +241,7 @@ export class Table {
     if (this.board.content !== content || this.board.mySeat !== this.mySeat) {
       this.board.mySeat = this.mySeat;
     }
+    this.playGen++; // a playEvents still running for an older state stops (its state is gone)
     this.board.sync(g, content);
     if (this.dropTimer) { clearTimeout(this.dropTimer); this.dropTimer = 0; }
     this.syncOmens(g, content, true);
@@ -286,8 +287,26 @@ export class Table {
     return { x: r.left + ((this.v1.x + 1) / 2) * r.width, y: r.top + ((1 - this.v1.y) / 2) * r.height };
   }
 
+  /** Bumped by setGame / settleEvents: a playEvents call from before stops at its next event. */
+  private playGen = 0;
+
+  /**
+   * Animate a stretch of the shown state's events in order. The app may call this several times per state (split at
+   * dice and the omen card); nothing here releases the state's holds — settleEvents does, once the whole state has
+   * played — so a token whose event comes in a later stretch never jumps ahead. An enemy's consecutive steps play as
+   * one route of hops.
+   */
   async playEvents(events: GameEvent[]): Promise<void> {
-    for (const ev of events) {
+    const gen = this.playGen;
+    for (let i = 0; i < events.length; i++) {
+      if (gen !== this.playGen || document.hidden) return; // hidden tab: nothing draws, settleEvents shows the end
+      const ev = events[i]!;
+      if (ev.e === 'enemyMove') {
+        const route: Pos[] = [ev.from, ev.to];
+        for (let n = events[i + 1]; n && n.e === 'enemyMove' && n.uid === ev.uid; n = events[i + 1]) { route.push(n.to); i++; }
+        await this.board.moveEnemyRoute(ev.uid, route);
+        continue;
+      }
       switch (ev.e) {
         case 'flip': await this.board.flipTile(ev.hex); break;
         case 'move': await this.board.movePiece(ev.seat, ev.path); break;
@@ -296,7 +315,6 @@ export class Table {
         case 'dice': await this.rollDice(ev.dice, ev.seat, ev.rerolled); break;
         case 'damage': this.board.popNumber(ev.seat, `-${ev.n}`, ev.wild ? '#b98aff' : '#ff5a4a'); await this.wait(0.35); break;
         case 'heal': this.board.popNumber(ev.seat, `+${ev.n}`, '#7aff8a'); await this.wait(0.3); break;
-        case 'enemyMove': await this.board.moveEnemy(ev.uid, ev.to, ev.from); break;
         case 'enemySpawn': await this.board.spawnEnemy(ev.uid); break;
         case 'enemyDie': await this.board.killEnemy(ev.uid); break;
         case 'defeated': await this.board.defeated(ev.seat); break;
@@ -305,11 +323,10 @@ export class Table {
         default: break;
       }
     }
-    this.board.settle();
   }
 
-  /** Show the last setGame state as it is, without animating its events (fast mode, or after a timeout). */
-  settleEvents(): void { this.board.settle(); this.syncOmens(this.board.game, this.board.content, false); }
+  /** Show the last setGame state as it is (after its events played, or skipping the rest: fast mode, a timeout). */
+  settleEvents(): void { this.playGen++; this.board.settle(); this.syncOmens(this.board.game, this.board.content, false); }
 
   rollDice(faces: number[], seat: number, rerolled?: number[]): Promise<void> {
     const idx = rerolled && rerolled.length ? rerolled : [0, 1, 2];
