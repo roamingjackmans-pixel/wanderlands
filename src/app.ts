@@ -945,8 +945,15 @@ export class App {
       this.paused = false;
       m.remove();
     };
+    const v = this.voice;
+    const room = this.room;
+    const states = v?.peerStates() ?? {};
     const m = pauseMenu({
       online: !!this.room,
+      voices: v && room ? room.members().filter((x) => x.seat !== room.mySeat && x.connected).map((x) => ({
+        seat: x.seat, name: x.name, volume: v.peerVolume(x.seat), state: states[x.seat] ?? 'connecting',
+      })) : [],
+      onVoiceVolume: (seat, x) => this.voice?.setPeerVolume(seat, x),
       onResume: close,
       onSettings: () => {
         close();

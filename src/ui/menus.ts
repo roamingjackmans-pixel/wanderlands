@@ -4,6 +4,9 @@ import type { AvatarLook, CampaignDef, GameMode, GameState, WandererDef } from '
 import type { Content } from '../data';
 import { btn, h, hex } from './dom';
 import { keyLabel, type Settings } from './profile';
+import {
+  allowDeviceNames, chooseMic, chooseSpeaker, devices, inputPickSupported, onDevicesChange, outputPickSupported, refreshDevices,
+} from '../net/audioDevices';
 import { agendaRuleText, endingSide, sigilName, SIGIL_COLORS } from './words';
 
 export function panel(title: string, ...body: (Node | string | null | false)[]): HTMLElement {
@@ -64,6 +67,30 @@ function slider(label: string, value: number, min: number, max: number, step: nu
   return h('label', { class: 'field' }, h('span', null, label), input, out);
 }
 
+/** Microphone and speaker for voice chat (remembered on this device), as in Roleplay20's settings. */
+function deviceFields(): HTMLElement {
+  const box = h('div', { class: 'devices' });
+  const draw = (): void => {
+    const pick = (label: string, list: { id: string; label: string }[], cur: string, missing: boolean, on: (id: string) => void): HTMLElement => {
+      const sel = h('select', { 'aria-label': label },
+        h('option', { value: '' }, 'Computer default'),
+        ...list.map((d) => h('option', { value: d.id }, d.label))) as HTMLSelectElement;
+      sel.value = cur;
+      sel.addEventListener('change', () => on(sel.value));
+      return h('label', { class: 'field' }, h('span', null, label), sel, missing ? h('span', { class: 'small muted' }, 'not plugged in: using the default') : null);
+    };
+    box.replaceChildren(...[
+      inputPickSupported ? pick('Microphone', devices.inputs, devices.micMissing ? '' : devices.micId, devices.micMissing, chooseMic) : h('p', { class: 'small muted' }, 'This browser can’t list microphones.'),
+      outputPickSupported ? pick('Voices play on', devices.outputs, devices.speakerMissing ? '' : devices.speakerId, devices.speakerMissing, chooseSpeaker) : null,
+      inputPickSupported && !devices.named ? h('button', { type: 'button', class: 'btn small', onclick: () => void allowDeviceNames() }, 'Show device names (asks for the mic)') : null,
+    ].filter((x): x is HTMLElement => !!x));
+  };
+  draw();
+  const off = onDevicesChange(() => (box.isConnected ? draw() : off()));
+  void refreshDevices();
+  return box;
+}
+
 function toggle(label: string, value: boolean, on: (v: boolean) => void): HTMLElement {
   const input = h('input', { type: 'checkbox', checked: value });
   input.addEventListener('change', () => on(input.checked));
@@ -109,6 +136,7 @@ export function settingsScreen(s: Settings, change: (patch: Partial<Settings>) =
       slider('Master volume', s.master, 0, 1, 0.05, (v) => change({ master: v })),
       slider('Music volume', s.music, 0, 1, 0.05, (v) => change({ music: v })),
       slider('Voice volume', s.voice, 0, 1, 0.05, (v) => change({ voice: v })),
+      deviceFields(),
       h('div', { class: 'field' }, h('span', null, 'Push to talk'), pttBtn,
         h('button', { type: 'button', class: 'btn small', onclick: () => { change({ pushToTalk: null }); pttBtn.textContent = keyLabel(null); } }, 'Use open mic')),
       slider('Mouse look sensitivity', s.lookSensitivity, 0.2, 3, 0.1, (v) => change({ lookSensitivity: v }), (v) => `${v.toFixed(1)}×`),
@@ -287,13 +315,20 @@ export function gameOverScreen(g: GameState, c: Content, rows: OverRow[], winner
     h('div', { class: 'row' }, btn('Back to the menu', onMenu, { cls: 'primary' }))));
 }
 
-export function pauseMenu(o: { onResume(): void; onSettings(): void; onHowTo(): void; onLeave(): void; online: boolean }): HTMLElement {
+export interface VoiceRow { seat: number; name: string; volume: number; state: string }
+
+export function pauseMenu(o: {
+  onResume(): void; onSettings(): void; onHowTo(): void; onLeave(): void; online: boolean;
+  voices?: VoiceRow[]; onVoiceVolume?: (seat: number, v: number) => void;
+}): HTMLElement {
   return h('div', { class: 'modal-back', 'data-esc': '1' }, h('div', { class: 'panel wood pause', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused' },
     h('h2', { class: 'display' }, o.online ? 'Menu' : 'Paused'),
     btn('Resume', o.onResume, { cls: 'primary' }),
     btn('How to play', o.onHowTo),
     btn('Settings', o.onSettings),
     btn(o.online ? 'Leave the table' : 'Save and leave', o.onLeave),
+    o.voices?.length ? h('div', { class: 'voices' }, h('h3', null, 'Voices'),
+      ...o.voices.map((v) => slider(`${v.name}${v.state === 'connected' ? '' : v.state === 'failed' ? ' (can’t connect)' : ' (connecting…)'}`, v.volume, 0, 1, 0.05, (x) => o.onVoiceVolume?.(v.seat, x)))) : null,
     h('p', { class: 'muted small' }, o.online ? 'The game carries on while this menu is open.' : 'Your game is saved after every action.')));
 }
 

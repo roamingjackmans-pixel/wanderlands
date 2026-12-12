@@ -348,3 +348,8 @@ button.tag { cursor: pointer; min-height: 30px; }
 .howto h2 { font-family: var(--display); color: var(--brass-hi); font-size: 1.1em; margin: 14px 0 4px; }
 .howto ul { margin: 4px 0; padding-left: 1.2em; }
 .howto li { margin: 3px 0; }
+
+/* voice chat devices (Settings) and per-player voices (in-game menu) */
+.devices select { min-height: 44px; max-width: 320px; background: #2a1a10; color: inherit; border: 1px solid #8a6a3a; border-radius: 6px; padding: 0 8px; font: inherit; }
+.pause .voices { margin-top: 10px; text-align: left; }
+.pause .voices h3 { margin: 0 0 6px; font-size: 1rem; }

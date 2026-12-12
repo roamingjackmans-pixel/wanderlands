@@ -15,8 +15,10 @@
   is persistent and synced to the account. The wanderer piece (1 of 8, with trait, gear and starting sigil) is
   picked per game.
 - **D6 Online is host-authoritative** over the Shoallhell Socket.IO relay: guests send intents, the host's engine
-  applies them and broadcasts the whole state. Voice chat is a WebRTC mesh signalled through the same room (STUN
-  only; a TURN server would help players on strict networks).
+  applies them and broadcasts the whole state. Voice chat is Roleplay20's design (owner's request, 2026-12-11):
+  a WebRTC mesh where the newcomer calls everyone already in the call, a fresh session per join, ICE restart on
+  failure, listen-only with a silent track when there is no mic, mic/speaker pickers with mid-call mic swap, and a
+  volume per player. Signalling goes through the room; STUN from Cloudflare and Google (no TURN, like Roleplay20).
 - **D7 Desktop only**, look A (candlelit tavern). Hold right mouse to look; wheel or Z zooms onto the board.
 - **D8 Not in the FlashGames rotation** (a 90-minute board game doesn't fit 5- or 15-minute runs).
 - **D9 Ports** 5194 (Vite) / 4194 (preview); e2e uses 5195.
