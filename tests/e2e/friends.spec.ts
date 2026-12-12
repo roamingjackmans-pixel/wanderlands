@@ -62,7 +62,8 @@ test('host invites a friend who joins from the pop-up', async ({ browser }) => {
 
   const pa = await player(browser, a.token);
   const pb = await player(browser, b.token);
-  await pa.getByRole('button', { name: 'Host online game' }).click();
+  await pa.getByRole('button', { name: 'Co-op' }).click();
+  await pa.getByRole('button', { name: 'Host a game' }).click();
   const invite = pa.locator('.invite-box li', { hasText: 'Otto' }).getByRole('button', { name: 'Invite' });
   await expect(invite).toBeEnabled({ timeout: 20_000 });
   await pa.screenshot({ path: 'test-results/friends-lobby.png' });
@@ -76,6 +77,7 @@ test('host invites a friend who joins from the pop-up', async ({ browser }) => {
 
   // the Friends screen shows the host at a Wander Lands table, with Join
   const pc = await player(browser, b.token);
+  await pc.getByRole('button', { name: 'Co-op' }).click();
   await pc.getByRole('button', { name: 'Friends' }).click();
   await expect(pc.locator('.friend-list li', { hasText: 'Ivy' })).toContainText('at a Wander Lands table', { timeout: 15_000 });
   await expect(pc.locator('.friend-list li', { hasText: 'Ivy' }).getByRole('button', { name: 'Join', exact: true })).toBeVisible();

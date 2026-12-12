@@ -23,14 +23,15 @@ import { introCard, renderPending, throwPanel } from './ui/overlays';
 import { detailAtMouse, enemyDetail, omenDetail, omenLine, spaceDetail, tileDetail, withDetail } from './ui/details';
 import { spaceFeatures } from './core/spaces';
 import {
-  accountScreen, chooseSaveModal, gameOverScreen, howToPlayScreen, joinScreen, lobbyScreen, mainMenu, mobileNote, pauseMenu, settingsScreen,
+  accountScreen, chooseSaveModal, confirmModal, coopScreen, gameOverScreen, howToPlayScreen, loadGameScreen, lobbyScreen, mainMenu, mobileNote, pauseMenu,
+  pickSlotScreen, settingsScreen, type SlotView,
   titleScreen, type LobbyPlayer, type OverRow,
 } from './ui/menus';
 import { GAME_KEY, loadProfile, migrateProfile, randomLook, saveProfile, type Profile, type Settings } from './ui/profile';
 import { agendaPointsNow } from './ui/words';
 
 type Kind = 'solo' | 'host' | 'guest';
-type Screen = 'title' | 'avatar' | 'menu' | 'settings' | 'account' | 'join' | 'howto' | 'friends' | 'lobby' | 'game' | 'over' | 'wait';
+type Screen = 'title' | 'avatar' | 'menu' | 'settings' | 'account' | 'join' | 'coop' | 'slots' | 'load' | 'howto' | 'friends' | 'lobby' | 'game' | 'over' | 'wait';
 
 /** How long a dropped player's seat waits before a bot takes their turns (they get it back when they return). */
 const AWAY_BOT_MS = 20_000;
@@ -186,6 +187,7 @@ export class App {
   start(): void {
     this.applySettings();
     if (FLAGS.autoplay) return this.autoplayStart();
+    this.migrateOldSave();
     this.startFriends();
     this.showTitle();
     const small = innerWidth < 900;
@@ -270,27 +272,20 @@ export class App {
     }, typeof __GAME_VERSION__ === 'string' ? `v${__GAME_VERSION__}` : ''));
   }
 
-  showAvatar(first: boolean): void {
+  showAvatar(first: boolean, back: () => void = () => this.showMenu()): void {
     this.table.setMode('mirror');
     this.mount('avatar', avatarScreen(this.profile.look, (l) => this.table.previewLook(l), (l) => {
       this.profile.look = l;
       this.profile.created = true;
       this.saveProfileNow();
       this.room?.sendPresence({ look: l });
-      this.showMenu();
-    }, first ? null : () => this.showMenu()));
+      if (first) this.showMenu(); else back();
+    }, first ? null : back));
   }
 
+  /** The game in the slot a new solo game would use (for the lobby's "this replaces…" note). */
   savedGame(): GameState | null {
-    this.saveGameNow();
-    try {
-      const raw = localStorage.getItem(GAME_KEY);
-      if (!raw) return null;
-      const g = migrate(JSON.parse(raw));
-      return g && g.pending.kind !== 'gameOver' ? g : null;
-    } catch {
-      return null;
-    }
+    return this.readSlot(this.slot)?.g ?? null;
   }
 
   showMenu(): void {
@@ -299,18 +294,15 @@ export class App {
     this.table.setGame(null, null);
     this.mount('menu', mainMenu({
       name: this.profile.look.name,
-      canContinue: !!this.savedGame(),
+      canContinue: this.latestSlot() !== null,
+      hasSaves: this.latestSlot() !== null,
       syncText: statusText(this.syncStatus),
       totals: this.profile.totals,
-      onSolo: () => this.startSoloLobby(),
-      onHost: () => void this.hostOnline(),
-      onJoin: () => this.showJoin(),
       onContinue: () => this.continueSolo(),
-      onAvatar: () => this.showAvatar(false),
-      onSettings: () => this.showSettings(() => this.showMenu()),
-      onAccount: () => this.showAccount(),
-      onHowTo: () => this.mount('howto', howToPlayScreen(() => this.showMenu())),
-      onFriends: () => this.showFriends(),
+      onNew: () => this.newGame(),
+      onLoad: () => this.showLoad(),
+      onCoop: () => this.showCoop(),
+      onSettings: () => this.showSettings(() => this.showMenu(), true),
     }));
   }
 
@@ -324,7 +316,7 @@ export class App {
     const v = friendsScreen({
       signedIn: this.sync.signedIn,
       onSignIn: () => this.showAccount(),
-      onBack: () => { this.friendsView = null; this.showMenu(); },
+      onBack: () => { this.friendsView = null; this.showCoop(); },
       onJoin: (code) => { this.friendsView = null; void this.joinOnline(code); },
     });
     this.friendsView = v;
@@ -373,24 +365,157 @@ export class App {
 
   private pendingJoin: string | null = null;
 
-  showSettings(back: () => void): void {
-    this.mount('settings', settingsScreen(this.profile.settings, (p) => this.changeSettings(p), back));
+  /** Settings; from the main menu it also links How to play, Your avatar and Account (each comes back here). */
+  showSettings(back: () => void, fromMenu = false): void {
+    this.table.setMode('menu');
+    const again = (): void => this.showSettings(back, fromMenu);
+    this.mount('settings', settingsScreen(this.profile.settings, (p) => this.changeSettings(p), back, fromMenu ? {
+      onHowTo: () => this.mount('howto', howToPlayScreen(again)),
+      onAvatar: () => this.showAvatar(false, again),
+      onAccount: () => this.showAccount(again),
+    } : undefined));
   }
 
-  showAccount(): void {
+  /** where Account's Back goes (Settings when opened from there) */
+  private accountBack: (() => void) | null = null;
+
+  showAccount(back?: () => void): void {
+    if (back) this.accountBack = back;
     const u = this.sync.signedIn ? this.sync.user : null;
     this.mount('account', accountScreen({
       user: u,
       status: statusText(this.syncStatus),
       onSubmit: (email, password, create, name) => this.sync.signIn(email, password, create, name || this.profile.look.name),
       onSignOut: () => this.sync.signOut(),
+      onBack: () => { const b = this.accountBack; this.accountBack = null; if (b) b(); else this.showMenu(); },
+    }));
+  }
+
+  /** Co-op: host or join (a join that fails comes back here with the reason). */
+  showJoin(error = ''): void {
+    this.showCoop(error);
+  }
+
+  showCoop(error = ''): void {
+    this.table.setMode('menu');
+    this.mount('coop', coopScreen({
+      error,
+      onHost: () => void this.hostOnline(),
+      onJoin: (code) => { if (!this.needSignIn()) void this.joinOnline(code); },
+      onFriends: () => this.showFriends(),
       onBack: () => this.showMenu(),
     }));
   }
 
-  showJoin(error = ''): void {
-    if (this.needSignIn()) return;
-    this.mount('join', joinScreen((code) => void this.joinOnline(code), () => this.showMenu(), error));
+  // ------------------------------------------------------------------------------------------------------------
+  // Save slots: three solo games at once (wl.game.1..3, each with a small meta record: when it was last played)
+
+  private slot = 1;
+
+  private static slotKey(n: number): string { return `${GAME_KEY}.${n}`; }
+  private static metaKey(n: number): string { return `${GAME_KEY}.${n}.meta`; }
+
+  /** An older single save (wl.game) moves into slot 1 once. */
+  private migrateOldSave(): void {
+    try {
+      const old = localStorage.getItem(GAME_KEY);
+      if (!old) return;
+      if (![1, 2, 3].some((n) => localStorage.getItem(App.slotKey(n)))) {
+        localStorage.setItem(App.slotKey(1), old);
+        localStorage.setItem(App.metaKey(1), JSON.stringify({ at: Date.now() }));
+      }
+      localStorage.removeItem(GAME_KEY);
+    } catch { /* storage blocked */ }
+  }
+
+  private readSlot(n: number): { g: GameState; at: number } | null {
+    if (n === this.slot) this.saveGameNow();
+    try {
+      const raw = localStorage.getItem(App.slotKey(n));
+      if (!raw) return null;
+      const g = migrate(JSON.parse(raw));
+      if (!g || g.pending.kind === 'gameOver') return null;
+      let at = 0;
+      try { at = Number((JSON.parse(localStorage.getItem(App.metaKey(n)) ?? '{}') as { at?: number }).at) || 0; } catch { /* no meta */ }
+      return { g, at };
+    } catch {
+      return null;
+    }
+  }
+
+  private slotViews(): SlotView[] {
+    return [1, 2, 3].map((n) => {
+      const r = this.readSlot(n);
+      if (!r) return { n, empty: true };
+      const g = r.g;
+      const camp = CAMPAIGNS.find((c) => c.id === g.campaign);
+      const me = g.players[0];
+      const w = WANDERERS.find((x) => x.id === me?.wanderer);
+      let pts = '';
+      try { pts = ` · influence ${influence(g, 0)} / ${goalFor(g)}`; } catch { /* old save */ }
+      return {
+        n, empty: false,
+        title: camp?.title ?? g.campaign,
+        detail: `${w?.name ?? 'A wanderer'} · round ${g.round}${pts}`,
+        when: r.at ? `Last played ${new Date(r.at).toLocaleString()}` : undefined,
+      };
+    });
+  }
+
+  /** The most recently played slot with a game in it. */
+  private latestSlot(): number | null {
+    let best: number | null = null, at = -1;
+    for (const n of [1, 2, 3]) {
+      const r = this.readSlot(n);
+      if (r && r.at > at) { at = r.at; best = n; }
+    }
+    return best;
+  }
+
+  newGame(): void {
+    const free = [1, 2, 3].find((n) => !this.readSlot(n));
+    if (free !== undefined) {
+      this.slot = free;
+      return this.startSoloLobby();
+    }
+    this.mount('slots', pickSlotScreen(this.slotViews(), {
+      onPick: (n) => { this.slot = n; this.startSoloLobby(); },
+      onBack: () => this.showMenu(),
+    }));
+  }
+
+  showLoad(): void {
+    const views = this.slotViews();
+    if (views.every((v) => v.empty)) return this.showMenu();
+    this.mount('load', loadGameScreen(views, {
+      onLoad: (n) => this.loadSlot(n),
+      onDelete: (n) => {
+        const v = views.find((x) => x.n === n);
+        const m = confirmModal(`Delete save ${n}?`, `${v?.title ?? 'This game'}${v?.detail ? ` (${v.detail})` : ''} will be gone for good. This can’t be undone.`, 'Delete',
+          () => {
+            m.remove();
+            try { localStorage.removeItem(App.slotKey(n)); localStorage.removeItem(App.metaKey(n)); } catch { /* fine */ }
+            this.toast(`Save ${n} deleted.`);
+            this.showLoad();
+          },
+          () => m.remove());
+        this.L.modal.append(m);
+      },
+      onBack: () => this.showMenu(),
+    }));
+  }
+
+  loadSlot(n: number): void {
+    const r = this.readSlot(n);
+    if (!r) return this.showMenu();
+    this.slot = n;
+    const g = r.g;
+    this.kind = 'solo';
+    this.room = null;
+    this.mySeat = 0;
+    this.lobby = { campaign: g.campaign, mode: g.mode, picks: {}, seatMap: g.players.map((_, i) => i) };
+    // the saved copy still carries the last action's events: don't replay them on the table
+    this.enterGame({ ...g, events: [] }, false);
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -475,7 +600,7 @@ export class App {
     const live = players.filter((p) => p.connected);
     const unpicked = live.filter((p) => !p.pick);
     const isHost = this.kind !== 'guest';
-    const hint = unpicked.length ? `Waiting for ${unpicked.map((p) => (p.me ? 'you' : p.name)).join(', ')} to choose a wanderer` : isHost ? (this.kind === 'solo' && this.savedGame() ? 'Starting replaces your saved solo game.' : 'Ready when you are.') : 'Waiting for the host to start';
+    const hint = unpicked.length ? `Waiting for ${unpicked.map((p) => (p.me ? 'you' : p.name)).join(', ')} to choose a wanderer` : isHost ? (this.kind === 'solo' && this.savedGame() ? `Starting replaces the game in save slot ${this.slot}.` : 'Ready when you are.') : 'Waiting for the host to start';
     this.mount('lobby', lobbyScreen({
       online: this.kind !== 'solo',
       isHost,
@@ -550,16 +675,13 @@ export class App {
     this.enterGame(g, true);
   }
 
+  /** Continue: the most recently played save slot. */
   continueSolo(): void {
-    const g = this.savedGame();
-    if (!g) return this.showMenu();
-    this.kind = 'solo';
-    this.room = null;
-    this.mySeat = 0;
-    this.lobby = { campaign: g.campaign, mode: g.mode, picks: {}, seatMap: g.players.map((_, i) => i) };
-    // the saved copy still carries the last action's events: don't replay them on the table
-    this.enterGame({ ...g, events: [] }, false);
+    const n = this.latestSlot();
+    if (n === null) return this.showMenu();
+    this.loadSlot(n);
   }
+
 
   // ------------------------------------------------------------------------------------------------------------
   // Game
@@ -640,8 +762,13 @@ export class App {
     this.unsaved = null;
     if (!g) return;
     try {
-      if (g.pending.kind === 'gameOver') localStorage.removeItem(GAME_KEY);
-      else localStorage.setItem(GAME_KEY, JSON.stringify(g));
+      if (g.pending.kind === 'gameOver') {
+        localStorage.removeItem(App.slotKey(this.slot));
+        localStorage.removeItem(App.metaKey(this.slot));
+      } else {
+        localStorage.setItem(App.slotKey(this.slot), JSON.stringify(g));
+        localStorage.setItem(App.metaKey(this.slot), JSON.stringify({ at: Date.now() }));
+      }
     } catch {
       /* storage full or blocked */
     }
@@ -1061,7 +1188,8 @@ export class App {
     this.sync.flush();
     if (this.kind === 'solo') {
       try {
-        localStorage.removeItem(GAME_KEY);
+        localStorage.removeItem(App.slotKey(this.slot));
+        localStorage.removeItem(App.metaKey(this.slot));
       } catch {
         /* fine */
       }
@@ -1166,9 +1294,11 @@ export class App {
       const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range' || e.target instanceof HTMLTextAreaElement;
       if (this.screen !== 'game') {
         // Esc on a sub-screen of the menu goes back to the menu (not while a modal such as the save choice is up)
-        if (e.code === 'Escape' && !e.repeat && !this.L.modal.childElementCount && ['settings', 'account', 'join', 'howto'].includes(this.screen)) {
+        if (e.code === 'Escape' && !e.repeat && !this.L.modal.childElementCount && ['settings', 'account', 'join', 'coop', 'load', 'slots', 'friends', 'howto'].includes(this.screen)) {
           e.preventDefault();
-          this.showMenu();
+          // the screen's own Back knows where it came from (Settings, Co-op or the menu)
+          const back = [...this.L.screen.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Back') as HTMLButtonElement | undefined;
+          if (back) back.click(); else this.showMenu();
         }
         return;
       }

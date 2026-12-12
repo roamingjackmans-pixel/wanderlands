@@ -35,9 +35,10 @@ export function mobileNote(onContinue: () => void): HTMLElement {
 export interface MenuOpts {
   name: string;
   canContinue: boolean;
+  hasSaves: boolean;
   syncText: string;
   totals: { runs: number; wins: number };
-  onSolo(): void; onHost(): void; onJoin(): void; onContinue(): void; onAvatar(): void; onSettings(): void; onAccount(): void; onHowTo(): void; onFriends(): void;
+  onContinue(): void; onNew(): void; onLoad(): void; onCoop(): void; onSettings(): void;
 }
 
 export function mainMenu(o: MenuOpts): HTMLElement {
@@ -45,16 +46,70 @@ export function mainMenu(o: MenuOpts): HTMLElement {
     h('nav', { class: 'panel wood menu', 'aria-label': 'Main menu' },
       h('h1', { class: 'display' }, 'Wander Lands'),
       h('p', { class: 'muted' }, `Welcome back, ${o.name}. Games played: ${o.totals.runs} · Wins: ${o.totals.wins}`),
-      o.canContinue ? btn('Continue your game', o.onContinue, { cls: 'primary' }) : null,
-      btn('Play solo', o.onSolo, { cls: o.canContinue ? '' : 'primary' }),
-      btn('Host online game', o.onHost),
-      btn('Join with a code', o.onJoin),
-      btn('Friends', o.onFriends),
-      btn('How to play', o.onHowTo),
-      btn('Your avatar', o.onAvatar),
+      o.canContinue ? btn('Continue', o.onContinue, { cls: 'primary' }) : null,
+      btn('New Game', o.onNew, { cls: o.canContinue ? '' : 'primary' }),
+      o.hasSaves ? btn('Load Game', o.onLoad) : null,
+      btn('Co-op', o.onCoop),
       btn('Settings', o.onSettings),
-      btn('Account', o.onAccount),
       h('p', { class: 'sync-line muted' }, o.syncText)));
+}
+
+/** One saved solo game, as the Load Game list shows it. */
+export interface SlotView { n: number; empty: boolean; title?: string; detail?: string; when?: string }
+
+function slotRow(v: SlotView, actions: HTMLElement[]): HTMLElement {
+  return h('li', { class: `save-slot ${v.empty ? 'empty' : ''}` },
+    h('div', { class: 'slot-num display' }, String(v.n)),
+    h('div', { class: 'slot-info' },
+      h('b', null, v.empty ? 'Empty slot' : v.title ?? 'A game in progress'),
+      v.detail ? h('div', { class: 'small' }, v.detail) : null,
+      v.when ? h('div', { class: 'small muted' }, v.when) : null),
+    h('div', { class: 'slot-actions' }, ...actions));
+}
+
+/** Load Game: the three save slots, each with Load and Delete (Delete asks first; it can't be undone). */
+export function loadGameScreen(slots: SlotView[], o: { onLoad(n: number): void; onDelete(n: number): void; onBack(): void }): HTMLElement {
+  return panel('Load Game',
+    h('ul', { class: 'save-slots' }, ...slots.map((v) => slotRow(v, v.empty ? [] : [
+      btn('Load', () => o.onLoad(v.n), { cls: 'primary' }),
+      btn('Delete', () => o.onDelete(v.n), { cls: 'danger' }),
+    ]))),
+    h('div', { class: 'row' }, btn('Back', o.onBack)));
+}
+
+/** New Game when every slot is used: pick the save to replace. */
+export function pickSlotScreen(slots: SlotView[], o: { onPick(n: number): void; onBack(): void }): HTMLElement {
+  return panel('New Game',
+    h('p', null, 'All three save slots are in use. Choose one to replace with your new game.'),
+    h('ul', { class: 'save-slots' }, ...slots.map((v) => slotRow(v, [btn(v.empty ? 'Use' : 'Replace', () => o.onPick(v.n))]))),
+    h('div', { class: 'row' }, btn('Back', o.onBack)));
+}
+
+/** A yes/no question over the current screen. */
+export function confirmModal(title: string, text: string, yes: string, onYes: () => void, onNo: () => void): HTMLElement {
+  return h('div', { class: 'modal-back', 'data-esc': '1' }, h('div', { class: 'card parchment confirm', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title },
+    h('h2', { class: 'display' }, title), h('p', null, text),
+    h('div', { class: 'row' }, btn(yes, onYes, { cls: 'danger' }), btn('Cancel', onNo, { cls: 'primary' }))));
+}
+
+/** Co-op: host a table, join one by code, or go to your friends (invite them / join theirs). */
+export function coopScreen(o: { onHost(): void; onJoin(code: string): void; onFriends(): void; onBack(): void; error?: string }): HTMLElement {
+  const input = h('input', { type: 'text', class: 'code-input', maxlength: 8, placeholder: 'CODE', 'aria-label': 'Room code', autocomplete: 'off' });
+  const form = h('form', { class: 'row coop-join' }, input, h('button', { type: 'submit', class: 'btn' }, 'Join'));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = input.value.trim().toUpperCase();
+    if (code) o.onJoin(code);
+  });
+  return panel('Co-op',
+    h('p', { class: 'muted' }, 'Play with up to 3 friends online. You need a free account; solo never does.'),
+    h('section', { class: 'coop-part' }, h('h2', null, 'Host a game'),
+      h('p', { class: 'small muted' }, 'Open a table, pick the campaign and invite friends (or share the code).'),
+      btn('Host a game', o.onHost, { cls: 'primary' })),
+    h('section', { class: 'coop-part' }, h('h2', null, 'Join a game'),
+      h('p', { class: 'small muted' }, 'Type the code your host gave you, or join a friend from Friends.'), form,
+      o.error ? h('p', { class: 'error' }, o.error) : null),
+    h('div', { class: 'row' }, btn('Friends', o.onFriends), btn('Back', o.onBack)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -112,7 +167,8 @@ function choice<T extends string>(label: string, value: T, opts: [T, string][], 
   return h('div', { class: 'field' }, h('span', null, label), group);
 }
 
-export function settingsScreen(s: Settings, change: (patch: Partial<Settings>) => void, onBack: () => void): HTMLElement {
+export function settingsScreen(s: Settings, change: (patch: Partial<Settings>) => void, onBack: () => void,
+  more?: { onHowTo(): void; onAvatar(): void; onAccount(): void }): HTMLElement {
   const pttBtn = h('button', { type: 'button', class: 'btn small' }, keyLabel(s.pushToTalk));
   let listening = false;
   pttBtn.addEventListener('click', () => {
@@ -135,6 +191,7 @@ export function settingsScreen(s: Settings, change: (patch: Partial<Settings>) =
     window.addEventListener('keydown', onKey, true);
   });
   return panel('Settings',
+    more ? h('div', { class: 'row settings-links' }, btn('How to play', more.onHowTo), btn('Your avatar', more.onAvatar), btn('Account', more.onAccount)) : null,
     h('div', { class: 'form' },
       slider('Master volume', s.master, 0, 1, 0.05, (v) => change({ master: v })),
       slider('Music volume', s.music, 0, 1, 0.05, (v) => change({ music: v })),

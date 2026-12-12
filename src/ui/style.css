@@ -461,3 +461,17 @@ button.tag { cursor: pointer; min-height: 30px; }
 .roll-panel > .roll-buttons { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
 .roll-panel > .roll-help { grid-column: 3; grid-row: 3; margin: 0; font-size: 11px; line-height: 1.25; }
 .roll-panel.fight > p.small.muted:not(.key):not(.roll-help), .roll-panel.test > p.small.muted:not(.test-note):not(.roll-help) { grid-column: 3; grid-row: 1 / span 3; }
+
+/* save slots (Load Game / New Game) and the co-op screen */
+.save-slots { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 8px; min-width: min(560px, 90vw); }
+.save-slot { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.2); border: 1px solid rgba(232,166,74,.3); }
+.save-slot.empty { opacity: .65; }
+.save-slot .slot-num { font-size: 26px; text-align: center; color: var(--brass, #e8a64a); }
+.save-slot .slot-actions { display: flex; gap: 8px; }
+.btn.danger { background: #6a1f18; border-color: #b8453a; color: #fde8e0; }
+.btn.danger:hover, .btn.danger:focus-visible { background: #8a2a20; }
+.coop-part { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.15); }
+.coop-part h2 { margin: 0 0 4px; }
+.coop-join .code-input { width: 140px; }
+.settings-links { margin-bottom: 10px; flex-wrap: wrap; }
+.card.confirm { max-width: 420px; text-align: center; }

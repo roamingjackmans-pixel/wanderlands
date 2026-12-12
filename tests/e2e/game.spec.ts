@@ -21,7 +21,7 @@ test('solo game starts from the menu', async ({ page }) => {
     if (await b.count()) await b.click();
     await page.waitForTimeout(300);
   }
-  await page.getByRole('button', { name: /solo/i }).first().click();
+  await page.getByRole('button', { name: 'New Game' }).first().click();
   await page.locator('.wanderer, [data-wanderer]').first().click().catch(() => {});
   await page.getByRole('button', { name: /^start/i }).first().click();
   await page.waitForFunction(() => (window as any).__wl?.state()?.round === 1, null, { timeout: 30_000 });
