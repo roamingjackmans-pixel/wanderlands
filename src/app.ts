@@ -4,9 +4,9 @@
 import type { Action, AvatarLook, Emote, GameEvent, GameMode, GameState, Hex, Pos } from './core/types';
 import { samePos } from './core/spaces';
 import { botAction } from './core/bot';
-import { buyPrice, sellPrice, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
+import { buyPrice, sellPrice, moveCost, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
 import { migrate } from './core/save';
-import { DIE_FACES, INVENTORY, XP_PER_LEVEL } from './data/balance';
+import { DIE_FACES, INVENTORY, MOVE_SPACES, XP_PER_LEVEL } from './data/balance';
 import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
 import { Table } from './scene/table';
 import { omenView, type OmenView } from './scene/omenPile';
@@ -902,7 +902,7 @@ export class App {
     const trade = this.tradeView(g);
     const tip = this.tip();
     const fold = this.profile.fold;
-    const hudKey = [busy, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log,
+    const hudKey = [busy, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log, fold.track,
       trade ? `${trade.open}:${trade.target}:${trade.targets.map((t) => `${t.seat}${t.packFull}`).join()}` : '-',
       tip?.step ?? -1, [...away].join(), !!this.room].join('|');
     const ovKey = [busy, this.introOpen, [...this.selected].join(), this.throwPrompt ?? '', this.handThrow()].join('|');
@@ -1290,16 +1290,22 @@ export class App {
     }
     const om = this.hoverOmen;
     if (om) { detailAtMouse(`omen:${om.last?.agenda ?? ''}:${om.left}`, () => omenDetail(om.last, om.left)); return; }
-    const at: Hex | null = this.hoverSpace ?? (this.spaceHoverSeen ? null : this.hoverHex);
+    const at: Hex | null = this.hoverSpace ?? this.hoverHex;
     const ts = at ? g.tiles.find((x) => x.hex.q === at.q && x.hex.r === at.r && x.faceUp) : undefined;
     const tile = ts ? c.tiles[ts.tile] : undefined;
     if (!at || !tile) { detailAtMouse(null, null); return; }
-    if (this.hoverSpace) {
-      const sp = this.hoverSpace;
-      detailAtMouse(`space:${sp.q},${sp.r},${sp.s}`, () => spaceDetail(tile, spaceFeatures(tile)[sp.s] ?? null, c));
-    } else {
-      detailAtMouse(`tile:${at.q},${at.r}`, () => tileDetail(tile, spaceFeatures(tile), c));
+    // the whole tile's spaces, with the one under the pointer highlighted
+    const hi = this.hoverSpace && this.hoverSpace.q === at.q && this.hoverSpace.r === at.r ? this.hoverSpace.s : null;
+    let note: string | null = null;
+    if (hi !== null && g.turn === this.mySeat && g.pending.kind === 'none' && g.actionsLeft > 0) {
+      const sp = this.hoverSpace!;
+      const here = g.players[this.mySeat]?.hex;
+      const cost = here && here.q === sp.q && here.r === sp.r && here.s === sp.s ? null : moveCost(g, this.mySeat, sp);
+      note = here && here.q === sp.q && here.r === sp.r && here.s === sp.s ? 'You are standing here.'
+        : cost === null ? `Out of reach this move (${MOVE_SPACES} movement per move action).`
+          : `Moving here: ${cost} of ${MOVE_SPACES} movement${spaceFeatures(tile)[sp.s]?.ground === 'slow' ? ' (slow ground costs 2)' : ''}.`;
     }
+    detailAtMouse(`tile:${at.q},${at.r}:${hi ?? '-'}:${note ?? ''}`, () => tileDetail(tile, spaceFeatures(tile), c, hi, note));
   }
 
   /** ~8/s: send your head look, keep the zoom slider in step with wheel zoom (in place, no HUD rebuild) */

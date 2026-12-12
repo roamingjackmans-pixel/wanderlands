@@ -54,20 +54,17 @@ function terrainTex(t: Terrain): THREE.CanvasTexture {
   });
 }
 function backTex(): THREE.CanvasTexture {
+  // a quiet card back: dark field, one thin inset border and a small eye mark in the middle (owner: "less busy")
   return canvasTex(256, 256, (c) => {
     c.fillStyle = '#2a2036'; c.fillRect(0, 0, 256, 256);
-    c.strokeStyle = '#a58a4a'; c.lineWidth = 5;
-    c.beginPath(); for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI * 2; c.lineTo(128 + Math.sin(a) * 112, 128 + Math.cos(a) * 112); } c.stroke();
-    c.lineWidth = 3; c.strokeStyle = 'rgba(200,170,100,0.8)';
-    c.beginPath(); c.arc(128, 128, 62, 0, Math.PI * 2); c.stroke();
-    c.beginPath(); c.arc(128, 128, 40, 0, Math.PI * 2); c.stroke();
-    for (let i = 0; i < 6; i++) { // rune ticks
-      const a = (i / 6) * Math.PI * 2 + 0.5;
-      c.save(); c.translate(128 + Math.cos(a) * 85, 128 + Math.sin(a) * 85); c.rotate(a);
-      c.beginPath(); c.moveTo(-8, -10); c.lineTo(0, 10); c.lineTo(8, -10); c.moveTo(0, 10); c.lineTo(0, -12); c.stroke(); c.restore();
-    }
-    c.beginPath(); c.moveTo(128, 98); c.lineTo(148, 140); c.lineTo(108, 140); c.closePath(); c.stroke();
-    c.fillStyle = 'rgba(200,170,100,0.9)'; c.beginPath(); c.arc(128, 125, 6, 0, Math.PI * 2); c.fill();
+    const hexPath = (r: number): void => {
+      c.beginPath();
+      for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI * 2; c.lineTo(128 + Math.sin(a) * r, 128 + Math.cos(a) * r); }
+    };
+    c.strokeStyle = 'rgba(165,138,74,0.75)'; c.lineWidth = 3; hexPath(108); c.stroke();
+    c.strokeStyle = 'rgba(200,170,100,0.55)'; c.lineWidth = 2.5;
+    c.beginPath(); c.ellipse(128, 128, 22, 12, 0, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = 'rgba(200,170,100,0.7)'; c.beginPath(); c.arc(128, 128, 5, 0, Math.PI * 2); c.fill();
   });
 }
 function glowTex(): THREE.CanvasTexture {

@@ -423,6 +423,11 @@ function reach(g: GameState, seat: number): Map<string, Reach> {
   return out;
 }
 
+/** What moving to a space would cost this player (movement points), or null if it can't be reached this action. */
+export function moveCost(g: GameState, seat: number, to: Pos): number | null {
+  return reach(g, seat).get(posKey(to))?.cost ?? null;
+}
+
 /** Facedown tiles next to the tile you stand on (explore flips one). */
 export function explorable(g: GameState, seat: number): Hex[] {
   const p = g.players[seat];
@@ -1314,10 +1319,16 @@ function step(g: GameState, seat: number, act: Action): string | null {
       const to = { ...r.pos };
       p.hex = { ...to };
       ev(g, { e: 'move', seat, path: r.path.map((x) => ({ ...x })) });
+      const slowSteps = r.path.slice(1).filter((x) => spaceFeature(g, x)?.ground === 'slow').length;
+      if (slowSteps) log(g, seat, `${p.name} wades through slow ground: ${r.cost} of ${B.MOVE_SPACES} movement used.`);
       // each wild-ground space entered gives wildmagic (stop counting if it sent you back to the start)
       for (const b of r.path.slice(1)) {
         if (!samePos(p.hex, to)) break;
-        if (spaceFeature(g, b)?.ground === 'wild') hurt(g, p, B.WILD_GROUND, true);
+        if (spaceFeature(g, b)?.ground === 'wild') {
+          const before = p.wild;
+          hurt(g, p, B.WILD_GROUND, true);
+          log(g, seat, p.wild > before ? `${p.name} crosses wildmagic ground: +${p.wild - before} Wildmagic.` : `${p.name} crosses wildmagic ground, but is warded against it.`);
+        }
       }
       // blitz enemies strike as you arrive on their space (unless the wildmagic already sent you back to the start)
       if (samePos(p.hex, to)) {

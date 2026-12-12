@@ -444,3 +444,6 @@ button.tag { cursor: pointer; min-height: 30px; }
 .detail-tip .ground.slow { color: #b02a1e; font-weight: 600; }
 .detail-tip .ground.wild { color: #1f8a3c; font-weight: 600; }
 .detail-tip:has(.detail-space) { width: auto; max-width: 320px; }
+.detail-tip .tile-spaces li { padding: 2px 6px; border-radius: 6px; margin: 1px 0 1px -6px; list-style-position: inside; }
+.detail-tip .tile-spaces li.hi { background: rgba(232,166,74,.35); box-shadow: inset 3px 0 0 #c8862a; }
+.detail-tip .move-note { margin-top: 6px; font-weight: 600; color: #6a4410; }

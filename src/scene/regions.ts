@@ -7,7 +7,7 @@
 // [-TILE_R, TILE_R]²; so canvas "up" points away from seat 0 and badges read upright from there.
 import * as THREE from 'three';
 import type { EnemyDef, SpaceIcon, TileDef } from '../core/types';
-import { insideHex, localSpaces, regionAt, spaceFeatures, type SpaceFeature } from '../core/spaces';
+import { insideHex, localSpaces, regionAt, regionField, spaceFeatures, type SpaceFeature } from '../core/spaces';
 import { badgeFace, drawEnemyIcon } from './classIcons';
 
 /** Region raster size (per tile) and painted top texture size. */
@@ -135,43 +135,75 @@ export function paintTileTop(def: TileDef, terrain: HTMLCanvasElement, rh: numbe
   const cv = document.createElement('canvas'); cv.width = cv.height = TOP;
   const c = cv.getContext('2d')!;
   c.drawImage(terrain, 0, 0, TOP, TOP);
-  // borders and bands at region resolution, smoothed up
-  const oc = document.createElement('canvas'); oc.width = oc.height = RN;
+  // borders and bands, painted per pixel at full resolution from the exact distance to the nearest border
+  // (regionField), so the curvy lines come out smooth and anti-aliased instead of stepped
+  const oc = document.createElement('canvas'); oc.width = oc.height = TOP;
   const o = oc.getContext('2d')!;
-  const img = o.createImageData(RN, RN), px = img.data;
-  for (let j = 0; j < RN; j++) for (let i = 0; i < RN; i++) {
-    const at = j * RN + i, r = m.reg[at]!;
-    if (r < 0) continue;
-    const d = m.dist[at]!;
+  const img = o.createImageData(TOP, TOP), px = img.data;
+  const pxHex = (2 * rh) / TOP; // one pixel in hex units
+  const LINE = 1.25; // half-width of the cream line, in pixels
+  const SQ3 = Math.sqrt(3);
+  const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+  for (let j = 0; j < TOP; j++) for (let i = 0; i < TOP; i++) {
+    const x = (-1 + ((i + 0.5) * 2) / TOP) * rh, y = (-1 + ((j + 0.5) * 2) / TOP) * rh;
+    // distance to the drawn tile's outline (pointy-top hex of radius rh), in pixels; skip outside it
+    const ax = Math.abs(x), ay = Math.abs(y);
+    const edge = Math.min((SQ3 / 2) * rh - ax, (rh - ay - ax / SQ3) * (SQ3 / 2)) / pxHex;
+    if (edge < -1) continue;
+    const { r, gap } = regionField(def, x, y);
+    const g = gap / pxHex; // pixels to the nearest inner border
+    const inTile = clamp01(edge + 0.5);
     let R = 0, G = 0, B = 0, A = 0;
-    // inner band: red = slow ground (costs 2 to enter), green = wild ground (+1 Wildmagic)
+    // inner band: red = slow ground (costs 2 to enter), green = wild ground (+1 Wildmagic), along the region's edge
     const gr = feats[r]?.ground ?? 'normal';
-    if (gr !== 'normal' && d <= 9) {
-      const a = (d <= 1 ? 0.95 : 0.85 * (1 - (d - 1) / 8) ** 1.5);
+    const band = Math.min(g, edge) * (RN / TOP) * 1.0; // same reach as before (≈9 region cells)
+    if (gr !== 'normal') {
+      // the whole region reads as special ground: a tint with a pattern (stripes = slow, swirls = wild), then a strong
+      // band along its own edge, so nobody mistakes which side of a border it belongs to
       if (gr === 'slow') { R = 214; G = 52; B = 36; } else { R = 70; G = 214; B = 80; }
-      A = a;
+      const pat = gr === 'slow'
+        ? (((i + j) % 14) < 4 ? 0.2 : 0)
+        : (Math.sin(i * 0.21 + Math.sin(j * 0.17) * 2.2) * Math.sin(j * 0.19 + Math.sin(i * 0.13) * 2) > 0.55 ? 0.18 : 0);
+      A = 0.16 + pat;
+      if (band <= 9) A = Math.max(A, band <= 1 ? 0.95 : 0.85 * (1 - (band - 1) / 8) ** 1.5);
     }
-    // the border: a cream line where the region changes, with a soft dark groove beside it
-    let other = false;
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const ii = i + di, jj = j + dj;
-      if (ii < 0 || jj < 0 || ii >= RN || jj >= RN) continue;
-      const q = m.reg[jj * RN + ii]!;
-      if (q >= 0 && q !== r) { other = true; break; }
+    // a soft dark groove beside the line (normal ground only, not along the tile's outer edge)
+    if (gr === 'normal' && edge > 4) {
+      const groove = 0.35 * clamp01(1 - (g - LINE) / 3) * clamp01(g - LINE + 1);
+      if (groove > A) { R = 30; G = 18; B = 8; A = groove; }
     }
-    if (other) { R = 250; G = 238; B = 210; A = 1; }
-    else if (d <= 2.5 && gr === 'normal' && !isOuter(m, i, j)) { R = 30; G = 18; B = 8; A = Math.max(A, 0.35); }
-    px[at * 4] = R; px[at * 4 + 1] = G; px[at * 4 + 2] = B; px[at * 4 + 3] = Math.round(A * 255);
+    // the cream border line, anti-aliased (inner borders only)
+    const line = clamp01(LINE + 0.5 - g) * clamp01(edge - 1);
+    if (line > 0) {
+      const k = line;
+      R = Math.round(R * (1 - k) + 250 * k); G = Math.round(G * (1 - k) + 238 * k); B = Math.round(B * (1 - k) + 210 * k);
+      A = A + (1 - A) * k;
+    }
+    A *= inTile;
+    if (A <= 0) continue;
+    const at = (j * TOP + i) * 4;
+    px[at] = R; px[at + 1] = G; px[at + 2] = B; px[at + 3] = Math.round(A * 255);
   }
   o.putImageData(img, 0, 0);
-  c.imageSmoothingEnabled = true;
-  c.drawImage(oc, 0, 0, TOP, TOP);
+  c.drawImage(oc, 0, 0);
   // badges
   const toPx = (h: number) => ((h / rh + 1) / 2) * TOP;
   const R0 = (0.085 / (2 * rh)) * TOP;
   anchors.forEach((b, s) => {
     const f = feats[s];
     if (!f) return;
+    // ground badge: a red "2" boot-step for slow ground, a green "+1" swirl for wildmagic ground, beside the others
+    if (f.ground !== 'normal') {
+      const gx = toPx(b.x), gy = toPx(b.y) - R0 * 2.05, gr = R0 * 0.72;
+      c.save();
+      c.beginPath(); c.arc(gx, gy, gr, 0, Math.PI * 2);
+      c.fillStyle = f.ground === 'slow' ? '#b8321f' : '#2f9e46'; c.fill();
+      c.lineWidth = Math.max(1.5, gr * 0.16); c.strokeStyle = '#fbeed2'; c.stroke();
+      c.fillStyle = '#fff8e8'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `bold ${Math.round(gr * 1.15)}px Georgia, serif`;
+      c.fillText(f.ground === 'slow' ? '2' : '+1', gx, gy + gr * 0.06);
+      c.restore();
+    }
     const list = badgesOf(f);
     const r = list.length > 1 ? R0 * 0.86 : R0;
     list.forEach((k, i) => {

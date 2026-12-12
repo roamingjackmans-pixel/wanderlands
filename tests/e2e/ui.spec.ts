@@ -59,3 +59,25 @@ test('trade panel and first-game tips', async ({ page }) => {
   await expect(page.locator('.trade')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// The round and faction tracker folds down to the turn line and opens again (and stays as you left it).
+test('the turn and faction tracker collapses and expands', async ({ page }) => {
+  await page.goto('?fast');
+  await page.waitForFunction(() => !!(window as any).__wl?.app);
+  await page.evaluate(() => (window as any).__wl.app.startSoloLobby());
+  await page.locator('.wanderer').first().click();
+  await page.getByRole('button', { name: /^start/i }).first().click();
+  await page.waitForFunction(() => (window as any).__wl?.state()?.round === 1);
+  const begin = page.getByRole('button', { name: /begin/i });
+  if (await begin.count()) await begin.click();
+  const top = page.locator('.hud .top');
+  const toggle = top.locator('.fold-toggle');
+  await expect(top.locator('.track')).toBeVisible();
+  await toggle.click();
+  await expect(top).toHaveClass(/folded/);
+  await expect(top.locator('.track')).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await top.locator('.fold-toggle').click();
+  await expect(top).not.toHaveClass(/folded/);
+  await expect(top.locator('.track')).toBeVisible();
+});

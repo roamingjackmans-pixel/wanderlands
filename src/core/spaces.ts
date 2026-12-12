@@ -180,6 +180,37 @@ export function localSpaces(def: TileLike): { x: number; y: number }[] {
   return layoutOf(def).centers;
 }
 
+/**
+ * The region under a local point and how far the point is from that region's nearest border (hex units, measured in
+ * the warped plane: the exact distance to the Voronoi bisector there, which tracks the drawn line closely). The board
+ * paints smooth, anti-aliased borders from this. Points outside the hex still get their nearest region.
+ */
+export function regionField(def: TileLike, x: number, y: number): { r: number; gap: number } {
+  const L = layoutOf(def);
+  const wx = x + WARP * noise(x * WARP_FREQ + 3.1, y * WARP_FREQ - 1.7, L.seed);
+  const wy = y + WARP * noise(x * WARP_FREQ - 5.3, y * WARP_FREQ + 2.9, L.seed ^ 0x9e3779b9);
+  let best = 0;
+  let bd = Infinity;
+  for (let i = 0; i < L.seeds.length; i++) {
+    const s = L.seeds[i]!;
+    const d = (wx - s.x) ** 2 + (wy - s.y) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  }
+  const sb = L.seeds[best]!;
+  let gap = Infinity;
+  for (let i = 0; i < L.seeds.length; i++) {
+    if (i === best) continue;
+    const s = L.seeds[i]!;
+    const d = (wx - s.x) ** 2 + (wy - s.y) ** 2;
+    const sep = Math.hypot(s.x - sb.x, s.y - sb.y) || 1e-6;
+    gap = Math.min(gap, (d - bd) / (2 * sep));
+  }
+  return { r: best, gap };
+}
+
 /** The region (space index) under a local point, or -1 outside the hex. The board paints borders with this. */
 export function regionAt(def: TileLike, x: number, y: number): number {
   if (!insideHex(x, y)) return -1;

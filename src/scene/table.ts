@@ -50,6 +50,8 @@ export class Table {
   onPieceDrop?: (p: Pos) => void;
   /** Extra: the hex under the mouse (null when off the board). For UI tooltips. */
   onHover?: (h: Hex | null) => void;
+  /** the space (region) under the pointer on a face-up tile, or null */
+  onSpaceHover?: (p: Pos | null) => void;
   /** The pointer moved onto an enemy token (its uid) or off it (null). For the enemy detail card. */
   onEnemyHover?: (uid: number | null) => void;
   /** You let go of dice picked up for a reroll: send the reroll; rollDice with the new faces lands them. */
@@ -927,7 +929,7 @@ export class Table {
   }
 
   private pick(): void {
-    if (!this.mouseIn || this.mode !== 'table') { if (this.hoverKey) { this.hoverKey = ''; this.board.setHover(null, null, null); this.board.hoverSpace(null); this.onHover?.(null); } this.setEnemyHover(null); this.setOmenHover(false); return; }
+    if (!this.mouseIn || this.mode !== 'table') { if (this.hoverKey) { this.hoverKey = ''; this.board.setHover(null, null, null); this.board.hoverSpace(null); this.onHover?.(null); this.onSpaceHover?.(null); } this.setEnemyHover(null); this.setOmenHover(false); return; }
     if (this.dragging) {
       this.ray.setFromCamera(this.mouse, this.camera);
       const p = this.board.pieceObj(this.mySeat);
@@ -957,6 +959,7 @@ export class Table {
       this.board.setHover(h.kind === 'die' || h.kind === 'omen' ? null : h.hex, h.kind === 'die' || h.kind === 'omen' ? null : h.kind === 'space' ? 'tile' : h.kind, h.obj);
       this.board.hoverSpace(h.kind === 'space' ? h.pos ?? null : null);
       if ((prevHex?.q !== h.hex?.q) || (prevHex?.r !== h.hex?.r)) this.onHover?.(h.hex);
+      this.onSpaceHover?.(h.kind === 'space' ? h.pos ?? null : null);
     }
     // off first, then on: the app's hover card follows whichever came last
     if (h.kind !== 'omen') this.setOmenHover(false);

@@ -260,13 +260,14 @@ export function spaceDetail(tile: TileDef, f: SpaceFeature | null, c?: Content):
     f?.ground === 'wild' ? h('p', { class: 'small ground wild' }, `Wildmagic ground: entering gives ${WILD_GROUND} Wildmagic`) : null);
 }
 
-/** A whole tile's card (when only the tile under the mouse is known): each space's contents and ground. */
-export function tileDetail(tile: TileDef, fs: SpaceFeature[], c?: Content): HTMLElement {
+/** A whole tile's card: each space's contents and ground; `hi` = the space under the pointer, highlighted. */
+export function tileDetail(tile: TileDef, fs: SpaceFeature[], c?: Content, hi: number | null = null, note: string | null = null): HTMLElement {
   return h('div', { class: 'detail-space' },
     h('div', { class: 'detail-title' }, h('b', { class: 'display' }, tile.name), h('span', { class: 'muted small' }, ` · ${tile.terrain}`)),
-    h('ul', { class: 'small' }, ...fs.map((f, i) => h('li', null, `Space ${i + 1}: ${spaceContents(f, c).join(', ') || 'nothing'}`,
+    h('ul', { class: 'small tile-spaces' }, ...fs.map((f, i) => h('li', { class: i === hi ? 'hi' : null }, i === hi ? h('b', null, '▸ You’re pointing here · ') : null, `Space ${i + 1}: ${spaceContents(f, c).join(', ') || 'nothing'}`,
       f.ground === 'slow' ? h('span', { class: 'ground slow' }, ` · slow ground (costs ${SLOW_GROUND_COST})`) : null,
-      f.ground === 'wild' ? h('span', { class: 'ground wild' }, ` · Wildmagic ground (+${WILD_GROUND})`) : null))));
+      f.ground === 'wild' ? h('span', { class: 'ground wild' }, ` · Wildmagic ground (+${WILD_GROUND})`) : null))),
+    note ? h('p', { class: 'small move-note' }, note) : null);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
