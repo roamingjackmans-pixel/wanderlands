@@ -55,6 +55,8 @@ export interface HudCtx {
   ptt: string | null;
   busy: boolean;
   emoteOpen: boolean;
+  /** your agenda cards spread out large to read (click your hand) */
+  agendaOpen: boolean;
   zoom: number | null; // null: the table has no zoom
   /** game seats whose player dropped: 'away' (waiting for them) or 'bot' (a bot plays for them until they are back) */
   away: Map<number, 'away' | 'bot'>;
@@ -67,6 +69,7 @@ export interface HudCtx {
   act(a: Action): void;
   emote(e: Emote): void;
   toggleEmotes(): void;
+  setAgendaView(open: boolean): void;
   micClick(): void;
   menu(): void;
   setZoom(t: number): void;
@@ -115,7 +118,9 @@ export function renderHud(x: HudCtx): HTMLElement {
   const myTurn = g.turn === mySeat;
   const pendingNone = g.pending.kind === 'none';
   const canAct = myTurn && pendingNone && !x.busy;
-  const root = h('div', { class: `hud ${x.busy ? 'busy' : ''}` });
+  // 'drawing': you owe an agenda draw; the log steps aside so the agenda pile (at your right hand) is in view to click
+  const drawing = x.g.pending.kind === 'drawAgenda' && x.g.pending.player === x.mySeat;
+  const root = h('div', { class: `hud ${x.busy ? 'busy' : ''} ${drawing ? 'drawing' : ''}` });
   if (!me) return root;
   const w = c.wanderers[me.wanderer];
 
@@ -154,8 +159,13 @@ export function renderHud(x: HudCtx): HTMLElement {
   // --- agendas (secret hand)
   const revealable = !me.revealed;
   root.append(h('section', { class: 'agendas', 'aria-label': 'Your secret agendas' },
-    h('div', { class: 'hand-label small' }, `Secret agendas (${me.agendas.length})`),
-    h('div', { class: 'hand' }, ...me.agendas.map((id, i) => {
+    h('div', { class: 'hand-label small' }, `Secret agendas (${me.agendas.length})`, me.agendas.length ? ' · click to read' : ''),
+    h('div', {
+      class: 'hand', title: me.agendas.length ? 'Click to spread your agenda cards out and read them' : '',
+      // a click anywhere on the hand (not on a button) lays every card out large
+      onclick: (ev: Event) => { if (me.agendas.length && !(ev.target as HTMLElement).closest('button')) x.setAgendaView(true); },
+      onkeydown: (ev: KeyboardEvent) => { if ((ev.key === 'Enter' || ev.key === ' ') && me.agendas.length && !(ev.target as HTMLElement).closest('button')) { ev.preventDefault(); x.setAgendaView(true); } },
+    }, ...me.agendas.map((id, i) => {
       const a = c.agendas[id];
       if (!a) return null;
       const now = agendaPointsNow(a, me, g);
@@ -291,7 +301,7 @@ export function renderHud(x: HudCtx): HTMLElement {
       a.blocked ? h('span', { class: 'hint small blocked-note' }, 'An enemy shares your space: no camp, market, encounters or quests until you fight it or move away.') : null,
       h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? `Drag your piece or click a glowing gold spot to move (${MOVE_SPACES} movement per move action); click a blue-ringed dark tile to explore. Wheel or Z to zoom.` : 'Wheel or Z to zoom.')]);
   } else if (myTurn && !pendingNone && (!('player' in g.pending) || g.pending.player === x.mySeat)) {
-    bar.append(h('span', { class: 'small muted' }, 'Finish the card in front of you.'));
+    bar.append(h('span', { class: 'small muted' }, drawing ? 'Click the glowing agenda pile by your right hand to draw.' : 'Finish the card in front of you.'));
   } else {
     const waitFor = !pendingNone && 'player' in g.pending ? g.pending.player : g.turn;
     bar.append(h('span', { class: 'small muted' }, `Waiting for ${nameOf(g, c, waitFor)}… Hold right mouse to look around · Wheel or Z to zoom · 1–8 to emote`));
@@ -307,6 +317,23 @@ export function renderHud(x: HudCtx): HTMLElement {
         btn(t.step + 1 < t.total ? 'Next tip' : 'Got it', x.tipNext, { cls: 'small primary' }),
         t.step + 1 < t.total ? btn('No more tips', x.tipSkip, { cls: 'small' }) : null)));
   }
+  if (x.agendaOpen && me.agendas.length) {
+    root.append(h('div', { class: 'overlay agenda-view', onclick: (ev: Event) => { if (ev.target === ev.currentTarget) x.setAgendaView(false); } },
+      h('div', { class: 'agenda-spread', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your secret agendas' },
+        h('h2', { class: 'display' }, 'Your secret agendas'),
+        h('div', { class: 'agenda-row' }, ...me.agendas.map((id) => {
+          const a = c.agendas[id];
+          if (!a) return null;
+          return h('div', { class: `agenda-big card parchment ${me.revealed === id ? 'revealed' : ''}` },
+            h('div', { class: 'display' }, a.title),
+            h('p', { class: 'flavor' }, a.text),
+            h('p', { class: 'rule' }, agendaRuleText(a.rule, a.points, c)),
+            h('div', { class: 'pts' }, `Worth now: ${agendaPointsNow(a, me, g)}`),
+            me.revealed === id ? h('div', { class: 'small loyal' }, 'Loyalty revealed') : null);
+        })),
+        btn('Close', () => x.setAgendaView(false), { cls: 'primary' }))));
+  }
+
   return root;
 }
 

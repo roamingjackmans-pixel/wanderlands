@@ -144,6 +144,8 @@ export function botAction(g: GameState, seat: number): Action {
         }
         return { a: 'leaveShop' };
       }
+      case 'drawAgenda':
+        return { a: 'drawAgenda' };
       case 'levelUp':
         return { a: 'pickSigil', sigil: pend.choices.find((s) => !p.sigils.includes(s)) ?? pend.choices[0]! };
       case 'discard': {

@@ -9,6 +9,8 @@ export const UPPER = 0.27, FORE = 0.27; const SHOULDER_Y = 1.12, SHOULDER_X = 0.
 const REST = { sx: -0.82, sz: 0.06, ex: -0.6 };
 /** First person: shoulders are moved forward (the body is hidden) so the forearms lie on the table in view. */
 const FP_SHOULDER = { x: 0.27, y: 1.07, z: 0.24 };
+/** Head centre height: high enough on a visible neck that collars and shoulders never hide the face. */
+export const HEAD_Y = 1.35;
 const FP_HAND = { x: 0.3, y: TABLE_Y + 0.055, z: 0.7 };
 /** Two-bone reach in the arm's y/z plane → shoulder pitch and elbow bend (radians), elbow below the line. */
 export function reach(dy: number, dz: number): { sx: number; ex: number } {
@@ -63,7 +65,7 @@ export class Avatar {
     this.phase = seed * 1.7;
     this.root.add(this.body, this.head);
     this.head.add(this.headParts);
-    this.head.position.set(0, 1.27, 0.02);
+    this.head.position.set(0, HEAD_Y, 0.02);
     this.build();
   }
 
@@ -179,7 +181,7 @@ export class Avatar {
       mesh(geo('a:cloakCollar', () => new THREE.TorusGeometry(0.12, 0.035, 6, 16).rotateX(Math.PI / 2)), mat(L.outfitColor), 0, 1.17, 0, B, false);
       mesh(geo('a:clasp', () => new THREE.SphereGeometry(0.025, 8, 6)), mat(L.trimColor, { metal: 0.8, rough: 0.3 }), 0, 1.13, 0.13, B, false);
     }
-    mesh(geo('a:neck', () => new THREE.CylinderGeometry(0.05, 0.06, 0.12, 10)), skin, 0, 1.2, 0.01, B);
+    mesh(geo('a:neck2', () => new THREE.CylinderGeometry(0.047, 0.058, 0.22, 12)), skin, 0, 1.25, 0.01, B);
 
     // arms
     const sleeve = L.outfit === 'plate' ? mat(L.outfitColor, { metal: 0.7, rough: 0.4 }) : out;
@@ -407,7 +409,7 @@ export class Avatar {
     const calm = reduced ? 0.35 : 1;
     const breathe = reduced ? 0 : Math.sin(t * 1.5 + this.phase);
     this.body.scale.y = 1 + breathe * 0.008;
-    this.head.position.y = 1.27 + breathe * 0.004;
+    this.head.position.y = HEAD_Y + breathe * 0.004;
     this.mouth.scale.y = 0.6 + this.speak * 3.2;
     this.mouthMat.emissiveIntensity = this.speak * 1.2;
     this.eyeMat.emissiveIntensity = 0.35 + this.speak * 0.4;

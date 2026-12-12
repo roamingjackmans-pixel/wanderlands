@@ -497,3 +497,30 @@ button.tag { cursor: pointer; min-height: 30px; }
 
 /* Well Rested: a calm blue badge beside your traits */
 .traits .tag.rested { background: rgba(70, 130, 190, .28); border-color: rgba(120, 180, 240, .6); color: #d8ecff; }
+
+/* a result card's gains and costs */
+.result-effects { list-style: none; padding: 0; margin: 10px 0 14px; display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.result-effects li { padding: 4px 10px; border-radius: 6px; background: rgba(90, 60, 30, .08); border-left: 4px solid #a8875a; }
+.result-effects li.good { color: #2d5a1c; border-left-color: #4f9a2e; background: rgba(79, 154, 46, .1); }
+.result-effects li.bad { color: #8a2a1a; border-left-color: #c0452e; background: rgba(192, 69, 46, .1); }
+
+/* "click the agenda pile" prompt: stands out more than someone else's peek note */
+.peek-panel.draw-prompt { background: rgba(60, 38, 8, .9); border-color: rgba(255, 200, 96, .8); color: #ffe8b0; font-size: .95em; max-width: 420px; padding: 8px 14px; }
+
+/* your hand, clickable: every agenda card laid out large */
+.agendas .hand { cursor: pointer; }
+.overlay.agenda-view { position: fixed; pointer-events: auto; background: rgba(10, 6, 3, .72); padding: 40px; z-index: 30; }
+.agenda-big.card.parchment { opacity: 1; }
+.agenda-spread { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 100%; max-height: 100%; overflow: auto; animation: card-in .25s ease-out; }
+.agenda-spread h2 { color: var(--cream); text-shadow: 0 2px 6px #000; margin: 0; }
+.agenda-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.agenda-big { width: 220px; padding: 16px 16px 14px; line-height: 1.35; }
+.agenda-big .display { font-size: 1.25em; font-weight: 700; color: #5a2d0c; margin-bottom: 6px; }
+.agenda-big .flavor { font-style: italic; margin: 0 0 8px; }
+.agenda-big .rule { margin: 0 0 8px; }
+.agenda-big .pts { font-weight: 700; }
+.agenda-big.revealed { box-shadow: 0 0 0 3px var(--brass-hi), 0 8px 22px rgba(0, 0, 0, .5); }
+@media (prefers-reduced-motion: reduce) { .agenda-spread { animation: none; } }
+
+/* while you draw an agenda the log steps aside: the pile sits behind it at your right hand */
+.hud.drawing .log { visibility: hidden; }

@@ -336,13 +336,16 @@ export interface PlayerState {
   defeats: number;
   /** Well Rested (from camping): one extra reroll on any roll, spent when used; camping again restores it. */
   rested: boolean;
+  /** Agenda cards won but not yet drawn: the player draws each by clicking the agenda pile. */
+  agendasOwed: number;
 }
 
 /** What the table is waiting on. Only the `player` named may answer (any seat for 'none'). */
 export type Pending =
   | { kind: 'none' }
   | { kind: 'encounter'; player: number; card: string; questId?: string }
-  | { kind: 'result'; player: number; title: string; text: string } // a story result to read, then continue
+  | { kind: 'result'; player: number; title: string; text: string; effects?: Effect[] } // a story result and what it gave or cost
+  | { kind: 'drawAgenda'; player: number } // an agenda card was won: click the agenda pile to draw it
   | {
       kind: 'roll';
       player: number;
@@ -427,6 +430,7 @@ export type GameEvent =
   /** A fight resolved: `dealt` of the enemy's `need` HP lost (its bar refills if it lives); `struck`: it hurt you back. */
   | { e: 'fightHit'; uid: number; seat: number; dealt: number; need: number; struck: boolean; killed: boolean }
   | { e: 'defeated'; seat: number }
+  | { e: 'agendaDrawn'; seat: number }
   | { e: 'power'; side: FactionSide; to: number }
   | { e: 'levelUp'; seat: number }
   | { e: 'item'; seat: number; id: string }
@@ -445,6 +449,7 @@ export type Action =
   | { a: 'fight'; enemy: number }
   | { a: 'camp' } // recover, trade-ready
   | { a: 'choose'; option: number } // answer an encounter
+  | { a: 'drawAgenda' } // draw an owed agenda card from the pile
   | { a: 'reroll'; dice: number[] } // reroll these dice indices (spends rerolls)
   | { a: 'acceptRoll' }
   | { a: 'continue' } // dismiss a result

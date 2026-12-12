@@ -44,7 +44,7 @@ export function demoContent(): Content {
 export function demoGame(c: Content): GameState {
   const P = (seat: number, w: string, hex: Pos) => ({
     seat, name: ['You', 'Brakka', 'Quill', 'Moss'][seat]!, wanderer: w, hex, maxHp: 16, damage: 0, wild: 0, xp: 0, sigils: [], perks: [], traits: [],
-    equipped: { weapon: null, apparel: null, familiar: null }, inventory: [], glimmer: 4, agendas: [], revealed: null, kills: 0, questsDone: 0, bot: false, defeats: 0, rested: false,
+    equipped: { weapon: null, apparel: null, familiar: null }, inventory: [], glimmer: 4, agendas: [], revealed: null, kills: 0, questsDone: 0, bot: false, defeats: 0, rested: false, agendasOwed: 0,
   });
   return {
     version: 1, seed: 1, rngState: 1, campaign: 'demo', mode: 'rivals', round: 2, turn: 0, actionsLeft: 2, moveLeft: 0, turnStride: 0, usedEncounterThisTurn: false, campsThisTurn: 0,

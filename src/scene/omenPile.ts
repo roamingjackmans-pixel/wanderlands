@@ -187,6 +187,8 @@ export class OmenPile {
   private pile: THREE.Mesh;
   private discard: THREE.Mesh;
   private slot: THREE.Mesh;
+  /** a warm glow under the pile while you owe an agenda draw (click the pile to draw) */
+  private glow: THREE.Mesh; private glowMat: THREE.MeshBasicMaterial; private ready = false;
   private faces = new Map<string, THREE.CanvasTexture>();
   private backTex: THREE.CanvasTexture | null = null;
   private edgeMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.9 });
@@ -226,7 +228,11 @@ export class OmenPile {
     this.pile.castShadow = this.pile.receiveShadow = true;
     // a faint felt-dark slot marks the discard spot while it is empty
     this.slot = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 1.08, CARD_H * 1.06).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }));
-    this.group.add(this.pile, this.discard, this.slot);
+    this.glowMat = new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.glow = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 1.5, CARD_H * 1.35).rotateX(-Math.PI / 2), this.glowMat);
+    this.glow.visible = false; this.glow.renderOrder = 4;
+    this.group.add(this.pile, this.discard, this.slot, this.glow);
+    this.glow.position.set(PILE.x, TABLE_Y + 0.0009, PILE.z); this.glow.rotation.y = PILE.yaw;
     this.pile.position.set(PILE.x, TABLE_Y + 0.0005, PILE.z); this.pile.rotation.y = PILE.yaw;
     this.slot.position.set(DISC.x, TABLE_Y + 0.0008, DISC.z); this.slot.rotation.y = DISC.yaw;
     // face up, top of the card toward the table centre (seat-local +z): Ry(π)·Rx(-π/2)
@@ -321,7 +327,12 @@ export class OmenPile {
     this.hq.copy(camera.quaternion);
   }
 
+  /** Glow while you have an agenda card to draw (the pile is the thing to click). */
+  setReady(on: boolean): void { this.ready = on; this.glow.visible = on; }
+
   update(dt: number, camera: THREE.Camera, time: number): void {
+    // a slow glow (well under 3 a second); steady with reduced motion
+    if (this.ready) this.glowMat.opacity = this.reduced ? 0.55 : 0.4 + 0.25 * Math.sin(time * 2.2);
     if (this.phase === 'idle') return;
     this.t += dt;
     const u = clamp(this.t / this.dur, 0, 1);
@@ -387,6 +398,7 @@ export class OmenPile {
   }
 
   dispose(): void {
+    this.glowMat.dispose();
     for (const t of this.faces.values()) t.dispose();
     this.faces.clear();
     this.backTex?.dispose();

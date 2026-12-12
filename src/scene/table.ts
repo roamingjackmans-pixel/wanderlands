@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { AvatarLook, Emote, GameEvent, GameState, Hex, Pos } from '../core/types';
 import { posKey } from '../core/spaces';
 import type { Content } from '../data';
-import { Avatar, disposeAvatarShared, reach } from './avatar';
+import { Avatar, HEAD_Y, disposeAvatarShared, reach } from './avatar';
 import { Board, SPOT_R, TILE_TOP } from './board';
 import { DIE, Dice, type DiceHit } from './dice';
 import { OmenPile, omenView, type OmenView } from './omenPile';
@@ -70,6 +70,8 @@ export class Table {
   private setEnemyHover(uid: number | null): void { if (uid !== this.hoverEnemy) { this.hoverEnemy = uid; this.onEnemyHover?.(uid); } }
   /** Extra: the pointer moved onto the omen pile / discard spot (the last omen drawn, and cards left) or off it (null). */
   onOmenHover?: (o: { last: OmenView | null; left: number } | null) => void;
+  /** a left click on the agenda (omen) pile */
+  onOmenClick?: () => void;
   private hoverOmen = false;
   private setOmenHover(on: boolean): void { if (on !== this.hoverOmen) { this.hoverOmen = on; this.onOmenHover?.(on ? { last: this.omens.last, left: this.omens.cards } : null); } }
 
@@ -562,6 +564,8 @@ export class Table {
 
   emote(seat: number, e: Emote): void { this.seats[seat]?.avatar?.emote(e); }
   ping(seat: number, p: Pos): void { this.board.ping(p, seat); }
+  /** The agenda pile glows while you owe a draw. */
+  setAgendaReady(on: boolean): void { this.omens.setReady(on); }
 
   setHead(seat: number, yaw: number, pitch: number): void {
     const a = this.seats[seat]?.avatar;
@@ -812,7 +816,7 @@ export class Table {
       // world → that seat's local frame, relative to its head
       const ang = seatAngle(s), phi = ang + Math.PI, c = Math.cos(phi), sn = Math.sin(phi);
       const dx = v.x - Math.sin(ang) * SEAT_R, dz = v.z - Math.cos(ang) * SEAT_R;
-      const lx = dx * c - dz * sn, lz = dx * sn + dz * c - 0.02, ly = v.y - 1.27;
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c - 0.02, ly = v.y - HEAD_Y;
       a.tYaw = clamp(Math.atan2(lx, lz), -YAW_MAX, YAW_MAX);
       a.tPitch = clamp(Math.atan2(ly, Math.hypot(lx, lz)), PITCH_MIN, PITCH_MAX);
     }
@@ -1106,6 +1110,7 @@ export class Table {
       const h = this.hit();
       if (h.kind === 'die' && h.die !== undefined) { this.dice.toggle(h.die); this.onDieClick?.(h.die); }
       else if (h.kind === 'enemy' && h.uid !== undefined) this.onEnemyClick?.(h.uid);
+      else if (h.kind === 'omen') this.onOmenClick?.();
       else if (h.kind === 'space' && h.pos) this.onSpaceClick?.(h.pos);
       else if (h.kind === 'piece' && h.pos && this.board.moveSet.has(posKey(h.pos))) this.onSpaceClick?.(h.pos);
       else if (h.hex) this.onHexClick?.(h.hex);

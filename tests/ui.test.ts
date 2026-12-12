@@ -23,7 +23,7 @@ function player(p: Partial<PlayerState> = {}): PlayerState {
   return {
     seat: 0, name: 'Pip', wanderer: 'w', hex: { q: 0, r: 0, s: 0 }, maxHp: 16, damage: 0, wild: 0, xp: 0, sigils: ['M'], perks: [], traits: [],
     equipped: { weapon: null, apparel: null, familiar: null }, inventory: [], glimmer: 3, agendas: [], revealed: null, kills: 0, questsDone: 0,
-    bot: false, defeats: 0, rested: false, ...p,
+    bot: false, defeats: 0, rested: false, agendasOwed: 0, ...p,
   };
 }
 

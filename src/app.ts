@@ -105,6 +105,7 @@ export class App {
   private incoming: GameState | null = null;
   private selected = new Set<number>();
   private emoteOpen = false;
+  private agendaOpen = false;
   private paused = false;
   private introOpen = false;
   private overDone = false;
@@ -882,6 +883,12 @@ export class App {
         if (v) await timeout(this.table.showOmen(v), 6000);
         this.showOmen(e, g, !!v);
         run.push(e);
+      } else if (e.e === 'agendaDrawn') {
+        sfx.play('card');
+        const id = e.seat === this.mySeat ? g.players[e.seat]?.agendas.at(-1) : undefined;
+        const title = id ? this.content?.agendas[id]?.title : undefined;
+        if (title) this.toast(`You draw the agenda “${title}”.`);
+        run.push(e);
       } else run.push(e);
     }
     await flush();
@@ -930,6 +937,7 @@ export class App {
       else this.table.setHighlights([], []);
       this.table.setDragEnabled(ready);
       this.table.setDiceSelectable(p.kind === 'roll' && p.player === me && rerollsLeft(g) > 0);
+      this.table.setAgendaReady(p.kind === 'drawAgenda' && p.player === me);
     } catch (e) {
       console.warn(e);
     }
@@ -1039,7 +1047,7 @@ export class App {
     // the counter drops the moment you start an action, not once its animation has played
     const newest = this.incoming ?? this.state;
     const live = newest && newest.turn === g.turn ? { actionsLeft: newest.actionsLeft, moveLeft: newest.moveLeft ?? 0 } : { actionsLeft: g.actionsLeft, moveLeft: g.moveLeft ?? 0 };
-    const hudKey = [busy, live.actionsLeft, live.moveLeft, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log, fold.track,
+    const hudKey = [busy, live.actionsLeft, live.moveLeft, this.emoteOpen, this.agendaOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log, fold.track,
       trade ? `${trade.open}:${trade.target}:${trade.targets.map((t) => `${t.seat}${t.packFull}`).join()}` : '-',
       tip?.step ?? -1, [...away].join(), !!this.room].join('|');
     // the card you just finished (left the market, picked a sigil, accepted a roll...) closes at once, not after the
@@ -1079,6 +1087,7 @@ export class App {
       ptt: this.profile.settings.pushToTalk,
       busy,
       emoteOpen: this.emoteOpen,
+      agendaOpen: this.agendaOpen,
       zoom,
       away,
       fold,
@@ -1087,6 +1096,7 @@ export class App {
       act: (a) => this.act(a),
       emote: (e) => this.emote(e),
       toggleEmotes: () => { this.emoteOpen = !this.emoteOpen; this.renderGame(); },
+      setAgendaView: (open) => { this.agendaOpen = open; this.renderGame(); },
       micClick: () => void this.micClick(),
       menu: () => this.openPause(),
       setZoom: (t) => {
@@ -1351,9 +1361,10 @@ export class App {
           e.stopImmediatePropagation();
           return;
         }
-        if (this.emoteOpen || this.tradeOpen) {
+        if (this.emoteOpen || this.tradeOpen || this.agendaOpen) {
           this.emoteOpen = false;
           this.tradeOpen = false;
+          this.agendaOpen = false;
           this.renderGame();
           return;
         }
@@ -1435,6 +1446,10 @@ export class App {
     const tt = t as { onEnemyHover?: (uid: number | null) => void; onSpaceHover?: (p: Pos | null) => void; onHover?: (h: Hex | null) => void };
     tt.onEnemyHover = (uid) => { this.hoverEnemy = uid; this.showHoverCard(); };
     t.onOmenHover = (o) => { this.hoverOmen = o; this.showHoverCard(); };
+    t.onOmenClick = () => {
+      const p = this.shown?.pending;
+      if (p?.kind === 'drawAgenda' && p.player === this.mySeat) this.act({ a: 'drawAgenda' });
+    };
     tt.onSpaceHover = (p) => { this.spaceHoverSeen = true; this.hoverSpace = p; this.showHoverCard(); };
     const prevHover = tt.onHover;
     tt.onHover = (hx) => { prevHover?.(hx); this.hoverHex = hx; this.showHoverCard(); };

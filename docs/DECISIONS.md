@@ -93,3 +93,9 @@
   SAVE_VERSION 5). It is one extra reroll on any roll, used only after that roll's own rerolls run out, then spent;
   camping again restores it, never more than one. Shown as a blue badge by your traits and in the reroll button
   ("2 left, 1 from Well Rested"). Bots use it like any reroll.
+- **D26 Result cards list gains and costs; agendas are drawn by hand; read your hand** (owner's requests,
+  2026-12-12): a result card keeps the effects it ran (`pending.result.effects`) and lists them under the story,
+  gains in green and costs in red. Agenda cards won (quests, encounters) are owed (`PlayerState.agendasOwed`,
+  SAVE_VERSION 6) and become a `drawAgenda` prompt after the result: the agenda pile by your right hand glows and a
+  click on it draws one (the log steps aside while you draw, since it can cover the pile). Bots draw at once.
+  Clicking your agenda hand lays every card out large to read (Esc, Close or a click outside closes it).

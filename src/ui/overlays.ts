@@ -1,13 +1,13 @@
 // Cards over the table for whatever the game is waiting on: encounters, dice rolls, results, the shop, level ups,
 // discards. Built from GameState.pending; only the named player gets live buttons, everyone else sees it read-only.
 import { ABILITY_TEXT, agendaDetail, enemyDetail, enemyFigure, itemDetail, itemLines, needText, withDetail } from './details';
-import type { Action, DieFace, GameState, Sigil, Zone } from '../core/types';
+import type { Action, DieFace, Effect, GameState, Sigil, Zone } from '../core/types';
 import { starsForTest } from '../data/balance';
 import { bodyFigure, fightDieView, partsOf, partsText, type DieView } from './body';
 import type { Content } from '../data';
 import { btn, h } from './dom';
 import { sigilBadge } from './menus';
-import { countRoll, effectsText, optionViews, plural, sigilName } from './words';
+import { countRoll, effectText, optionViews, plural, sigilName } from './words';
 
 export interface OverlayCtx {
   g: GameState;
@@ -49,6 +49,7 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
   // small plain note under the faction track so the board stays visible.
   if (p.player !== mySeat && p.kind !== 'roll' && p.kind !== 'encounter' && p.kind !== 'result') {
     const what = p.kind === 'shop' ? 'browsing the market'
+      : p.kind === 'drawAgenda' ? 'drawing an agenda card'
       : p.kind === 'levelUp' ? 'growing stronger'
       : 'sorting their pack';
     return h('div', { class: 'overlay peek' }, h('div', { class: 'peek-panel', role: 'status' },
@@ -80,10 +81,20 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
         })),
         waiting);
     }
-    case 'result':
+    case 'result': {
+      const gains = resultLines(p.effects, c);
       return card('result', p.player !== mySeat ? h('div', { class: 'deck-label small' }, who(g, p.player)) : null,
         h('h2', { class: 'display' }, p.title), h('p', { class: 'story' }, p.text),
+        gains.length ? h('ul', { class: 'result-effects', 'aria-label': 'What it gave and cost' }, ...gains.map((l) => h('li', { class: l.tone }, l.text))) : null,
         mine ? btn('Continue', () => x.act({ a: 'continue' }), { cls: 'primary' }) : waiting);
+    }
+    case 'drawAgenda': {
+      // not a card over the table: the agenda pile itself must stay clickable
+      const owed = g.players[p.player]?.agendasOwed ?? 1;
+      return h('div', { class: 'overlay peek' }, h('div', { class: 'peek-panel draw-prompt', role: 'status' },
+        h('b', null, owed > 1 ? `You won ${owed} agenda cards.` : 'You won an agenda card.'),
+        ` Click the glowing agenda pile on the table to draw ${owed > 1 ? 'each one' : 'it'}.`));
+    }
     case 'roll':
       return rollPanel(x, p, mine, waiting);
     case 'shop': {
@@ -128,6 +139,21 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
     }
   }
   return null;
+}
+
+/** A result's effects as lines for the card, each marked a gain (good), a cost (bad) or neither. */
+const GOOD = new Set(['xp', 'heal', 'cleanse', 'item', 'itemDraw', 'agenda', 'sigil', 'perk', 'trait', 'movement', 'stride']);
+const BAD = new Set(['damage', 'wild', 'loseItem', 'spawn', 'endTurn', 'questFail']);
+export function resultLines(list: Effect[] | undefined, c: Content): { text: string; tone: 'good' | 'bad' | '' }[] {
+  const out: { text: string; tone: 'good' | 'bad' | '' }[] = [];
+  for (const e of list ?? []) {
+    let text = effectText(e, c);
+    if (!text) continue;
+    if (e.k === 'agenda') text += `: click the agenda pile to draw ${e.n > 1 ? 'them' : 'it'}`;
+    const tone = e.k === 'glimmer' ? (e.n >= 0 ? 'good' : 'bad') : GOOD.has(e.k) ? 'good' : BAD.has(e.k) ? 'bad' : '';
+    out.push({ text: text[0]!.toUpperCase() + text.slice(1), tone });
+  }
+  return out;
 }
 
 type RollPending = Extract<GameState['pending'], { kind: 'roll' }>;

@@ -708,8 +708,28 @@ describe('quests', () => {
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.quests[0]!.done).toBe(true);
     expect(g.players[0]!.questsDone).toBe(1);
-    expect(g.players[0]!.agendas).toHaveLength(1 + QUEST_AGENDA_DRAW); // completing a quest draws agendas
+    // completing a quest wins agenda cards: you draw each by clicking the pile
+    expect(g.players[0]!.agendasOwed).toBe(QUEST_AGENDA_DRAW);
+    expect(g.pending).toEqual({ kind: 'drawAgenda', player: 0 });
+    expect(err(g, 0, { a: 'endTurn' })).toMatch(/agenda pile/);
+    for (let i = 0; i < QUEST_AGENDA_DRAW; i++) g = ok(g, 0, { a: 'drawAgenda' });
+    expect(g.players[0]!.agendas).toHaveLength(1 + QUEST_AGENDA_DRAW);
+    expect(g.players[0]!.agendasOwed).toBe(0);
+    expect(g.events.some((e) => e.e === 'agendaDrawn')).toBe(true);
     expect(g.players[0]!.glimmer).toBe(gl + 2);
+  });
+
+  it('a result card carries what the choice gave and cost', () => {
+    let g = start(2);
+    g.turn = 1;
+    g.players[1]!.hex = iconSpace('grove', 'wild');
+    g.decks.wild = ['w1'];
+    g = ok(g, 1, { a: 'encounter', deck: 'wild' });
+    const card = fixtureContent().encounters.w1!;
+    const i = card.options.findIndex((o) => !o.test && !o.req && o.effects.some((e) => e.k !== 'questStep' && e.k !== 'flag'));
+    if (i < 0) return; // the fixture card has no plain option
+    g = ok(g, 1, { a: 'choose', option: i });
+    expect(g.pending).toMatchObject({ kind: 'result', effects: card.options[i]!.effects });
   });
 });
 
@@ -1181,10 +1201,10 @@ describe('enemy attacks are fights', () => {
   it('a version 4 save has nobody Well Rested', () => {
     const old = JSON.parse(JSON.stringify(start(2)));
     old.version = 4;
-    for (const p of old.players) delete p.rested;
+    for (const p of old.players) { delete p.rested; delete p.agendasOwed; }
     const back = migrate(JSON.stringify(old))!;
     expect(back.version).toBe(SAVE_VERSION);
-    expect(back.players.every((p) => p.rested === false)).toBe(true);
+    expect(back.players.every((p) => p.rested === false && p.agendasOwed === 0)).toBe(true);
   });
 
   it('a version 2 save gains an empty attack queue', () => {

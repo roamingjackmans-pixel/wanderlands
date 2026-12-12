@@ -321,6 +321,7 @@ export function newGame(opts: SetupOptions): GameState {
       bot: !!o.bot,
       defeats: 0,
       rested: false,
+      agendasOwed: 0,
     };
     if (w) {
       // take the starting sigil out of the bag
@@ -708,11 +709,9 @@ function completeQuest(g: GameState, id: string, seat: number): void {
   if (p) drawAgendasTo(g, p, B.QUEST_AGENDA_DRAW);
 }
 
+/** Agenda cards won: owed until the player draws each one from the pile (a 'drawAgenda' prompt, see settle). */
 function drawAgendasTo(g: GameState, p: PlayerState, n: number): void {
-  for (let i = 0; i < n; i++) {
-    const a = drawAgenda(g);
-    if (a) p.agendas.push(a);
-  }
+  if (n > 0) p.agendasOwed += n;
 }
 
 function setQuestStep(g: GameState, id: string, step: number, seat: number): void {
@@ -1008,7 +1007,7 @@ function finishOption(g: GameState, seat: number, card: EncounterCard, opt: Enco
   // resolved: removed unless keep (kept cards go to the bottom of their deck)
   if (card.keep && card.deck !== 'library' && !g.decks[card.deck].includes(card.id)) g.decks[card.deck].push(card.id);
   const after = g.pending as Pending;
-  if (after.kind === 'none') g.pending = { kind: 'result', player: seat, title: card.title, text };
+  if (after.kind === 'none') g.pending = { kind: 'result', player: seat, title: card.title, text, ...(effects.length ? { effects: structuredClone(effects) } : {}) };
   else if (after.kind !== 'gameOver') {
     ev(g, { e: 'story', title: card.title, text });
     log(g, seat, text);
@@ -1291,6 +1290,9 @@ function settle(g: GameState): void {
       } else if (p.inventory.length > B.INVENTORY) {
         g.pending = { kind: 'discard', player: p.seat, what: 'item' };
         prompted = true;
+      } else if (p.agendasOwed > 0) {
+        g.pending = { kind: 'drawAgenda', player: p.seat };
+        prompted = true;
       } else if (p.agendas.length > B.AGENDA_HAND) {
         g.pending = { kind: 'discard', player: p.seat, what: 'agenda' };
         prompted = true;
@@ -1391,6 +1393,18 @@ function step(g: GameState, seat: number, act: Action): string | null {
         return null;
       case 'shop':
         return shopAction(g, p, pend, act);
+      case 'drawAgenda': {
+        if (act.a !== 'drawAgenda') return 'Draw your agenda card: click the agenda pile.';
+        g.pending = { kind: 'none' };
+        const a = drawAgenda(g);
+        if (a) {
+          p.agendas.push(a);
+          p.agendasOwed--;
+          ev(g, { e: 'agendaDrawn', seat });
+          log(g, seat, `${p.name} draws an agenda card.`);
+        } else p.agendasOwed = 0; // nothing left to draw anywhere
+        return null;
+      }
       case 'levelUp': {
         if (act.a !== 'pickSigil') return 'Pick a sigil.';
         if (!pend.choices.includes(act.sigil)) return 'Not one of the choices.';
