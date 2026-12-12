@@ -68,6 +68,8 @@ export const WOUND_DAMAGE_PER_LEVEL = 1;
  */
 export const ENEMY_STEPS = 1;
 export const SWIFT_STEPS = 2;
+/** An omen refills an empty lair of the kinds it names only while fewer than this many of that kind are on the board. */
+export const OMEN_SPAWN_CAP = 4;
 
 /** After a defeat, if wildmagic alone would still fill the bar, it drops to maxHp − this (keeps the game friendly). */
 export const DEFEAT_WILD_GAP = 4;

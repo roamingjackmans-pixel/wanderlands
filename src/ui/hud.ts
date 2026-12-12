@@ -32,6 +32,8 @@ export interface Avail {
   camp: boolean;
   /** a shop is on your space: Visit the market */
   shop?: boolean;
+  /** an unallied enemy shares your space (no camp, market, encounters or quests) */
+  blocked?: boolean;
 }
 
 export interface HudCtx {
@@ -285,7 +287,8 @@ export function renderHud(x: HudCtx): HTMLElement {
       a.camp ? btn('Camp', () => x.act({ a: 'camp' }), { disabled: out, title: 'Rest: recover health and trade with wanderers here' }) : null,
       x.trade ? btn('Trade', () => x.setTrade(!x.trade!.open), { cls: x.trade.open ? 'on' : '', title: 'Give items or glimmer to a wanderer on your tile (free while camping)' }) : null,
       btn('End turn', () => x.act({ a: 'endTurn' }), { cls: out ? 'primary' : '' }),
-      h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? `Drag your piece or click a glowing gold spot to move (up to ${MOVE_SPACES} spaces); click a blue-ringed dark tile to explore. Wheel or Z to zoom.` : 'Wheel or Z to zoom.')]);
+      a.blocked ? h('span', { class: 'hint small blocked-note' }, 'An enemy shares your space: no camp, market, encounters or quests until you fight it or move away.') : null,
+      h('span', { class: 'hint small muted' }, a.move.length || a.explore.length ? `Drag your piece or click a glowing gold spot to move (${MOVE_SPACES} movement per move action); click a blue-ringed dark tile to explore. Wheel or Z to zoom.` : 'Wheel or Z to zoom.')]);
   } else if (myTurn && !pendingNone) {
     bar.append(h('span', { class: 'small muted' }, 'Finish the card in front of you.'));
   } else {

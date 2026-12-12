@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type { EnemyDef, SpaceIcon, TileDef } from '../core/types';
 import { insideHex, localSpaces, regionAt, regionField, spaceFeatures, type SpaceFeature } from '../core/spaces';
-import { badgeFace, drawEnemyIcon } from './classIcons';
+import { badgeFace, classBody, drawEnemyIcon, type ClassSymbol } from './classIcons';
 
 /** Region raster size (per tile) and painted top texture size. */
 export const RN = 256;
@@ -78,7 +78,7 @@ export function regionMap(def: TileLike, rh: number, N = RN): RegionMap {
 // ---------------------------------------------------------------------------------------------------- badges
 type Badge = SpaceIcon | 'shop' | 'lair';
 const BADGE_BG: Record<Exclude<Badge, 'lair'>, string> = { town: '#e0b85a', shop: '#4aa89a', wild: '#6aa84a', crypt: '#8a76b8' };
-function drawBadge(c: CanvasRenderingContext2D, b: Badge, x: number, y: number, r: number, lairBody?: EnemyDef['look']['body']): void {
+function drawBadge(c: CanvasRenderingContext2D, b: Badge, x: number, y: number, r: number, lairBody?: ClassSymbol): void {
   // an enemy lair: the shared class badge (the omen cards and the HUD paint the very same one)
   if (b === 'lair') { drawEnemyIcon(c, lairBody, x, y, r); return; }
   c.save();
@@ -208,7 +208,7 @@ export function paintTileTop(def: TileDef, terrain: HTMLCanvasElement, rh: numbe
     const r = list.length > 1 ? R0 * 0.86 : R0;
     list.forEach((k, i) => {
       const dx = list.length > 1 ? (i - 0.5) * r * 2.1 : 0;
-      drawBadge(c, k, toPx(b.x) + dx, toPx(b.y), r, k === 'lair' && f.lair ? enemies?.[f.lair]?.look.body : undefined);
+      drawBadge(c, k, toPx(b.x) + dx, toPx(b.y), r, k === 'lair' && f.lair ? classBody(f.lair, enemies) : undefined);
     });
   });
   const t = new THREE.CanvasTexture(cv);

@@ -218,6 +218,7 @@ button.tag { cursor: pointer; min-height: 30px; }
 .top .turn.mine { color: var(--brass-hi); }
 .actions-left { margin-left: 10px; font: 600 .85em var(--sans); color: var(--brass-hi); }
 .option .oflavor { display: block; font-style: italic; opacity: .85; margin: 2px 0; }
+.blocked-note { color: #ffb09a; font-weight: 600; }
 .move-left { font: 600 .85em var(--sans); color: #9be0a8; }
 .actionbar .move-left { margin-right: 6px; }
 .track-mini { text-align: center; font: 600 .95em var(--sans); margin-top: 2px; }

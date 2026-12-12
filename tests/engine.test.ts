@@ -8,7 +8,7 @@ vi.mock('../src/data/index', () => ({
 }));
 
 import {
-  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves, movePerAction,
+  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves, movePerAction, blockedHere,
   newGame, registerContent, runEffects, spaceGraph, teamInfluence, goalFor,
 } from '../src/core/engine';
 import { migrate, SAVE_VERSION } from '../src/core/save';
@@ -787,6 +787,47 @@ describe('end of round and factions', () => {
     expect(g.enemies[0]!.hex).toEqual(P('start', 0));
     expect(g.events.filter((e) => e.e === 'enemyMove')).toHaveLength(SWIFT_STEPS);
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 3, seat: 0, ranged: false });
+  });
+
+  it('an omen refills the empty lairs of its classes on face-up tiles (awake), never flipping a tile', () => {
+    let g = start(1, 'solo');
+    standTouching(g, 0, h(1, -1));
+    g = ok(g, 0, { a: 'explore', hex: h(1, -1) }); // the tower: a wolf lair
+    g.enemies = []; // its wolf is gone
+    const faceDown = g.tiles.filter((t) => !t.faceUp).length;
+    g.decks.agendas = ['f1', 'f1']; // names wolves
+    g = ok(g, 0, { a: 'endTurn' });
+    if (g.moveLeft) g = ok(g, 0, { a: 'endTurn' });
+    const wolf = g.enemies.find((e) => e.kind === 'wolf');
+    expect(wolf).toBeTruthy();
+    expect(wolf!.active).toBe(true);
+    expect(g.events.some((e) => e.e === 'enemySpawn')).toBe(true);
+    expect(g.tiles.filter((t) => !t.faceUp).length).toBe(faceDown);
+    // a lair whose kind still stands on its tile is not refilled
+    let g2 = start(1, 'solo');
+    standTouching(g2, 0, h(1, -1));
+    g2 = ok(g2, 0, { a: 'explore', hex: h(1, -1) });
+    g2.decks.agendas = ['f1'];
+    const before = g2.enemies.filter((e) => e.kind === 'wolf').length;
+    g2 = ok(g2, 0, { a: 'endTurn' });
+    expect(g2.enemies.filter((e) => e.kind === 'wolf').length).toBe(before);
+  });
+
+  it('any unallied enemy on your space, awake or not, blocks camp, the market, encounters and quests', () => {
+    let g = start(1, 'solo');
+    g.players[0]!.damage = 4;
+    g.enemies.push({ uid: 9, kind: 'rat', hex: { ...g.players[0]!.hex }, active: false });
+    const av = availableActions(g, 0);
+    expect(av.camp).toBe(false);
+    expect(av.shop).toBe(false);
+    expect(av.encounter).toEqual([]);
+    expect(av.quests).toEqual([]);
+    expect(av.fight).toContain(9);
+    expect(err(g, 0, { a: 'camp' })).toMatch(/enemy here/);
+    expect(blockedHere(g, 0)).toBe(true);
+    // moving away is always allowed
+    g = ok(g, 0, { a: 'move', to: legalMoves(g, 0)[0]! });
+    expect(blockedHere(g, 0)).toBe(false);
   });
 
   it('special enemies answer to their omen class', () => {

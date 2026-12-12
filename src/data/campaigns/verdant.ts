@@ -1135,7 +1135,6 @@ export const VERDANT: CampaignDef = {
       side: 0, at: 6, title: 'The Surveyors Light Their Lamps',
       text: 'Conclave survey-lamps blaze across the north. The old vaults and the pit of the Engine are mapped for all to see, and guarded.',
       effects: [
-        { k: 'reveal', tag: 'vault' }, { k: 'reveal', tag: 'engine' },
         { k: 'spawn', enemy: 'faction0', where: 'tag', tag: 'colossus' },
       ],
     },
@@ -1151,7 +1150,7 @@ export const VERDANT: CampaignDef = {
     {
       side: 1, at: 3, title: 'The Thornwall Walks',
       text: 'The great hedge uproots itself and strides north. Thornknights ride in its shadow, and the way to the Heartgrove opens.',
-      effects: [{ k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'thornwall' }, { k: 'reveal', tag: 'grove' }],
+      effects: [{ k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'thornwall' }, ],
     },
     {
       side: 1, at: 6, title: 'Spring Without Permission',
@@ -1166,7 +1165,6 @@ export const VERDANT: CampaignDef = {
       side: 1, at: 9, title: 'The Wyrm Turns Over',
       text: 'Ondrel rolls over in its sleep, and the whole south-west shrugs with it. The moss creeps all the way to Cogsbridge.',
       effects: [
-        { k: 'reveal', tag: 'wyrmden' },
         { k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'mossgate' },
         { k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'rivetfield' },
       ],

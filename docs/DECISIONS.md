@@ -67,3 +67,12 @@
   failing brings shows only afterwards.
 - **D20 Dice colour** (owner's request): each avatar picks a dice colour; the shared dice repaint in the roller's
   colour (one atlas per colour, made once). After a roll is accepted the dice slide back in front of the roller.
+- **D21 Omens fill empty lairs; no automatic flips; enemies block your space** (owner's requests, 2026-12-12):
+  an omen first spawns, awake, an enemy at every lair of the kinds it names on a face-up tile where none of that kind
+  stands on the tile (while fewer than OMEN_SPAWN_CAP of the kind are out), then all of them act. Tiles are never
+  flipped by the game itself: faction power events lost their reveals, and an event that sends an enemy to a facedown
+  tile stands it on the tile's back. Only a player's explore, story choice or teleport flips tiles. Each omen class
+  has its own lair symbol in every campaign (beasts claws, raiders blades, horrors their body's symbol, the first
+  faction a shield, the second a flame): before, raiders and both factions shared the crossed blades. Any unallied
+  enemy on your space, awake or dormant, blocks camp, the market, encounters and quest actions; you can still fight
+  or move away.

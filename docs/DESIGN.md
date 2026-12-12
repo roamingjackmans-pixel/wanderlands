@@ -111,7 +111,8 @@ three dice (12.5% before rerolls).
 - **End of round** (after every seat has played): an **activation**.
   1. Draw the top agenda card as the **omen**. Its omen list names enemy classes: beast, raider, horror, faction0,
      faction1. Campaign specials answer to one of them (`omenClass`: bosses mostly horror). Every enemy of those classes on
-     the board wakes (stands up) and acts; **no other enemy acts**, awake or not. If none of those kinds are on the
+     the board wakes (stands up) and acts; **no other enemy acts**, awake or not. First, every **empty lair** of those
+     kinds on a face-up tile (none of its kind on that tile) gets a new enemy, awake, which acts with the rest. If none of those kinds are on the
      board, nothing happens, but the omen is still shown (`Omen: … — no Glass-tusk Boars on the board`).
   2. Each of them, oldest first, picks a **target**: the nearest wanderer it does not ignore, counted in steps on the
      enemy movement graph (enemies ignore terrain costs). Ties go to the wanderer with the **least HP left** (max HP −

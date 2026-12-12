@@ -525,7 +525,7 @@ const powerEvents: PowerEvent[] = [
   {
     side: 0, at: 6, title: 'Bottled Weather',
     text: 'The Guild starts selling storms by the jar. Some jars break. The sky turns a profitable shade of violet.',
-    effects: [{ k: 'reveal', tag: 'guild' }, { k: 'spawn', enemy: 'faction0', where: 'tag', tag: 'still-yard' }, { k: 'everyone', effects: [{ k: 'wild', n: 1 }] }],
+    effects: [{ k: 'spawn', enemy: 'faction0', where: 'tag', tag: 'still-yard' }, { k: 'everyone', effects: [{ k: 'wild', n: 1 }] }],
   },
   {
     side: 0, at: 9, title: 'The Grand Distillation',
@@ -534,8 +534,8 @@ const powerEvents: PowerEvent[] = [
   },
   {
     side: 1, at: 3, title: 'Smoke on the Horizon',
-    text: 'Warden bonfires light up the western hills. Every Warden outpost is suddenly very easy to see, and very busy.',
-    effects: [{ k: 'reveal', tag: 'wardens' }, { k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'grey-mile' }],
+    text: 'Warden bonfires light up the western hills. Every Warden outpost is suddenly very busy.',
+    effects: [{ k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'grey-mile' }],
   },
   {
     side: 1, at: 6, title: 'The Purge of Mossbottom',

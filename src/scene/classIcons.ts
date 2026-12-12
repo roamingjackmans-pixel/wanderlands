@@ -7,24 +7,41 @@
 import type { EnemyDef } from '../core/types';
 
 export type EnemyBody = EnemyDef['look']['body'];
+/** A class symbol: a body's symbol, or one of the two faction emblems (shield, flame). */
+export type ClassSymbol = EnemyBody | 'shield' | 'flame';
 
 /** The dark red badge face behind a lair symbol. */
 export const LAIR_BG = '#3a1414';
 const LAIR_RING = '#c04a2a';
 const LAIR_INK = '#f0d8b0';
 
-/** The body whose symbol stands for an omen class (or any enemy id) in this campaign; undefined: claw marks. */
-export function classBody(cls: string, enemies: Record<string, EnemyDef> | undefined): EnemyBody | undefined {
-  return enemies?.[cls]?.look.body;
+/**
+ * The symbol of an omen class, or of any enemy id (it shows its omen class's symbol), so lairs and omen cards always
+ * agree and no two classes of a campaign share one: beasts claw marks, raiders crossed blades, horrors their own
+ * body's symbol (a skull if that would clash), the first faction a shield and the second a flame. undefined: claws.
+ */
+export function classBody(cls: string, enemies: Record<string, EnemyDef> | undefined): ClassSymbol | undefined {
+  const k = enemies?.[cls]?.omenClass ?? cls;
+  if (k === 'faction0') return 'shield';
+  if (k === 'faction1') return 'flame';
+  if (k === 'raider') return 'humanoid';
+  if (k === 'beast') return undefined;
+  if (k === 'horror') {
+    const b = enemies?.horror?.look.body;
+    return b && b !== 'humanoid' && b !== 'beast' ? b : 'undead';
+  }
+  return enemies?.[k]?.look.body;
 }
 
 /**
  * Just the symbol, in a 60×60 frame centred on the origin (the badge's face is radius 30 there). Ink and line style
  * are set by the caller; `bg` is the badge face colour (cut-outs such as eye sockets use it).
  */
-export function drawClassSymbol(c: CanvasRenderingContext2D, body: EnemyBody | undefined, bg = LAIR_BG): void {
+export function drawClassSymbol(c: CanvasRenderingContext2D, body: ClassSymbol | undefined, bg = LAIR_BG): void {
   c.lineWidth = 4.5;
   switch (body) {
+    case 'shield': c.beginPath(); c.moveTo(0, -17); c.lineTo(14, -11); c.quadraticCurveTo(14, 8, 0, 17); c.quadraticCurveTo(-14, 8, -14, -11); c.closePath(); c.fill(); c.fillStyle = bg; c.fillRect(-1.8, -11, 3.6, 22); c.fillRect(-9, -3, 18, 3.6); break;
+    case 'flame': c.beginPath(); c.moveTo(0, -18); c.bezierCurveTo(6, -8, 14, -2, 12, 7); c.bezierCurveTo(10, 15, 3, 17, 0, 17); c.bezierCurveTo(-3, 17, -10, 15, -12, 7); c.bezierCurveTo(-13, 0, -7, -3, -5, -9); c.bezierCurveTo(-3, -4, -1, -3, 0, -18); c.fill(); c.fillStyle = bg; c.beginPath(); c.moveTo(0, 2); c.bezierCurveTo(4, 6, 5, 10, 0, 13); c.bezierCurveTo(-5, 10, -4, 6, 0, 2); c.fill(); break;
     case 'undead': c.beginPath(); c.arc(0, -3, 12, 0, Math.PI * 2); c.fill(); c.fillRect(-7, 6, 14, 8); c.fillStyle = bg; c.beginPath(); c.arc(-4.5, -3, 3.5, 0, Math.PI * 2); c.arc(4.5, -3, 3.5, 0, Math.PI * 2); c.fill(); c.fillRect(-1, 8, 2, 6); break;
     case 'golem': c.fillRect(-12, -12, 24, 24); c.fillStyle = '#5ac0ff'; c.fillRect(-2, -9, 4, 18); c.fillRect(-8, -2, 16, 4); break;
     case 'blob': c.beginPath(); c.moveTo(0, -17); c.bezierCurveTo(10, -4, 14, 4, 12, 9); c.arc(0, 8, 12, 0.1, Math.PI - 0.1); c.bezierCurveTo(-14, 4, -10, -4, 0, -17); c.fill(); break;
@@ -51,7 +68,7 @@ export function badgeFace(c: CanvasRenderingContext2D, x: number, y: number, r: 
 }
 
 /** An enemy's lair badge (exactly as painted on the tiles), radius r at (x, y). */
-export function drawEnemyIcon(c: CanvasRenderingContext2D, body: EnemyBody | undefined, x: number, y: number, r: number): void {
+export function drawEnemyIcon(c: CanvasRenderingContext2D, body: ClassSymbol | undefined, x: number, y: number, r: number): void {
   c.save();
   badgeFace(c, x, y, r, LAIR_BG, LAIR_RING);
   c.fillStyle = LAIR_INK; c.strokeStyle = LAIR_INK; c.lineCap = 'round'; c.lineJoin = 'round';
@@ -66,7 +83,7 @@ export function drawClassIcon(c: CanvasRenderingContext2D, cls: string, enemies:
 
 const urls = new Map<string, string>();
 /** The badge as a PNG data URL for the DOM (cached per body and size). Empty string where there is no canvas. */
-export function classIconURL(body: EnemyBody | undefined, px = 64): string {
+export function classIconURL(body: ClassSymbol | undefined, px = 64): string {
   const k = `${body ?? ''}|${px}`;
   const hit = urls.get(k);
   if (hit !== undefined) return hit;

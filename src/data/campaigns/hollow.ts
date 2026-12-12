@@ -1084,7 +1084,6 @@ export const HOLLOW: CampaignDef = {
       text: 'The League pours brine into every well to keep the dead down. Everyone feels cleaner and slightly salty. The Ledger Vault is opened for an audit.',
       effects: [
         { k: 'everyone', effects: [{ k: 'cleanse', n: 2 }] },
-        { k: 'reveal', tag: 'ledger' },
         { k: 'spawn', enemy: 'faction0', where: 'tag', tag: 'pilgrims' },
       ],
     },
@@ -1092,7 +1091,6 @@ export const HOLLOW: CampaignDef = {
       side: 0, at: 9, title: 'The Great Kettle Is Lit',
       text: 'The League hauls a kettle the size of a chapel to the crater\'s edge and starts boiling brine down into it. The whole north-east glows, and the wardens march to the rim.',
       effects: [
-        { k: 'reveal', tag: 'crater' },
         { k: 'spawn', enemy: 'faction0', where: 'tag', tag: 'rim' },
         { k: 'everyone', effects: [{ k: 'heal', n: 3 }] },
       ],
@@ -1111,7 +1109,6 @@ export const HOLLOW: CampaignDef = {
       effects: [
         { k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'mourning' },
         { k: 'spawn', enemy: 'faction1', where: 'tag', tag: 'tallowfield' },
-        { k: 'reveal', tag: 'ossuary' },
       ],
     },
     {

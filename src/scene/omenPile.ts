@@ -8,11 +8,11 @@ import * as THREE from 'three';
 import type { GameEvent, GameState } from '../core/types';
 import { omenClassOf } from '../core/engine';
 import type { Content } from '../data';
-import { classBody, drawEnemyIcon, type EnemyBody } from './classIcons';
+import { classBody, drawEnemyIcon, type ClassSymbol } from './classIcons';
 import { TABLE_Y, clamp, easeOut, hexStr, lerp, seatAngle, smooth } from './util';
 
 // ------------------------------------------------------------------------------------------------ what a card shows
-export interface OmenClassView { cls: string; name: string; body?: EnemyBody; none: boolean; faction?: string }
+export interface OmenClassView { cls: string; name: string; body?: ClassSymbol; none: boolean; faction?: string }
 export interface OmenView { agenda: string; title: string; text: string; classes: OmenClassView[] }
 
 type OmenEvent = Pick<Extract<GameEvent, { e: 'omen' }>, 'agenda' | 'kinds' | 'activates'>;

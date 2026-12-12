@@ -162,6 +162,18 @@ function ignores(g: GameState, e: EnemyState, p: PlayerState): boolean {
   return alignment(g, p) === def.side;
 }
 
+/**
+ * Every enemy on a space that is not allied with this player, awake or dormant: while any is there you cannot camp,
+ * trade at the market, take an encounter or do a quest action there (fight it or move away).
+ */
+function blockersHere(g: GameState, at: Pos, p: PlayerState): EnemyState[] {
+  return g.enemies.filter((e) => samePos(e.hex, at) && !ignores(g, e, p));
+}
+export function blockedHere(g: GameState, seat: number): boolean {
+  const p = g.players[seat];
+  return !!p && blockersHere(g, p.hex, p).length > 0;
+}
+
 /** Active enemies on a space that are hostile to this player. */
 function hostileHere(g: GameState, at: Pos, p: PlayerState): EnemyState[] {
   return g.enemies.filter((e) => e.active && samePos(e.hex, at) && !ignores(g, e, p));
@@ -383,6 +395,29 @@ function spawnEnemy(g: GameState, kind: string, at: Pos, active: boolean): void 
   ev(g, { e: 'enemySpawn', uid });
 }
 
+/**
+ * An omen's classes fill their empty lairs: on every face-up tile, each lair of an enemy kind the omen names gets a new
+ * enemy of that kind, awake, if none of that kind stands anywhere on the tile, while fewer than OMEN_SPAWN_CAP of the
+ * kind are on the board. Returns how many appeared.
+ */
+function omenSpawns(g: GameState, classes: string[]): number {
+  if (!classes.length) return 0;
+  const c = C(g);
+  let n = 0;
+  for (const t of g.tiles) {
+    if (!t.faceUp) continue;
+    const def = c.tiles[t.tile];
+    (def?.spawns ?? []).forEach((kind, i) => {
+      if (!classes.includes(omenClassOf(g, kind))) return;
+      if (g.enemies.some((e) => e.kind === kind && e.hex.q === t.hex.q && e.hex.r === t.hex.r)) return;
+      if (g.enemies.filter((e) => e.kind === kind).length >= B.OMEN_SPAWN_CAP) return;
+      spawnEnemy(g, kind, spawnAt(g, t.hex, i), true);
+      n++;
+    });
+  }
+  return n;
+}
+
 /** The space where a tile's i-th enemy appears (its last spaces, away from the icons). */
 function spawnAt(g: GameState, h: Hex, i: number): Pos {
   const t = tileAt(g, h);
@@ -529,7 +564,7 @@ export function spaceFeature(g: GameState, at: Pos): SpaceFeature | null {
 
 /** Can this wanderer open the market on their space right now (shop space, no awake hostile enemy, turn's visit unused)? */
 function canShop(g: GameState, p: PlayerState): boolean {
-  return !!spaceFeature(g, p.hex)?.shop && !g.usedEncounterThisTurn && hostileHere(g, p.hex, p).length === 0;
+  return !!spaceFeature(g, p.hex)?.shop && !g.usedEncounterThisTurn && blockersHere(g, p.hex, p).length === 0;
 }
 
 /** The encounter icon on the space a wanderer stands on (or null). */
@@ -548,6 +583,8 @@ export interface Available {
   camp: boolean;
   /** a shop is on your space: {a:'shop'} opens the market (shares the once-a-turn limit with encounters) */
   shop: boolean;
+  /** an unallied enemy shares your space: no camp, market, encounter or quest until you fight it or move away */
+  blocked?: boolean;
 }
 
 export function availableActions(g: GameState, seat: number): Available {
@@ -556,7 +593,7 @@ export function availableActions(g: GameState, seat: number): Available {
   if (!p || g.pending.kind !== 'none' || g.turn !== seat) return none;
   // out of actions but with movement left over: only moving is open
   if (g.actionsLeft <= 0) return (g.moveLeft ?? 0) > 0 ? { ...none, move: legalMoves(g, seat) } : none;
-  const safe = hostileHere(g, p.hex, p).length === 0;
+  const safe = blockersHere(g, p.hex, p).length === 0;
   const encounter: ('wild' | 'town' | 'crypt')[] = [];
   const icon = iconHere(g, seat);
   if (safe && g.usedEncounterThisTurn === false && icon && g.decks[icon].length) encounter.push(icon);
@@ -564,10 +601,11 @@ export function availableActions(g: GameState, seat: number): Available {
     move: legalMoves(g, seat),
     explore: explorable(g, seat),
     encounter,
-    quests: questsHere(g, seat),
+    quests: safe ? questsHere(g, seat) : [],
     fight: fightable(g, seat),
     camp: safe && g.campsThisTurn < B.CAMPS_PER_TURN,
     shop: canShop(g, p),
+    blocked: !safe,
   };
 }
 
@@ -855,11 +893,12 @@ function runEffect(g: GameState, seat: number, e: Effect): void {
       if (e.where === 'here') spawnEnemy(g, e.enemy, p.hex, true);
       else if (e.tag) {
         const t = nearestTileWithTag(g, tileOf(p.hex), e.tag);
-        if (t) spawnEnemy(g, e.enemy, spawnAt(g, t.hex, 0), true);
+        // a facedown tile is never flipped for it: the enemy stands on the tile's back until someone explores it
+        if (t) spawnEnemy(g, e.enemy, t.faceUp ? spawnAt(g, t.hex, 0) : spaceOn(t.hex, HIDDEN_TILE), true);
       }
       break;
     }
-    case 'reveal':
+    case 'reveal': // only ever from a choice a player made (story and quest cards), never on its own
       for (const t of g.tiles) if (!t.faceUp && c.tiles[t.tile]?.tags.includes(e.tag)) flip(g, t.hex);
       break;
     case 'teleport': {
@@ -1200,6 +1239,8 @@ function endOfRound(g: GameState): void {
     // the omen names enemy kinds: every enemy of those kinds wakes (stands up) and acts, oldest first; no one else acts
     const def = c.agendas[omen];
     const kinds = [...(def?.omen ?? [])];
+    // first the named classes gather: every empty lair of theirs on a face-up tile gets a fresh enemy (awake)
+    const spawned = omenSpawns(g, kinds);
     const acting = g.enemies.filter((e) => kinds.includes(omenClassOf(g, e.kind))).sort((a, b) => a.uid - b.uid);
     const activates: string[] = [];
     for (const e of acting) {
@@ -1213,6 +1254,7 @@ function endOfRound(g: GameState): void {
     if (!kinds.length) log(g, g.turn, `Omen: ${title} — nothing stirs.`);
     else if (!acting.length) log(g, g.turn, `Omen: ${title} — no ${names.join(' or ')} on the board.`);
     else log(g, g.turn, `Omen: ${title} — ${names.join(' and ')} stir.`);
+    if (spawned) log(g, g.turn, `${spawned === 1 ? 'One more answers' : `${spawned} more answer`} the call from an empty lair.`);
     for (const e of acting) {
       if (!g.enemies.includes(e)) continue;
       if (enemyActs(g, e)) omenEv.acted.push(e.uid);
@@ -1487,7 +1529,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
     case 'encounter': {
       if (g.usedEncounterThisTurn) return 'One encounter or shop visit per turn.';
       if (iconHere(g, seat) !== act.deck) return 'There is nothing like that on your space.';
-      if (hostileHere(g, p.hex, p).length) return 'An enemy blocks you.';
+      if (blockersHere(g, p.hex, p).length) return 'An enemy blocks you: fight it or move away.';
       const id = g.decks[act.deck].shift();
       if (!id) return 'That deck is empty.';
       g.actionsLeft--;
@@ -1498,7 +1540,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
     case 'shop': {
       if (!spaceFeature(g, p.hex)?.shop) return 'There is no shop on your space.';
       if (g.usedEncounterThisTurn) return 'One encounter or shop visit per turn.';
-      if (hostileHere(g, p.hex, p).length) return 'An enemy blocks you.';
+      if (blockersHere(g, p.hex, p).length) return 'An enemy blocks you: fight it or move away.';
       g.actionsLeft--;
       g.usedEncounterThisTurn = true;
       g.pending = { kind: 'shop', player: seat, interactions: B.SHOP_INTERACTIONS };
@@ -1507,6 +1549,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
     }
     case 'quest': {
       if (!questsHere(g, seat).includes(act.questId)) return 'Nothing to do for that quest here.';
+      if (blockersHere(g, p.hex, p).length) return 'An enemy blocks you: fight it or move away.';
       const q = g.quests.find((x) => x.id === act.questId)!;
       const tags = tileDef(g, p.hex)?.tags ?? [];
       const obj = c.quests[q.id]!.steps[q.step]!.find((o) => o.at && o.card && tags.includes(o.at))!;
@@ -1522,7 +1565,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
     }
     case 'camp': {
       if (g.campsThisTurn >= B.CAMPS_PER_TURN) return 'You have camped enough this turn.';
-      if (hostileHere(g, p.hex, p).length) return 'You cannot camp with an enemy here.';
+      if (blockersHere(g, p.hex, p).length) return 'You cannot camp with an enemy here: fight it or move away.';
       g.actionsLeft--;
       g.campsThisTurn++;
       heal(g, p, B.CAMP_HEAL);

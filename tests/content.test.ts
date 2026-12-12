@@ -226,6 +226,12 @@ describe.each(CAMPAIGNS.map((c) => [c.id, c] as const))('campaign %s', (id, camp
     for (const g of GENERIC_ENEMIES) expect(content.enemies[g]?.omenClass ?? g, g).toBe(g);
   });
 
+  it('faction power events never flip tiles (only a player choice does)', () => {
+    const effs = (list: { k: string; effects?: unknown[] }[]): string[] => list.flatMap((e) => [e.k, ...(e.effects ? effs(e.effects as never) : [])]);
+    for (const ev of campaign.powerEvents) expect(effs(ev.effects as never), ev.title).not.toContain('reveal');
+    for (const ev of campaign.powerEvents) expect(effs(ev.effects as never), ev.title).not.toContain('teleport');
+  });
+
   it('enemy abilities are known (blitz, armored, wild, ranged, loot, flee, swift)', () => {
     for (const e of campaign.enemies) for (const a of e.abilities) expect(['blitz', 'armored', 'wild', 'ranged', 'loot', 'flee', 'swift'], e.id).toContain(a);
   });

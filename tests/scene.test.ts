@@ -8,7 +8,7 @@ import { regionMap } from '../src/scene/regions';
 import { classBody, drawClassIcon, drawEnemyIcon } from '../src/scene/classIcons';
 import { omenView } from '../src/scene/omenPile';
 import { newGame } from '../src/core/engine';
-import { WANDERERS, contentFor } from '../src/data';
+import { CAMPAIGNS, WANDERERS, contentFor } from '../src/data';
 
 describe('seat layout', () => {
   it('keeps you and the far seat opposite and pulls the side seats toward the far side', () => {
@@ -175,9 +175,14 @@ describe('sculpted miniatures', async () => {
 describe('omen cards and class badges', () => {
   const c = contentFor('hollow');
   const g = newGame({ seed: 5, campaign: 'hollow', mode: 'rivals', players: [{ name: 'A', wanderer: WANDERERS[0]!.id }, { name: 'B', wanderer: WANDERERS[1]!.id }] });
-  it('a class shows the badge of the campaign enemy of that id (the same body its lairs paint)', () => {
-    for (const k of ['beast', 'raider', 'horror', 'faction0', 'faction1']) expect(classBody(k, c.enemies)).toBe(c.enemies[k]!.look.body);
-    expect(classBody('nobody', c.enemies)).toBeUndefined();
+  it('every omen class has its own symbol in every campaign; specials and lairs show their class symbol', () => {
+    for (const camp of CAMPAIGNS.map((x) => contentFor(x.id))) {
+      const syms = ['beast', 'raider', 'horror', 'faction0', 'faction1'].map((k) => classBody(k, camp.enemies) ?? 'claws');
+      expect(new Set(syms).size, camp.campaign.id).toBe(5);
+      for (const e of Object.values(camp.enemies)) expect(classBody(e.id, camp.enemies)).toBe(classBody(e.omenClass ?? e.id, camp.enemies));
+    }
+    expect(classBody('faction0', c.enemies)).toBe('shield');
+    expect(classBody('faction1', c.enemies)).toBe('flame');
   });
   it('drawClassIcon paints exactly the lair badge of that class', () => {
     const rec = (): { calls: string[]; ctx: CanvasRenderingContext2D } => {
@@ -190,7 +195,7 @@ describe('omen cards and class badges', () => {
     };
     const a = rec(), b = rec(), d = rec();
     drawClassIcon(a.ctx, 'faction1', c.enemies, 10, 20, 30);
-    drawEnemyIcon(b.ctx, 'undead', 10, 20, 30);
+    drawEnemyIcon(b.ctx, 'flame', 10, 20, 30);
     drawEnemyIcon(d.ctx, 'blob', 10, 20, 30);
     expect(a.calls).toEqual(b.calls);
     expect(a.calls).not.toEqual(d.calls);
