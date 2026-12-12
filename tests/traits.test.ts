@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, buyPrice, newGame, sellPrice } from '../src/core/engine';
+import { apply, buyPrice, newGame, sellPrice, spaceGraph } from '../src/core/engine';
 import { MAX_HP } from '../src/data/balance';
 import { TRAITS, WANDERERS, contentFor } from '../src/data';
 import { traitRuleText, wandererDetail } from '../src/ui/details';
@@ -31,8 +31,17 @@ describe('trait rules', () => {
     for (const [w, extra] of [['nib', 1], ['pell', 0]] as const) {
       const g = solo(w);
       const start = g.players[0]!.glimmer;
-      const hidden = g.tiles.find((t) => !t.faceUp && Math.abs(t.hex.q) + Math.abs(t.hex.r) + Math.abs(-t.hex.q - t.hex.r) === 2)!;
-      const r = apply(g, 0, { a: 'explore', hex: hidden.hex });
+      // stand on a start-tile space that touches a hidden tile, then flip that one
+      const graph = spaceGraph(g);
+      let hidden: { q: number; r: number } | undefined;
+      for (const [k, ns] of graph) {
+        const [q, r] = k.split(',').map(Number);
+        if (q !== 0 || r !== 0) continue;
+        const n = ns.find((x) => !g.tiles.find((t) => t.hex.q === x.q && t.hex.r === x.r)?.faceUp);
+        if (n) { g.players[0]!.hex = { q: 0, r: 0, s: Number(k.split(',')[2]) }; hidden = { q: n.q, r: n.r }; break; }
+      }
+      expect(hidden).toBeTruthy();
+      const r = apply(g, 0, { a: 'explore', hex: hidden! });
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.state.players[0]!.glimmer).toBe(start + extra);
     }

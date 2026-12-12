@@ -428,14 +428,24 @@ export function moveCost(g: GameState, seat: number, to: Pos): number | null {
   return reach(g, seat).get(posKey(to))?.cost ?? null;
 }
 
-/** Facedown tiles next to the tile you stand on (explore flips one). */
+/**
+ * Facedown tiles you may flip: only tiles that touch the space you stand on (a space on their side of a shared edge
+ * touches yours). Standing in the middle of a tile, touching no edge, you can't explore until you move to its rim.
+ */
 export function explorable(g: GameState, seat: number): Hex[] {
   const p = g.players[seat];
   if (!p) return [];
-  return neighbors(tileOf(p.hex)).filter((n) => {
+  const out: Hex[] = [];
+  const seen = new Set<string>();
+  for (const n of touching(g, p.hex)) {
     const t = tileAt(g, n);
-    return !!t && !t.faceUp;
-  });
+    if (!t || t.faceUp) continue;
+    const k = key(n);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ q: n.q, r: n.r });
+  }
+  return out;
 }
 
 function questsHere(g: GameState, seat: number): string[] {
@@ -1337,7 +1347,7 @@ function step(g: GameState, seat: number, act: Action): string | null {
       return null;
     }
     case 'explore': {
-      if (!explorable(g, seat).some((h) => same(h, act.hex))) return 'You can only explore an adjacent hidden tile.';
+      if (!explorable(g, seat).some((h) => same(h, act.hex))) return 'You can only flip a hidden tile that touches your space.';
       g.actionsLeft--;
       flip(g, act.hex);
       log(g, seat, `${p.name} reveals ${tileDef(g, act.hex)?.name ?? 'a tile'}.`);

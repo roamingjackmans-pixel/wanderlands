@@ -62,6 +62,19 @@ const faceUp = (g: GameState, p: Pos): boolean => !!g.tiles.find((t) => t.hex.q 
 const faceUpSpaces = (g: GameState): Pos[] => [...spaceGraph(g).keys()].map(fromKey).filter((p) => faceUp(g, p));
 const faceDownSpace = (g: GameState): Pos => [...spaceGraph(g).keys()].map(fromKey).find((p) => !faceUp(g, p))!;
 /** The space of a fixture tile holding this encounter icon. */
+/** The facedown tiles that touch a space (what exploring from it may flip). */
+function touchedHidden(g: GameState, p: Pos): Hex[] {
+  const out = new Map<string, Hex>();
+  for (const n of spaceGraph(g).get(key3(p)) ?? []) if (!faceUp(g, n)) out.set(`${n.q},${n.r}`, { q: n.q, r: n.r });
+  return [...out.values()];
+}
+/** Stand on a face-up space that touches this facedown tile. */
+function standTouching(g: GameState, seat: number, tile: Hex): void {
+  const at = faceUpSpaces(g).find((p) => touchedHidden(g, p).some((x) => x.q === tile.q && x.r === tile.r));
+  if (!at) throw new Error(`no face-up space touches ${tile.q},${tile.r}`);
+  g.players[seat]!.hex = at;
+}
+
 function iconSpace(tile: string, icon: 'wild' | 'town' | 'crypt'): Pos {
   return P(tile, spaceFeatures(FC.tiles[tile]!).findIndex((f) => f.icon === icon));
 }
@@ -242,19 +255,28 @@ describe('turns and actions', () => {
 
   it('explore flips an adjacent facedown tile and spawns its enemies dormant', () => {
     let g = start(1, 'solo');
-    expect(sortHex(explorable(g, 0))).toEqual(sortHex([h(1, -1), h(0, -1), h(-1, 1)]));
-    expect(err(g, 0, { a: 'explore', hex: h(2, -1) })).toMatch(/adjacent/);
+    expect(sortHex(explorable(g, 0))).toEqual(sortHex(touchedHidden(g, g.players[0]!.hex)));
+    expect(err(g, 0, { a: 'explore', hex: h(2, -1) })).toMatch(/touches your space/);
+    standTouching(g, 0, h(1, -1));
     g = ok(g, 0, { a: 'explore', hex: h(1, -1) });
     expect(g.tiles.find((t) => t.tile === 'tower')!.faceUp).toBe(true);
     expect(g.enemies).toEqual([{ uid: 1, kind: 'wolf', hex: P('tower', spawnSpace(FC.tiles.tower!, 0)), active: false }]); // its lair
     expect(g.events).toContainEqual({ e: 'flip', hex: h(1, -1) });
   });
 
-  it('explore works from any space of your tile', () => {
+  it('explore only flips facedown tiles that touch your space (not the whole tile)', () => {
     const g = start(1, 'solo');
-    g.players[0]!.hex = P('start', 3);
-    expect(sortHex(explorable(g, 0))).toEqual(sortHex([h(1, -1), h(0, -1), h(-1, 1)]));
+    for (const p of faceUpSpaces(g)) {
+      g.players[0]!.hex = p;
+      const want = touchedHidden(g, p);
+      expect(sortHex(explorable(g, 0)), key3(p)).toEqual(sortHex(want));
+      // any other facedown tile, even one next to your tile, is refused
+      for (const t of g.tiles.filter((x) => !x.faceUp && !want.some((w) => w.q === x.hex.q && w.r === x.hex.r))) {
+        expect(err(g, 0, { a: 'explore', hex: t.hex })).toMatch(/touches your space/);
+      }
+    }
   });
+
 
   it('blitz enemies strike when you move onto their space', () => {
     let g = start(1, 'solo');
@@ -328,6 +350,7 @@ describe('encounters', () => {
       const by = g.tiles.find((x) => x.faceUp && Math.abs(x.hex.q - l.hex.q) + Math.abs(x.hex.r - l.hex.r) + Math.abs(x.hex.q + x.hex.r - l.hex.q - l.hex.r) === 2);
       if (!by) continue;
       g.players[0]!.hex = { ...by.hex, s: 0 };
+      try { standTouching(g, 0, l.hex); } catch { continue; }
       const after = ok(g, 0, { a: 'explore', hex: l.hex });
       const spawned = after.enemies.filter((e) => e.hex.q === l.hex.q && e.hex.r === l.hex.r);
       expect(spawned.map((e) => e.kind), l.tile).toEqual(def.spawns);
@@ -569,6 +592,7 @@ describe('health and growth', () => {
 describe('quests', () => {
   it('quest action opens the library card, steps advance, kills complete', () => {
     let g = start(1, 'solo');
+    standTouching(g, 0, h(0, -1));
     g = ok(g, 0, { a: 'explore', hex: h(0, -1) });
     g = ok(g, 0, { a: 'move', to: legalMoves(g, 0).find((m) => m.q === 0 && m.r === -1)! }); // onto the shrine; turn ends (solo): round 2
     expect(availableActions(g, 0).quests).toEqual(['q1']);
