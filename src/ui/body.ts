@@ -68,21 +68,27 @@ export function bodyFigure(parts: Partial<Record<Zone, PartState>>, opts: { size
   return span;
 }
 
-/** One die in the panel: the face's figure (fight) or its star (test), whether it counts, and its wound. */
-export interface DieView { parts: Partial<Record<Zone, PartState>>; good: boolean; viaWeapon: boolean; wound: boolean; star: boolean; label: string }
+/** One die in the panel: the face's figure, its stars, and how many of them it deals the enemy. */
+export interface DieView { parts: Partial<Record<Zone, PartState>>; good: boolean; viaWeapon: boolean; stars: number; dealt: number; label: string }
 
-/** How each rolled die reads in a fight: struck parts the enemy can take are a hit (gold); weapon parts teal. */
+const starWord = (n: number): string => `${n} star${n === 1 ? '' : 's'}`;
+
+/**
+ * How each rolled die reads in a fight (rules: src/core/dice.ts): a starred die whose struck parts (or weapon part)
+ * the enemy can take deals its stars (gold); every star also hurts you; a blank does nothing.
+ */
 export function fightDieView(face: DieFace, weak: readonly Zone[], bonus: readonly Zone[]): DieView {
   const parts: Partial<Record<Zone, PartState>> = {};
-  for (const z of bonus) parts[z] = 'bonus';
+  if (face.stars) for (const z of bonus) parts[z] = 'bonus';
   for (const z of face.zones) parts[z] = weak.includes(z) ? 'match' : 'lit';
-  const byFace = face.zones.some((z) => weak.includes(z));
-  const byWeapon = !byFace && bonus.some((z) => weak.includes(z));
-  for (const z of bonus) if (byWeapon && weak.includes(z)) parts[z] = 'match';
+  const byFace = face.stars > 0 && face.zones.some((z) => weak.includes(z));
+  const byWeapon = face.stars > 0 && !byFace && bonus.some((z) => weak.includes(z));
+  if (byWeapon) for (const z of bonus) if (weak.includes(z)) parts[z] = 'match';
   const good = byFace || byWeapon;
-  const struck = partsText(face.zones);
-  const label = good
-    ? byWeapon ? `Hit, thanks to your weapon (${partsText(bonus.filter((z) => weak.includes(z)))})` : `Hit: strikes the ${partsText(face.zones.filter((z) => weak.includes(z)))}`
-    : `Miss: strikes the ${struck}`;
-  return { parts, good, viaWeapon: byWeapon, wound: face.wound, star: face.hit, label: `${label}${face.wound ? ' · wounds you' : ''}` };
+  const dealt = good ? face.stars : 0;
+  const label = !face.stars ? 'Blank: does nothing'
+    : good
+      ? `${starWord(face.stars)} to the enemy${byWeapon ? `, thanks to your weapon (${partsText(bonus.filter((z) => weak.includes(z)))})` : ` (strikes the ${partsText(face.zones.filter((z) => weak.includes(z)))})`} · and to you`
+      : `Miss: strikes the ${partsText(face.zones)} · its ${starWord(face.stars)} still hurt${face.stars === 1 ? 's' : ''} you`;
+  return { parts, good, viaWeapon: byWeapon, stars: face.stars, dealt, label };
 }

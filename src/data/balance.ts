@@ -2,22 +2,28 @@
 import type { DieFace, GameMode } from '../core/types';
 
 /**
- * The rune die: six faces, each a little standing figure with the body parts it strikes painted in. Every part is
- * struck by three faces (half the die); a face strikes one, two or three parts. Three faces are skill-test
- * successes (`hit`, a star) and two wound you in a fight (a claw slash).
- * Fight hits come from parts: a face hits when any of its parts is one the enemy can take (its `weak` zones).
- * Per die: an enemy open in 1 part is hit 3/6, in 2 parts 4/6 or 5/6, in 3 parts 6/6.
+ * The rune die (owner's design, D16): 2 blank faces, 3 one-star faces striking different parts, 1 two-star face
+ * striking every part but the head. Each part is struck by 2 faces.
+ * Skill test: every star is a success. Fight: a die deals its stars to the enemy if a part it strikes is one the enemy
+ * can take (one star even if it strikes two such parts); and every star showing, hit or miss, hurts you for the
+ * enemy's level, less one star per point of armor. Blanks do nothing to anyone.
  */
 export const DIE_FACES: DieFace[] = [
-  { zones: ['head'], hit: true, wound: false },
-  { zones: ['body', 'arms'], hit: true, wound: false },
-  { zones: ['arms', 'legs'], hit: true, wound: false },
-  { zones: ['legs'], hit: false, wound: true },
-  { zones: ['head', 'body', 'arms'], hit: false, wound: false },
-  { zones: ['head', 'body', 'legs'], hit: false, wound: true },
+  { zones: [], stars: 0 },
+  { zones: [], stars: 0 },
+  { zones: ['head', 'arms'], stars: 1 },
+  { zones: ['head', 'legs'], stars: 1 },
+  { zones: ['body'], stars: 1 },
+  { zones: ['body', 'arms', 'legs'], stars: 2 },
 ];
 
 export const DICE = 3;
+/**
+ * Stars a skill test needs on top of the card's difficulty. With 0/1/2-star faces 3 dice show 2.5 stars on average,
+ * so a printed difficulty 1/2/3 needs 2/3/4 stars (passes about 80% / 49% / 20% before rerolls).
+ */
+export const TEST_EXTRA_STARS = 1;
+export const starsForTest = (diff: number): number => diff + TEST_EXTRA_STARS;
 export const MAX_HP = 16;
 export const ACTIONS_PER_TURN = 2;
 /** Spaces a wanderer may move with one move action (along the space graph, src/core/spaces.ts). */
@@ -49,9 +55,9 @@ export const LEVEL_UP_AGENDA_DRAW = 0;
 export const X_BASE = 2;
 export const X_STEP = 3;
 export const X_MAX = 4;
-/** Fight: hits needed = level (+1 if armored), but never more than the dice rolled, so every enemy is beatable. */
+/** Fight: stars needed = level (+1 if armored), but never more than the dice can deal it, so every enemy is beatable. */
 export const ARMORED_EXTRA = 1;
-/** Fight: each un-armored wound deals this × enemy level damage. Enemy attacks (omen activation, blitz) are fights too. */
+/** Fight: each star showing (less armor) deals this × enemy level damage to you. Enemy attacks are fights too. */
 export const WOUND_DAMAGE_PER_LEVEL = 1;
 /**
  * Spaces an activated enemy moves toward its target (it stops on reaching a wanderer; blitz enemies attack then).

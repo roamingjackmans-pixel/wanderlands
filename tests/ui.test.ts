@@ -53,7 +53,7 @@ describe('requirements and options', () => {
     expect(reqText({ sigil: 'C', glimmer: 5 })).toBe('Needs Charm and 5 glimmer');
     expect(reqText({ item: 'lantern', trait: 'brave', aligned: 0 }, names)).toBe('Needs Moth Lantern, the Brave trait and loyalty to Guild');
     expect(reqText({ flag: 'secret' })).toBe('');
-    expect(testText({ sigils: ['M', 'A', 'S'], diff: 2 })).toBe('Test Might, Agility or Spark: 2 successes needed');
+    expect(testText({ sigils: ['M', 'A', 'S'], diff: 2 })).toBe('Test Might, Agility or Spark: 3 stars needed');
     expect(orList(['a'])).toBe('a');
   });
   it('checks requirements against a player', () => {
@@ -101,15 +101,20 @@ describe('xp, dice, track', () => {
     expect(xpPips(9, 3)).toEqual([true, true, true]);
     expect(xpPips(0, 0)).toEqual([false]);
   });
-  it('counts successes, hits and wounds', () => {
+  it('counts stars: dealt to the enemy only by matching dice, against you by every star', () => {
     const faces: DieFace[] = [
-      { zones: ['head'], hit: true, wound: false },
-      { zones: ['body'], hit: false, wound: true },
-      { zones: ['legs', 'arms'], hit: false, wound: false },
+      { zones: [], stars: 0 },
+      { zones: ['head', 'arms'], stars: 1 },
+      { zones: ['body', 'arms', 'legs'], stars: 2 },
     ];
-    expect(countRoll([0, 0, 1], faces, 'test')).toEqual({ got: 2, wounds: 0 });
-    expect(countRoll([0, 1, 2], faces, 'fight', ['body'])).toEqual({ got: 1, wounds: 1 });
-    expect(countRoll([0, 1, 2], faces, 'fight', ['body'], ['legs'])).toEqual({ got: 2, wounds: 1 });
+    expect(countRoll([0, 1, 2], faces, 'test')).toEqual({ got: 3, wounds: 0 });
+    expect(countRoll([0, 1, 2], faces, 'fight', ['body'])).toEqual({ got: 2, wounds: 3 });
+    // a die striking two of its parts still deals its stars once
+    expect(countRoll([2, 2, 0], faces, 'fight', ['body', 'legs'])).toEqual({ got: 4, wounds: 4 });
+    // the owner's example: 0, 2 and 1 stars, all matching → 3 to the enemy and 3 against you
+    expect(countRoll([0, 2, 1], faces, 'fight', ['arms'])).toEqual({ got: 3, wounds: 3 });
+    // weapon part the enemy can take: every starred die counts
+    expect(countRoll([1, 2], faces, 'fight', ['head'], ['head'])).toEqual({ got: 3, wounds: 3 });
   });
   it('finds the next power events and ending side', () => {
     const ev: PowerEvent[] = [
@@ -219,7 +224,7 @@ describe('body-part hit markers', () => {
     expect(svg).toContain('aria-label="You can hit its head"');
   });
   it('a die hits when a struck part is one the enemy can take, or via the weapon', () => {
-    const face = { zones: ['head', 'body'], hit: false, wound: true } as DieFace;
+    const face: DieFace = { zones: ['head', 'body'], stars: 1 };
     expect(fightDieView(face, ['body'], []).good).toBe(true);
     expect(fightDieView(face, ['body'], []).parts).toEqual({ head: 'lit', body: 'match' });
     const miss = fightDieView(face, ['legs'], []);
@@ -229,10 +234,18 @@ describe('body-part hit markers', () => {
     expect(weapon.good && weapon.viaWeapon).toBe(true);
     expect(weapon.label).toContain('weapon');
   });
-  it('every part is struck by half the die faces', () => {
-    for (const z of ['head', 'body', 'arms', 'legs'] as const) expect(DIE_FACES.filter((f) => f.zones.includes(z))).toHaveLength(3);
+  it('the die: 2 blank, 3 one-star with different parts, 1 two-star striking all but the head', () => {
     expect(DIE_FACES).toHaveLength(6);
-    expect(DIE_FACES.filter((f) => f.hit)).toHaveLength(3);
-    expect(DIE_FACES.filter((f) => f.wound)).toHaveLength(2);
+    expect(DIE_FACES.filter((f) => f.stars === 0 && f.zones.length === 0)).toHaveLength(2);
+    const ones = DIE_FACES.filter((f) => f.stars === 1);
+    expect(ones).toHaveLength(3);
+    expect(new Set(ones.map((f) => [...f.zones].sort().join())).size).toBe(3);
+    expect(DIE_FACES.filter((f) => f.stars === 2).map((f) => [...f.zones].sort())).toEqual([['arms', 'body', 'legs']]);
+    for (const z of ['head', 'body', 'arms', 'legs'] as const) expect(DIE_FACES.filter((f) => f.zones.includes(z)).length).toBeGreaterThan(0);
+  });
+  it('a blank die does nothing in a fight', () => {
+    const v = fightDieView({ zones: [], stars: 0 }, ['head'], ['head']);
+    expect(v.good).toBe(false);
+    expect(v.dealt).toBe(0);
   });
 });

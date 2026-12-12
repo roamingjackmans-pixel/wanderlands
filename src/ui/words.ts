@@ -4,6 +4,8 @@ import type {
   AgendaDef, AgendaRule, DieFace, Effect, EncounterOption, GameState, PlayerState, PowerEvent, Requirement, Sigil, SkillTest, Zone,
 } from '../core/types';
 import type { Content } from '../data';
+import { starsForTest } from '../data/balance';
+import { dealtTotal, totalStars } from '../core/dice';
 
 export const SIGIL_NAMES: Record<Sigil, string> = {
   M: 'Might', A: 'Agility', G: 'Grit', I: 'Insight', C: 'Charm', K: 'Knack', S: 'Spark',
@@ -88,7 +90,7 @@ export function reqText(req: Requirement | undefined, c?: Names): string {
 
 export function testText(t: SkillTest | undefined): string {
   if (!t) return '';
-  return `Test ${orList(t.sigils.map(sigilName))}: ${plural(t.diff, 'success', 'successes')} needed`;
+  return `Test ${orList(t.sigils.map(sigilName))}: ${plural(starsForTest(t.diff), 'star')} needed`;
 }
 
 export function hasItem(p: PlayerState, id: string): boolean {
@@ -169,22 +171,13 @@ export function xpPips(xp: number, need: number): boolean[] {
 
 export interface RollCount { got: number; wounds: number }
 
-/** Count successes (test) or hits (fight) and wounds for the roll panel. Display only: the engine decides. */
+/**
+ * Stars for the roll panel (the engine's rules, src/core/dice.ts): `got` is a test's stars or the stars dealt to the
+ * enemy; `wounds` is every star showing in a fight (each hurts you for the enemy's level, less armor).
+ */
 export function countRoll(dice: number[], faces: DieFace[], purpose: 'test' | 'fight', weak: Zone[] = [], bonus: Zone[] = []): RollCount {
-  let got = 0;
-  let wounds = 0;
-  for (const f of dice) {
-    const face = faces[f];
-    if (!face) continue;
-    if (purpose === 'test') {
-      if (face.hit) got++;
-    } else {
-      // same rule as the engine's rollScore: a face counts if any of its zones is a weak spot or a weapon bonus zone
-      if (face.zones.some((z) => weak.includes(z) || bonus.includes(z))) got++;
-      if (face.wound) wounds++;
-    }
-  }
-  return { got, wounds };
+  if (purpose === 'test') return { got: totalStars(faces, dice), wounds: 0 };
+  return { got: dealtTotal(faces, dice, weak, bonus), wounds: totalStars(faces, dice) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -295,7 +295,7 @@ describe('turns and actions', () => {
     // the strike is a free fight: the move spent an action, the fight does not
     expect(g.pending).toMatchObject({ kind: 'roll', purpose: 'fight', player: 0, enemy: 5, ambush: 'move' });
     expect(g.actionsLeft).toBe(1);
-    g = answer(g, 0, [0, 0, 0]); // head: misses a wolf (legs), no wounds
+    g = answer(g, 0, [0, 0, 0]); // all blank: nothing to anyone
     expect(g.pending.kind).toBe('none');
     expect(g.enemies.some((e) => e.uid === 5)).toBe(true);
     expect(g.turn).toBe(0);
@@ -303,9 +303,9 @@ describe('turns and actions', () => {
     // a wolf killed in that fight is gone, with its XP
     let k = start(1, 'solo');
     k.enemies.push({ uid: 5, kind: 'wolf', hex: P('start', 1), active: true });
-    k = answer(ok(k, 0, { a: 'move', to: P('start', 1) }), 0, [2, 3, 2]); // arms+legs, legs, arms+legs: 3 hits, 1 wound
+    k = answer(ok(k, 0, { a: 'move', to: P('start', 1) }), 0, [5, 0, 0]); // two stars on its legs, two blanks
     expect(k.enemies.some((e) => e.uid === 5)).toBe(false);
-    expect(k.players[0]!.damage).toBe(2); // one wound × level 2
+    expect(k.players[0]!.damage).toBe(4); // both stars hurt you too: 2 × level 2
   });
 });
 
@@ -416,7 +416,7 @@ describe('encounters', () => {
     g = ok(g, 1, { a: 'choose', option: 0 });
     let r = roll(g);
     expect(r.purpose).toBe('test');
-    expect(r.need).toBe(2);
+    expect(r.need).toBe(3); // difficulty 2 + 1 (stars, not faces)
     expect(r.rerolls).toBe(2); // I sigil + toad
     expect(g.events[0]).toMatchObject({ e: 'dice', seat: 1 });
     r.dice = [4, 4, 0];
@@ -427,7 +427,7 @@ describe('encounters', () => {
     expect(g.events[0]).toMatchObject({ e: 'dice', rerolled: [0, 1] });
     g = ok(g, 1, { a: 'reroll', dice: [0] });
     expect(err(g, 1, { a: 'reroll', dice: [0] })).toMatch(/No rerolls/);
-    roll(g).dice = [0, 1, 3]; // two successes
+    roll(g).dice = [5, 4, 0]; // three stars
     g = ok(g, 1, { a: 'acceptRoll' });
     expect(g.pending).toMatchObject({ kind: 'result', text: 'You learn.' });
     expect(g.players[1]!.xp).toBe(1);
@@ -440,7 +440,7 @@ describe('encounters', () => {
     g = ok(g, 0, { a: 'encounter', deck: 'wild' });
     g = ok(g, 0, { a: 'choose', option: 0 });
     expect(roll(g).rerolls).toBe(0);
-    roll(g).dice = [3, 4, 0];
+    roll(g).dice = [0, 1, 4]; // one star of three
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.pending).toMatchObject({ kind: 'result', text: 'Ouch.' });
     expect(g.players[0]!.damage).toBe(1);
@@ -495,7 +495,7 @@ describe('fights', () => {
     g = ok(g, 0, { a: 'fight', enemy: 3 });
     const r = roll(g);
     expect(r).toMatchObject({ purpose: 'fight', need: 1, rerolls: 1 }); // stick: M sigil
-    r.dice = [0, 4, 3]; // crown hit, blank, wound
+    r.dice = [2, 0, 1]; // one star on its head, two blanks
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.enemies).toEqual([]);
     expect(g.players[0]!.damage).toBe(1);
@@ -504,13 +504,13 @@ describe('fights', () => {
     expect(g.events).toContainEqual({ e: 'enemyDie', uid: 3 });
   });
 
-  it('armor cancels wounds; damage scales with level; armored needs one more hit', () => {
+  it('every star hurts you; armor blocks one each; damage scales with level; armored needs one more star', () => {
     let g = start(1, 'solo');
     g.enemies.push({ uid: 3, kind: 'brute', hex: P('start', 0), active: true });
     g.players[0]!.equipped.apparel = 'cloak';
     g = ok(g, 0, { a: 'fight', enemy: 3 });
-    expect(roll(g).need).toBe(3); // level 3 +1 armored, capped at 3 dice
-    roll(g).dice = [0, 3, 5]; // 2 head hits (of 3 needed), 2 wounds
+    expect(roll(g).need).toBe(3); // level 3 +1 armored, capped at 3: only one-star faces strike the head
+    roll(g).dice = [2, 3, 0]; // 2 head stars (of 3 needed)
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.enemies).toHaveLength(1);
     expect(g.players[0]!.damage).toBe(3); // (2 - 1 armor) * level 3
@@ -520,7 +520,7 @@ describe('fights', () => {
     let g = start(1, 'solo');
     g.enemies.push({ uid: 4, kind: 'ghost', hex: P('start', 0), active: true });
     g = ok(g, 0, { a: 'fight', enemy: 4 });
-    roll(g).dice = [0, 2, 3]; // head, arms+legs, legs (wound): none strike its body
+    roll(g).dice = [2, 0, 0]; // one star on head and arms: misses its body, but the star still hurts
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.players[0]!.wild).toBe(1);
     expect(g.players[0]!.damage).toBe(0);
@@ -583,7 +583,7 @@ describe('health and growth', () => {
     g.players[0]!.xp = 3; // needs 3 + 1 sigil = 4
     g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 0), active: true });
     g = ok(g, 0, { a: 'fight', enemy: 3 });
-    roll(g).dice = [0, 0, 0];
+    roll(g).dice = [2, 0, 0];
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.pending.kind).toBe('levelUp');
     if (g.pending.kind !== 'levelUp') return;
@@ -627,7 +627,7 @@ describe('quests', () => {
     g.enemies = [{ uid: 50, kind: 'rat', hex: g.players[0]!.hex, active: true }];
     const gl = g.players[0]!.glimmer;
     g = ok(g, 0, { a: 'fight', enemy: 50 });
-    roll(g).dice = [0, 0, 0];
+    roll(g).dice = [2, 0, 0];
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.quests[0]!.done).toBe(true);
     expect(g.players[0]!.questsDone).toBe(1);
@@ -972,28 +972,38 @@ describe('enemy attacks are fights', () => {
   });
 
   it('accepting the roll can kill the enemy, hurt the wanderer, or both; the round goes on', () => {
-    const kill = answer(ratAttack(), 0, [0, 0, 0]); // head: 3 hits, no wounds
+    const blank = answer(ratAttack(), 0, [0, 0, 0]); // all blank: nothing to anyone
+    expect(blank.enemies).toHaveLength(1);
+    expect(blank.players[0]!.damage).toBe(0);
+    expect(blank.pending.kind).toBe('none');
+    expect(blank.turn).toBe(0);
+    expect(blank.actionsLeft).toBe(2); // the fight was free
+
+    const kill = answer(ratAttack(), 0, [2, 0, 0]); // one star on its head: dead, and the star hurts you
     expect(kill.enemies).toEqual([]);
-    expect(kill.players[0]!.damage).toBe(0);
+    expect(kill.players[0]!.damage).toBe(1);
     expect(kill.players[0]!.kills).toBe(1);
-    expect(kill.pending.kind).toBe('none');
-    expect(kill.turn).toBe(0);
-    expect(kill.actionsLeft).toBe(2); // the fight was free
+    expect(kill.events.find((e) => e.e === 'fightHit')).toEqual({ e: 'fightHit', uid: 3, seat: 0, dealt: 1, need: 1, struck: true, killed: true });
 
-    const hurt = answer(ratAttack(), 0, [3, 3, 3]); // legs: no hits, 3 wounds
-    expect(hurt.enemies).toHaveLength(1);
-    expect(hurt.players[0]!.damage).toBe(3);
-    expect(hurt.actionsLeft).toBe(2);
-
-    const both = answer(ratAttack(), 0, [0, 3, 5]); // one hit (head), two wounds
+    const both = answer(ratAttack(), 0, [2, 5, 0]); // three stars: overkill hurts you for all three
     expect(both.enemies).toEqual([]);
-    expect(both.players[0]!.damage).toBe(2);
+    expect(both.players[0]!.damage).toBe(3);
+
+    // an ogre (body only, level 2) missed by two starred dice: they still hurt (2 × 2), and it is back to full
+    const g = start(1, 'solo');
+    g.decks.agendas = ['flat', 'flat'];
+    g.players[0]!.hex = P('start', 1);
+    g.enemies.push({ uid: 3, kind: 'ogre', hex: P('start', 1), active: false });
+    const hurt = answer(ok(g, 0, { a: 'endTurn' }), 0, [2, 3, 0]);
+    expect(hurt.enemies).toHaveLength(1);
+    expect(hurt.players[0]!.damage).toBe(4);
+    expect(hurt.events.find((e) => e.e === 'fightHit')).toMatchObject({ dealt: 0, struck: true, killed: false });
   });
 
   it('a wanderer can fall in the fight: back to the start, but their coming turn is kept', () => {
     const g = ratAttack();
     g.players[0]!.damage = g.players[0]!.maxHp - 1;
-    const after = answer(g, 0, [3, 3, 3]);
+    const after = answer(g, 0, [2, 3, 0]);
     expect(isDefeated(after.players[0]!)).toBe(false);
     expect(after.players[0]!.defeats).toBe(1);
     expect(after.players[0]!.hex).toEqual(P('start', 0));
@@ -1014,11 +1024,11 @@ describe('enemy attacks are fights', () => {
     expect(g.pending).toMatchObject({ kind: 'roll', purpose: 'fight', player: 1, enemy: 3 });
     expect(g.pendingAttacks).toEqual([{ uid: 4, seat: 0, ranged: false, at: P('start', 1), when: 'round' }]);
     expect(apply(g, 0, { a: 'acceptRoll' }).ok).toBe(false); // not seat 0's fight yet
-    g = answer(g, 1, [3, 3, 3]);
-    expect(g.players[1]!.damage).toBe(3);
+    g = answer(g, 1, [0, 0, 0]); // blanks: the rat lives
+    expect(g.players[1]!.damage).toBe(0);
     expect(g.pending).toMatchObject({ kind: 'roll', purpose: 'fight', player: 0, enemy: 4 });
     expect(g.events).toContainEqual({ e: 'enemyAttack', uid: 4, seat: 0, ranged: false });
-    g = answer(g, 0, [0, 0, 0]);
+    g = answer(g, 0, [2, 0, 0]);
     expect(g.enemies.map((e) => e.uid)).toEqual([3]);
     expect(g.pending.kind).toBe('none');
     expect(g.pendingAttacks).toEqual([]);
@@ -1032,11 +1042,11 @@ describe('enemy attacks are fights', () => {
     g.decks.agendas = ['flat', 'flat'];
     g.players[0]!.hex = P('start', 1);
     g.players[0]!.damage = g.players[0]!.maxHp - 1;
-    g.enemies.push({ uid: 3, kind: 'rat', hex: P('start', 1), active: false });
-    g.enemies.push({ uid: 4, kind: 'rat', hex: P('start', 1), active: false });
+    g.enemies.push({ uid: 3, kind: 'ogre', hex: P('start', 1), active: false }); // answers rat omens; body only
+    g.enemies.push({ uid: 4, kind: 'ogre', hex: P('start', 1), active: false });
     g = ok(g, 0, { a: 'endTurn' });
     expect(g.pending).toMatchObject({ kind: 'roll', enemy: 3 });
-    g = answer(g, 0, [3, 3, 3]); // falls
+    g = answer(g, 0, [2, 3, 0]); // misses its body; two stars hurt: falls
     expect(g.players[0]!.defeats).toBe(1);
     expect(g.pending.kind).toBe('none');
     expect(g.pendingAttacks).toEqual([]);

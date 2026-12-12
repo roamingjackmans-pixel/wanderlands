@@ -4,7 +4,8 @@
 // so it stays true when either changes.
 import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, TileDef, TraitRule, WandererDef } from '../core/types';
 import type { SpaceFeature } from '../core/spaces';
-import { ARMORED_EXTRA, DICE, SLOW_GROUND_COST, SWIFT_STEPS, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
+import { hitsToKill } from '../core/dice';
+import { ARMORED_EXTRA, DICE, DIE_FACES, SLOW_GROUND_COST, SWIFT_STEPS, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
 import { bodyFigure, partsOf, partsText } from './body';
 import type { Content } from '../data';
 import { h, hex } from './dom';
@@ -63,7 +64,7 @@ export function sigilDetail(s: Sigil, held?: boolean): HTMLElement {
 /** What a perk does, in plain words. */
 export function perkRuleText(p: PerkDef): string {
   if (p.effect === 'reroll') return `Always on: +1 reroll in every skill test and fight that uses ${sigilName(p.sigil)}.`;
-  if (p.effect === 'ignoreWound') return 'Always on: ignore 1 wound in every fight and enemy attack.';
+  if (p.effect === 'ignoreWound') return 'Always on: ignore 1 star against you in every fight and enemy attack.';
   return `Use once (click it on your turn): ${effectsText(p.effect)}.`;
 }
 
@@ -110,7 +111,7 @@ export function traitRuleText(r: TraitRule | undefined, c?: Content): string | n
   if (!r) return null;
   switch (r.k) {
     case 'potionHeal': return `Every potion you drink also heals ${r.n}.`;
-    case 'armor': return `+${r.n} armor: cancels ${plural(r.n, 'more wound')} in every fight and enemy attack.`;
+    case 'armor': return `+${r.n} armor: blocks ${plural(r.n, 'more star')} against you in every fight and enemy attack.`;
     case 'exploreGlimmer': return `+${r.n} glimmer each time you reveal a tile.`;
     case 'deckReroll': return `+1 reroll in skill tests on ${r.deck} encounters.`;
     case 'ward': return `Ward ${r.n}: each time you'd take Wildmagic, take ${r.n} less.`;
@@ -133,7 +134,7 @@ export function itemLines(it: ItemDef): string[] {
     if (it.ranged) out.push('Ranged: fight enemies on a tile next to yours, not just your own.');
     if (it.bonusZones?.length) out.push(`Every die also strikes the ${partsText(it.bonusZones)}, so more dice land on a part the enemy can take.`);
   }
-  if (it.armor) out.push(`Armor ${it.armor}: cancels ${plural(it.armor, 'wound')} in every fight and enemy attack.`);
+  if (it.armor) out.push(`Armor ${it.armor}: blocks ${plural(it.armor, 'star')} against you in every fight and enemy attack.`);
   if (it.ward) out.push(`Ward ${it.ward}: each time you'd take Wildmagic, take ${it.ward} less${it.slot === 'trinket' ? ' (works from your pack)' : ''}.`);
   if (it.slot === 'familiar') out.push(it.helps?.length ? `+1 reroll in skill tests using ${it.helps.map(sigilName).join(' or ')}.` : 'Keeps you company.');
   if (it.slot === 'potion' && it.use?.length) out.push(`Drink (free, on your turn): ${effectsText(it.use)}. Used up.`);
@@ -196,23 +197,23 @@ export function wandererDetail(w: WandererDef, c: Content): HTMLElement {
 export const ABILITY_TEXT: Record<EnemyAbility, { name: string; text: string }> = {
   blitz: { name: 'Blitz', text: 'fights you the moment it moves onto your space, or you step onto its space.' },
   ranged: { name: 'Ranged', text: 'attacks you from a touching space, not just its own.' },
-  armored: { name: 'Armored', text: `needs ${plural(ARMORED_EXTRA, 'more hit')} to defeat.` },
-  wild: { name: 'Wild', text: 'its wounds give you Wildmagic instead of damage.' },
+  armored: { name: 'Armored', text: `needs ${plural(ARMORED_EXTRA, 'more star')} to defeat.` },
+  wild: { name: 'Wild', text: 'the stars that hurt you give Wildmagic instead of damage.' },
   loot: { name: 'Loot', text: 'drops an item when you defeat it.' },
   flee: { name: 'Flee', text: 'if it survives your fight, it goes dormant again.' },
   swift: { name: 'Swift', text: `moves ${SWIFT_STEPS} spaces when an omen wakes it (other enemies move 1).` },
 };
 
-/** Hits needed to defeat it at this level (the engine's rule: level, +1 armored, never more than the dice). */
+/** Stars needed to defeat it at this level (the engine's rule, src/core/dice.ts). */
 export function hitsNeeded(def: EnemyDef, level: number): number {
-  return Math.min(DICE, level + (def.abilities.includes('armored') ? ARMORED_EXTRA : 0));
+  return hitsToKill(DIE_FACES, DICE, def.weak, level, def.abilities.includes('armored') ? ARMORED_EXTRA : 0);
 }
 
 /** "Need 3 hits (level 2, +1 armored)" */
 export function needText(def: EnemyDef, level: number): string {
   const n = hitsNeeded(def, level);
   const raw = level + (def.abilities.includes('armored') ? ARMORED_EXTRA : 0);
-  return `Need ${plural(n, 'hit')} (level ${level}${def.abilities.includes('armored') ? `, +${ARMORED_EXTRA} armored` : ''}${raw > n ? `, at most ${DICE}` : ''})`;
+  return `Need ${plural(n, 'star')} (level ${level}${def.abilities.includes('armored') ? `, +${ARMORED_EXTRA} armored` : ''}${raw > n ? `, at most ${n}` : ''})`;
 }
 
 /** The enemy's figure with the parts you can hit lit. */

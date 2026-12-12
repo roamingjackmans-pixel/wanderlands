@@ -56,17 +56,20 @@ function effectValue(g: GameState, c: Content, p: PlayerState, effects: Effect[]
   return v;
 }
 
-/** Chance of at least `need` successes on 3 dice when each die succeeds with p and each reroll retries failures. */
-function testChance(need: number, rerolls: number, perDie = 0.5): number {
-  const q = 1 - Math.pow(1 - perDie, 1 + Math.min(rerolls, 3) * 0.7);
-  let ch = 0;
-  const n = B.DICE;
-  for (let k = need; k <= n; k++) {
-    let comb = 1;
-    for (let i = 0; i < k; i++) comb = (comb * (n - i)) / (i + 1);
-    ch += comb * Math.pow(q, k) * Math.pow(1 - q, n - k);
+/** Rough chance the dice show at least `need` stars, each reroll counting as a partial second chance for a blank. */
+function testChance(need: number, rerolls: number): number {
+  const n = B.DIE_FACES.length;
+  const p = [0, 1, 2].map((s) => B.DIE_FACES.filter((f) => f.stars === s).length / n);
+  const blank = Math.pow(p[0]!, 1 + Math.min(rerolls, 3) * 0.7);
+  const rest = p[1]! + p[2]!;
+  const die = [blank, (p[1]! / rest) * (1 - blank), (p[2]! / rest) * (1 - blank)];
+  let dist = [1];
+  for (let d = 0; d < B.DICE; d++) {
+    const next = new Array<number>(dist.length + 2).fill(0);
+    dist.forEach((w, s) => die.forEach((q, k) => { next[s + k]! += w * q; }));
+    dist = next;
   }
-  return Math.min(1, ch);
+  return Math.min(1, dist.slice(need).reduce((a, b) => a + b, 0));
 }
 
 function optionValue(g: GameState, c: Content, p: PlayerState, o: EncounterOption): number {
@@ -75,7 +78,7 @@ function optionValue(g: GameState, c: Content, p: PlayerState, o: EncounterOptio
   let rerolls = o.test.sigils.filter((s) => p.sigils.includes(s)).length;
   const fam = p.equipped.familiar ? c.items[p.equipped.familiar] : undefined;
   if (fam?.helps?.some((s) => o.test!.sigils.includes(s))) rerolls++;
-  const ch = testChance(o.test.diff, rerolls);
+  const ch = testChance(B.starsForTest(o.test.diff), rerolls);
   return ch * win + (1 - ch) * effectValue(g, c, p, o.fail);
 }
 
@@ -109,9 +112,26 @@ export function botAction(g: GameState, seat: number): Action {
       }
       case 'roll': {
         const r = pend as Extract<Pending, { kind: 'roll' }>;
-        if (r.rerolls > 0 && rollScore(g, r) < r.need) {
-          const bad = r.dice.map((_, i) => i).filter((i) => rollScore(g, { ...r, dice: [r.dice[i]!] }) === 0);
-          if (bad.length) return { a: 'reroll', dice: bad };
+        if (r.rerolls > 0) {
+          const score = rollScore(g, r);
+          const each = r.dice.map((f, i) => ({ i, dealt: rollScore(g, { ...r, dice: [f] }), stars: B.DIE_FACES[f]!.stars }));
+          if (score < r.need) {
+            // short: throw again everything that deals nothing
+            const bad = each.filter((d) => d.dealt === 0).map((d) => d.i);
+            if (bad.length) return { a: 'reroll', dice: bad };
+          } else if (r.purpose === 'fight') {
+            // enough already: every extra star only hurts you, so rethrow stars the kill does not need
+            let spare = score - r.need;
+            const extra: number[] = [];
+            for (const d of [...each].sort((a, b) => b.stars - a.stars)) {
+              if (d.stars === 0) continue;
+              if (d.dealt === 0 || (d.dealt <= spare && d.stars >= 2)) {
+                extra.push(d.i);
+                spare -= d.dealt;
+              }
+            }
+            if (extra.length) return { a: 'reroll', dice: extra };
+          }
         }
         return { a: 'acceptRoll' };
       }

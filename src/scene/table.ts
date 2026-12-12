@@ -317,6 +317,7 @@ export class Table {
         case 'heal': this.board.popNumber(ev.seat, `+${ev.n}`, '#7aff8a'); await this.wait(0.3); break;
         case 'enemySpawn': await this.board.spawnEnemy(ev.uid); break;
         case 'enemyDie': await this.board.killEnemy(ev.uid); break;
+        case 'fightHit': await this.board.fightHit(ev.uid, ev.seat, ev.dealt, ev.need, ev.struck, ev.killed); break;
         case 'defeated': await this.board.defeated(ev.seat); break;
         case 'power': this.board.setPower(ev.side, ev.to); await this.wait(0.3); break;
         case 'levelUp': this.board.popNumber(ev.seat, 'LV↑', '#ffd060'); await this.wait(0.3); break;

@@ -23,8 +23,11 @@ export interface Pos { q: number; r: number; s: number }
 /** Body parts a rune die can strike (each face shows a little body with the parts it hits filled in). */
 export type Zone = 'head' | 'body' | 'arms' | 'legs';
 
-/** One face of a rune die. `hit` counts as a success in skill tests; `wound` means the enemy strikes you in a fight. */
-export interface DieFace { zones: Zone[]; hit: boolean; wound: boolean }
+/**
+ * One face of a rune die: the body parts it strikes and its stars (0, 1 or 2). Stars are successes in a skill test;
+ * in a fight they are damage both ways (src/core/dice.ts).
+ */
+export interface DieFace { zones: Zone[]; stars: number }
 
 export type FactionSide = 0 | 1;
 
@@ -406,6 +409,8 @@ export type GameEvent =
   | { e: 'enemyAttack'; uid: number; seat: number; ranged: boolean } // an enemy strikes a wanderer (its dice follow as a 'dice' event or damage)
   | { e: 'enemySpawn'; uid: number }
   | { e: 'enemyDie'; uid: number }
+  /** A fight resolved: `dealt` of the enemy's `need` HP lost (its bar refills if it lives); `struck`: it hurt you back. */
+  | { e: 'fightHit'; uid: number; seat: number; dealt: number; need: number; struck: boolean; killed: boolean }
   | { e: 'defeated'; seat: number }
   | { e: 'power'; side: FactionSide; to: number }
   | { e: 'levelUp'; seat: number }

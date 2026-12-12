@@ -82,15 +82,18 @@ test('pick up, shake and throw the dice; then reroll one by hand', async ({ page
   await page.screenshot({ path: `${SHOTS}/dice-3-mid-throw.png` });
 
   // settles on the engine's faces, then the result panel shows
-  const panel = page.locator('.roll-panel').filter({ has: page.locator('.dice-chips') });
+  const panel = page.locator('.roll-panel.fight').filter({ has: page.getByRole('button', { name: 'Accept' }) });
   await expect(panel).toBeVisible({ timeout: 10_000 });
   expect(await upFaces(page)).toEqual([0, 3, 5]);
   await page.screenshot({ path: `${SHOTS}/dice-4-settled.png` });
 
-  // choose die 2 on the table (it glows, the chip agrees), then press and hold on it, shake, throw
+  // a fight shows no tally or dice chips: you read the dice on the table
+  await expect(panel.locator('.dice-chips')).toHaveCount(0);
+  await expect(panel.locator('.tally')).toHaveCount(0);
+  // choose die 2 on the table (it glows), then press and hold on it, shake, throw
   const d2 = await dieAt(page, 2);
   await page.mouse.click(d2.x, d2.y);
-  await expect(panel.locator('.die').nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => [...(window as any).__wl.app.selected])).toEqual([2]);
   await page.mouse.move(d2.x, d2.y);
   await page.mouse.down();
   await page.waitForTimeout(300);
@@ -117,7 +120,7 @@ test('Space throws for you; with the setting off the dice roll on their own', as
   await soloFight(page);
   await expect(page.locator('.throw-panel')).toBeVisible();
   await page.keyboard.press('Space');
-  await expect(page.locator('.roll-panel .dice-chips')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Accept' })).toBeVisible({ timeout: 10_000 });
   expect(await upFaces(page)).toEqual([0, 3, 5]);
   await page.getByRole('button', { name: 'Accept' }).click();
 
@@ -133,7 +136,7 @@ test('Space throws for you; with the setting off the dice roll on their own', as
     g.events = [{ e: 'dice', seat: 0, dice: [1, 2, 4] }];
     app.commit(g);
   });
-  await expect(page.locator('.roll-panel .dice-chips')).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByRole('button', { name: 'Accept' })).toBeVisible({ timeout: 8_000 });
   await expect(page.locator('.throw-panel')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

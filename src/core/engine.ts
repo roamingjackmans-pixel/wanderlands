@@ -10,7 +10,7 @@
 // Choices made where the brief left room (all numbers in src/data/balance.ts):
 //  - Dormant enemies on your space may also be fought (the fight wakes them); they never block or attack.
 //  - Fight hits needed = level (+1 armored), capped at the dice rolled so every enemy is beatable.
-//  - Perks: 'reroll' perks are passive (+1 reroll when their sigil is used), 'ignoreWound' perks cancel one wound
+//  - Perks: 'reroll' perks are passive (+1 reroll when their sigil is used), 'ignoreWound' perks cancel one star against you
 //    per fight/attack, Effect[] perks are spent with {a:'usePerk'}.
 //  - A {k:'shop'} or {k:'card'} effect skips the result screen (its text goes to the log and a 'story' event).
 //  - {k:'endTurn'} sets actionsLeft to 0; the turn ends once the table is no longer waiting on anything.
@@ -35,6 +35,7 @@ import type { SpaceFeature, SpaceGraph } from './spaces';
 
 export type { SpaceFeature, SpaceGraph } from './spaces';
 import * as B from '../data/balance';
+import { dealtTotal, hitsToKill, totalStars } from './dice';
 import { SAVE_VERSION } from './save';
 import { goalFor, influence, teamInfluence } from './score';
 
@@ -895,13 +896,13 @@ const rollDie = (g: GameState): number => randInt(g, B.DIE_FACES.length);
 
 /** Successes (tests) or hits (fights) the dice in a roll pending currently show. */
 export function rollScore(g: GameState, pending: Extract<Pending, { kind: 'roll' }>): number {
-  if (pending.purpose === 'test') return pending.dice.filter((f) => B.DIE_FACES[f]!.hit).length;
+  if (pending.purpose === 'test') return totalStars(B.DIE_FACES, pending.dice);
   const enemy = g.enemies.find((e) => e.uid === pending.enemy);
   const def = enemy ? C(g).enemies[enemy.kind] : undefined;
   const p = g.players[pending.player]!;
   const bonus = itemDef(g, p.equipped.weapon)?.bonusZones ?? [];
   const weak = def?.weak ?? [];
-  return pending.dice.filter((f) => B.DIE_FACES[f]!.zones.some((z) => weak.includes(z) || bonus.includes(z))).length;
+  return dealtTotal(B.DIE_FACES, pending.dice, weak, bonus);
 }
 
 function startTest(g: GameState, seat: number, cardId: string, option: number, questId?: string): void {
@@ -915,7 +916,7 @@ function startTest(g: GameState, seat: number, cardId: string, option: number, q
   const deck = C(g).encounters[cardId]?.deck;
   for (const r of traitRules(g, p)) if ((r.k === 'deckReroll' && r.deck === deck) || (r.k === 'questReroll' && questId)) rerolls++;
   const dice = Array.from({ length: B.DICE }, () => rollDie(g));
-  g.pending = { kind: 'roll', player: seat, purpose: 'test', dice, rerolls, card: cardId, option, questId, need: opt.test!.diff };
+  g.pending = { kind: 'roll', player: seat, purpose: 'test', dice, rerolls, card: cardId, option, questId, need: B.starsForTest(opt.test!.diff) };
   ev(g, { e: 'dice', seat, dice: [...dice] });
 }
 
@@ -945,7 +946,7 @@ function startFight(g: GameState, seat: number, uid: number, ambush?: 'round' | 
   const ws = weapon?.sigils ?? [];
   const rerolls = ws.filter((s) => p.sigils.includes(s)).length + perkCount(g, p, 'reroll', ws.length ? ws : undefined) + traitSum(g, p, 'fightReroll');
   const level = enemyLevel(g, enemy.kind);
-  const need = Math.min(B.DICE, level + (def?.abilities.includes('armored') ? B.ARMORED_EXTRA : 0));
+  const need = hitsToKill(B.DIE_FACES, B.DICE, def?.weak ?? [], level, def?.abilities.includes('armored') ? B.ARMORED_EXTRA : 0);
   const dice = Array.from({ length: B.DICE }, () => rollDie(g));
   g.pending = { kind: 'roll', player: seat, purpose: 'fight', dice, rerolls, enemy: uid, need, ...(ambush ? { ambush } : {}) };
   ev(g, { e: 'dice', seat, dice: [...dice] });
@@ -960,17 +961,19 @@ function finishFight(g: GameState, seat: number, pend: Extract<Pending, { kind: 
   if (!enemy) return;
   const def = C(g).enemies[enemy.kind];
   const level = enemyLevel(g, enemy.kind);
-  const wounds = pend.dice.filter((f) => B.DIE_FACES[f]!.wound).length;
+  const wounds = totalStars(B.DIE_FACES, pend.dice); // every star hurts you too, hit or miss
   const taken = Math.max(0, wounds - armorOf(g, p) - perkCount(g, p, 'ignoreWound'));
   const killed = hits >= pend.need;
   // a defeat in an end-of-round fight sends you to the start but does not cost the turn you are about to take
   const keepActions = pend.ambush === 'round' ? g.actionsLeft : null;
+  // the exchange plays out on the table (blows both ways, the enemy's HP bar), then the damage and any death
+  ev(g, { e: 'fightHit', uid: enemy.uid, seat, dealt: Math.min(hits, pend.need), need: pend.need, struck: taken > 0, killed });
   if (killed) {
     g.enemies = g.enemies.filter((e) => e.uid !== enemy.uid);
-    ev(g, { e: 'enemyDie', uid: enemy.uid });
     log(g, seat, `${p.name} defeats ${def?.name ?? enemy.kind}.`);
-  }
+  } else log(g, seat, `${p.name} deals ${hits} of ${pend.need} to ${def?.name ?? enemy.kind}.`);
   hurt(g, p, taken * level * B.WOUND_DAMAGE_PER_LEVEL, !!def?.abilities.includes('wild'));
+  if (killed) ev(g, { e: 'enemyDie', uid: enemy.uid });
   if (keepActions !== null && (g.pending as Pending).kind !== 'gameOver') g.actionsLeft = keepActions;
   if (killed) {
     p.xp += level;
@@ -981,7 +984,7 @@ function finishFight(g: GameState, seat: number, pend: Extract<Pending, { kind: 
     }
     checkAutoQuests(g, seat, { kill: enemy.kind });
   } else {
-    log(g, seat, `${def?.name ?? enemy.kind} survives the fight.`);
+    log(g, seat, `${def?.name ?? enemy.kind} survives the fight and recovers.`);
     if (def?.abilities.includes('flee')) enemy.active = false;
   }
 }

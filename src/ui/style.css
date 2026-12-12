@@ -318,9 +318,10 @@ button.tag { cursor: pointer; min-height: 30px; }
 .die.good { background: #fff3b0; border-color: var(--brass-hi); box-shadow: 0 0 10px rgba(240,207,90,.55); }
 .die .die-tag { font: 700 11px var(--sans); letter-spacing: .04em; color: #7a6650; }
 .die.good .die-tag { color: #6b4600; }
-.die .claw { position: absolute; top: 3px; left: 4px; line-height: 0; }
-.die .star-big { font-size: 1.5em; color: #b9a88a; line-height: 1; }
-.die .star-big.on { color: #e0a210; text-shadow: 0 1px 0 #6a4304; }
+.die .die-stars { font-size: 1.05em; color: #e0a210; text-shadow: 0 1px 0 #6a4304; line-height: 1; letter-spacing: 1px; }
+.die .die-stars.n0 { color: #b9a88a; text-shadow: none; }
+.die.test .die-stars { font-size: 1.5em; }
+.die.hurts { box-shadow: inset 0 0 0 2px rgba(255,120,100,0.55); }
 .die.sel { box-shadow: 0 0 0 3px #5fb0ff; transform: translateY(-3px); }
 .die:disabled { cursor: default; }
 .roll-panel .key { display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 2px 0 6px; }
@@ -460,7 +461,8 @@ button.tag { cursor: pointer; min-height: 30px; }
 .roll-panel.fight > .key, .roll-panel.test > .test-note { grid-column: 2; grid-row: 3; margin: 0; }
 .roll-panel > .roll-buttons { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
 .roll-panel > .roll-help { grid-column: 3; grid-row: 3; margin: 0; font-size: 11px; line-height: 1.25; }
-.roll-panel.fight > p.small.muted:not(.key):not(.roll-help), .roll-panel.test > p.small.muted:not(.test-note):not(.roll-help) { grid-column: 3; grid-row: 1 / span 3; }
+.roll-panel.fight > .fight-note { grid-column: 2; grid-row: 1 / span 3; margin: 0; max-width: 240px; line-height: 1.3; }
+.roll-panel.fight > p.small.muted:not(.key):not(.roll-help):not(.fight-note), .roll-panel.test > p.small.muted:not(.test-note):not(.roll-help) { grid-column: 3; grid-row: 1 / span 3; }
 
 /* save slots (Load Game / New Game) and the co-op screen */
 .save-slots { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 8px; min-width: min(560px, 90vw); }

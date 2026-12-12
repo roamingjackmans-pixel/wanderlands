@@ -42,3 +42,13 @@
 - **D15 Enemies move 1 space** (owner's request, 2026-12-12): an activated enemy moves 1 space toward its target (a
   whole facedown tile still counts as one). Only enemies with the **Swift** ability, shown on their hover card, move 2;
   each campaign's beast class (boar, hound, bear) is swift, fitting a charging animal.
+- **D16 Star dice** (owner's design, 2026-12-12): each die has 2 blank sides, 3 one-star sides striking different parts
+  (head+arms, head+legs, body) and 1 two-star side striking body, arms and legs. Stars are damage both ways: a die
+  deals its stars to the enemy if a part it strikes (or the weapon's extra part) is one the enemy can take, once even
+  if it strikes two such parts; and every star showing, hit or miss, hurts you for the enemy's level, armor blocking
+  one star per point. Blanks do nothing. So players aim for just enough. Stars needed = level (+1 armored), capped at
+  what the dice can deal (3 for a head-only enemy). Skill tests count stars and need the card's difficulty + 1
+  (`TEST_EXTRA_STARS`), which keeps pass rates close to the old dice. Choices: every star hurts you, not only
+  matching ones (the owner's "however many stars there are"); the fight strip shows no tally or dice chips (players
+  read the dice); after Accept the wanderer strikes, the enemy's HP bar drains, and if it hurt you it strikes back; a
+  survivor is back to full HP next fight (enemies keep no wounds).

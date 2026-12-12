@@ -64,9 +64,11 @@ test('fight panel body-part markers and enemy card', async ({ page }) => {
   });
   const panel = page.locator('.roll-panel');
   await expect(panel.locator('.can-hit')).toContainText('You can hit:');
-  await expect(panel.locator('.die .body-fig')).toHaveCount(3);
+  await expect(panel.locator('.die')).toHaveCount(0); // no dice chips in a fight: read the table
   await expect(panel.locator('.fight-head .body-fig .part.lit').first()).toBeVisible();
-  await expect(panel).toContainText(/Need \d hits?/);
+  await expect(panel).toContainText(/Need \d stars?/);
+  // the enemy's HP bar stands over it while you fight
+  await expect.poll(() => page.evaluate(() => { const hp = (window as any).__wl.table.board.hp; return hp.s.visible && hp.uid; })).toBe(99);
   await panel.locator('.fight-head').hover();
   const tip = page.locator('.detail-tip');
   await expect(tip).toContainText('You can hit');

@@ -101,6 +101,8 @@ export class App {
   mySeat = 0;
   private queue: Promise<void> = Promise.resolve();
   private animating = 0;
+  /** The state whose events are playing now (shown once they finish): its card replaces the one on screen. */
+  private incoming: GameState | null = null;
   private selected = new Set<number>();
   private emoteOpen = false;
   private paused = false;
@@ -779,6 +781,7 @@ export class App {
     this.queue = this.queue.then(async () => {
       if (session !== this.session || (this.screen !== 'game' && this.screen !== 'over')) return;
       this.animating++;
+      this.incoming = g;
       this.renderGame();
       try {
         this.table.setGame(g, this.content);
@@ -787,6 +790,7 @@ export class App {
         console.warn(e);
       }
       this.animating--;
+      this.incoming = null;
       // left the table (or started another game) while this played: nothing more to show
       if (session !== this.session) return;
       const prev = this.shown;
@@ -1033,7 +1037,11 @@ export class App {
     const hudKey = [busy, this.emoteOpen, this.mic, this.profile.settings.pushToTalk, hasZoom, fold.quests, fold.log, fold.track,
       trade ? `${trade.open}:${trade.target}:${trade.targets.map((t) => `${t.seat}${t.packFull}`).join()}` : '-',
       tip?.step ?? -1, [...away].join(), !!this.room].join('|');
-    const ovKey = [busy, this.introOpen, [...this.selected].join(), this.throwPrompt ?? '', this.handThrow()].join('|');
+    // the card you just finished (left the market, picked a sigil, accepted a roll...) closes at once, not after the
+    // new state's events (an omen, the blows of a fight) have played; a new card waits for them
+    const closing = busy && !!this.incoming && this.incoming !== g
+      && (this.incoming.pending.kind === 'none' || this.incoming.pending.kind !== g.pending.kind);
+    const ovKey = [busy, closing, this.introOpen, [...this.selected].join(), this.throwPrompt ?? '', this.handThrow()].join('|');
     const hudFresh = force || g !== this.hudG || hudKey !== this.hudKey;
     const ovFresh = force || g !== this.ovG || ovKey !== this.ovKey;
     if (!hudFresh && !ovFresh) return;
@@ -1107,6 +1115,7 @@ export class App {
     const ov = this.introOpen
       ? introCard(c, () => { this.introOpen = false; this.renderGame(); })
       : this.throwPrompt !== null ? throwPanel(this.throwPrompt, () => void this.throwDice())
+      : closing ? null
       : renderPending({
         g, c, mySeat: this.mySeat, faces: DIE_FACES, selected: this.selected, busy,
         score: g.pending.kind === 'roll' ? safe(() => rollScore(g, g.pending as Extract<GameState['pending'], { kind: 'roll' }>), null) : null,

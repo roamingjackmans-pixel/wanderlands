@@ -89,6 +89,8 @@ interface EnemyObj extends Placed {
   dying: boolean; pending: boolean; glow: THREE.Mesh; glowT: number; mats: { m: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial; c: THREE.Color }[]; lastDim: number;
   mini: MiniSlot; br: number;
 }
+const HP_BOX = new THREE.Box3();
+const HP_AT = new THREE.Vector3();
 /** Farther than this from its resting spot, a token snaps there (a skipped move) instead of easing (a fan-out change). */
 const EASE_MAX = 0.045;
 
@@ -118,6 +120,8 @@ export class Board {
   private hoverRing: THREE.Mesh;
   private label: THREE.Sprite; private labelCtx: CanvasRenderingContext2D; private labelTex: THREE.CanvasTexture; private labelText = '';
   private pops: { s: THREE.Sprite; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; t: number }[] = [];
+  /** The HP bar over the enemy being fought: one segment per star it takes to kill. */
+  private hp!: { s: THREE.Sprite; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; uid: number | null; need: number; left: number; y: number; anim: boolean; drawn: string };
   private markers: THREE.Group[] = [];
   private markerTarget = [0, 0];
   private markerPos = [0, 0];
@@ -162,6 +166,107 @@ export class Board {
       s.scale.set(0.1, 0.05, 1); s.visible = false; s.renderOrder = 11; this.group.add(s);
       this.pops.push({ s, ctx: pc.getContext('2d')!, tex, t: 1 });
     }
+    {
+      const hc = document.createElement('canvas'); hc.width = 256; hc.height = 40;
+      const tex = new THREE.CanvasTexture(hc); tex.colorSpace = THREE.SRGBColorSpace;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      s.scale.set(0.12, 0.019, 1); s.visible = false; s.renderOrder = 11; this.group.add(s);
+      this.hp = { s, ctx: hc.getContext('2d')!, tex, uid: null, need: 0, left: 0, y: 0, anim: false, drawn: '' };
+    }
+  }
+
+  /** The bar is up while a fight roll waits (full: damage only lands on Accept), and while a fight's result plays. */
+  private syncHp(g: GameState, resultComing: boolean): void {
+    const pend = g.pending;
+    if (pend.kind === 'roll' && pend.purpose === 'fight' && pend.enemy !== undefined) { if (!this.hp.anim) this.showHp(pend.enemy, pend.need); }
+    else if (!resultComing && !this.hp.anim) this.hideHp();
+  }
+
+  /** Show (or move) the fight HP bar onto an enemy, full. */
+  private showHp(uid: number, need: number): void {
+    const o = this.enemies.get(uid);
+    if (!o) { this.hideHp(); return; }
+    const hp = this.hp;
+    if (hp.uid !== uid) hp.y = -1; // measured above its head once it stands (update)
+    hp.uid = uid; hp.need = need; hp.left = need;
+    this.drawHp();
+    hp.s.visible = true;
+  }
+  private hideHp(): void { this.hp.uid = null; this.hp.s.visible = false; this.hp.anim = false; }
+  private drawHp(): void {
+    const hp = this.hp;
+    const sig = `${hp.need}:${hp.left.toFixed(2)}`;
+    if (sig === hp.drawn) return;
+    hp.drawn = sig;
+    const c = hp.ctx, W = 256, H = 40, pad = 4, gap = 4;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(20,10,6,0.85)'; c.strokeStyle = '#f0d9a8'; c.lineWidth = 3;
+    c.beginPath(); c.roundRect(1.5, 1.5, W - 3, H - 3, 8); c.fill(); c.stroke();
+    const n = Math.max(1, hp.need), w = (W - pad * 2 - 6 - gap * (n - 1)) / n;
+    for (let i = 0; i < n; i++) {
+      const x = pad + 3 + i * (w + gap), fill = clamp(hp.left - i, 0, 1);
+      c.fillStyle = '#4a1a14'; c.fillRect(x, pad + 3, w, H - pad * 2 - 6);
+      if (fill > 0) { c.fillStyle = '#e0453a'; c.fillRect(x, pad + 3, w * fill, H - pad * 2 - 6); c.fillStyle = 'rgba(255,190,170,0.5)'; c.fillRect(x, pad + 3, w * fill, 5); }
+    }
+    hp.tex.needsUpdate = true;
+  }
+
+  /**
+   * A fight resolved: your wanderer strikes (the enemy shakes, its bar drains by the stars you dealt), then, if any
+   * stars hurt you, it strikes back. A survivor's bar then goes away (it is back to full for the next fight).
+   */
+  async fightHit(uid: number, seat: number, dealt: number, need: number, struck: boolean, killed: boolean): Promise<void> {
+    const o = this.enemies.get(uid), p = this.pieces.get(seat);
+    if (!o) return;
+    this.showHp(uid, need);
+    this.hp.anim = true;
+    if (p) await this.pieceStrike(p, o);
+    HP_AT.copy(o.root.position); HP_AT.y += Math.max(0, this.hp.y) + 0.01; // above its bar
+    this.popAt(HP_AT, dealt ? `-${dealt}` : 'miss', dealt ? '#ffd060' : '#d8c8a8');
+    await this.drainHp(need - dealt, o);
+    if (struck && p) await this.enemyAttack(uid, seat, false);
+    await this.wait(killed ? 0.15 : 0.45);
+    if (this.hp.anim && this.hp.uid === uid) {
+      this.hp.anim = false;
+      this.hideHp();
+      if (this.game) this.syncHp(this.game, false); // the next queued fight's bar, if one is open
+    }
+  }
+
+  private wait(s: number): Promise<void> { return new Promise((r) => setTimeout(r, s * 1000)); }
+
+  /** Your piece lunges at the enemy and back. */
+  private pieceStrike(p: PieceObj, o: EnemyObj): Promise<void> {
+    p.anim = true; p.easing = false;
+    const a = p.root.position.clone(), b = o.root.position.clone();
+    const dir = b.sub(a); const reach = Math.max(0, dir.length() - 0.012);
+    dir.normalize().multiplyScalar(this.reduced ? reach * 0.4 : reach * 0.8);
+    let t = 0; const dur = this.reduced ? 0.4 : 0.55;
+    return new Promise((res) => {
+      this.anims.push((dt) => {
+        t += dt / dur; const u = clamp(t, 0, 1);
+        const k = u < 0.4 ? easeOut(u / 0.4) : 1 - smooth((u - 0.4) / 0.6);
+        p.root.position.copy(a).addScaledVector(dir, k); p.root.position.y = a.y + Math.sin(k * Math.PI * 0.5) * 0.012;
+        if (u >= 1) { p.root.position.copy(a); p.anim = false; this.placeAll(); res(); return true; }
+        return false;
+      });
+    });
+  }
+
+  /** The bar runs down to `to` while the enemy shudders (no shudder with reduced motion). */
+  private drainHp(to: number, o: EnemyObj): Promise<void> {
+    const hp = this.hp, from = hp.left;
+    let t = 0; const dur = this.reduced ? 0.3 : 0.5;
+    return new Promise((res) => {
+      this.anims.push((dt) => {
+        t += dt / dur; const u = clamp(t, 0, 1);
+        hp.left = from + (to - from) * easeOut(u);
+        this.drawHp();
+        if (!this.reduced && from > to) o.figure.position.x = Math.sin(u * Math.PI * 6) * 0.004 * (1 - u);
+        if (u >= 1) { o.figure.position.x = 0; res(); return true; }
+        return false;
+      });
+    });
   }
 
   private terrainMat(t: Terrain): THREE.Material[] {
@@ -559,6 +664,7 @@ export class Board {
       this.dropEnemy(o); this.enemies.delete(u);
     }
     this.placeAll();
+    this.syncHp(g, fresh && evs.some((e) => e.e === 'fightHit'));
     // power
     this.markerTarget = [g.power[0], g.power[1]];
     if (!fresh) this.settled = evs;
@@ -581,6 +687,8 @@ export class Board {
     }
     for (const o of this.enemies.values()) if (!o.anim && o.root.scale.x < ENEMY_S * 0.5 && !o.dying) o.root.scale.setScalar(ENEMY_S);
     this.placeAll();
+    this.hp.anim = false;
+    this.syncHp(g, false);
   }
 
   /**
@@ -793,13 +901,17 @@ export class Board {
   scaleLabel(dist: number): void { const s = clamp(dist * 0.22, 0.06, 0.4); this.label.scale.set(s, s * 0.1875, 1); }
 
   popNumber(seat: number, text: string, color: string): void {
+    const po = this.pieces.get(seat);
+    this.popAt(po ? po.root.position : null, text, color);
+  }
+  /** A floating number rising from a point on the board (null: the board's centre). */
+  popAt(at: THREE.Vector3 | null, text: string, color: string): void {
     const p = this.pops.find((x) => x.t >= 1) ?? this.pops[0]!;
     const c = p.ctx; c.clearRect(0, 0, 128, 64);
     c.font = 'bold 46px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(text, 64, 34); c.fillStyle = color; c.fillText(text, 64, 34);
     p.tex.needsUpdate = true;
-    const po = this.pieces.get(seat);
-    if (po) p.s.position.copy(po.root.position); else p.s.position.set(0, TILE_TOP, 0);
+    if (at) p.s.position.copy(at); else p.s.position.set(0, TILE_TOP, 0);
     p.s.position.y += 0.06; p.t = 0; p.s.visible = true;
     p.s.userData.y0 = p.s.position.y;
   }
@@ -1033,6 +1145,18 @@ export class Board {
   setPower(side: FactionSide, to: number): void { this.markerTarget[side] = to; }
 
   update(dt: number, t: number): void {
+    if (this.hp.s.visible && this.hp.uid !== null) {
+      const o = this.enemies.get(this.hp.uid);
+      if (!o) this.hideHp();
+      else {
+        if (this.hp.y < 0 && o.dim < 0.05) {
+          HP_BOX.setFromObject(o.figure);
+          this.hp.y = Math.max(0.02, HP_BOX.max.y - o.root.position.y) + 0.014;
+        }
+        this.hp.s.position.copy(o.root.position);
+        this.hp.s.position.y += this.hp.y < 0 ? 0.06 : this.hp.y;
+      }
+    }
     for (let i = this.anims.length - 1; i >= 0; i--) if (this.anims[i]!(dt)) this.anims.splice(i, 1);
     this.easeTokens(dt);
     // enemies: active ones stand upright, dormant ones lie on their side, dimmer; standing up / falling is eased

@@ -1,5 +1,5 @@
 // Three rune dice: canvas-painted faces (a little standing figure with the body parts that face strikes painted in,
-// a gold star for a skill-test success, a red claw slash for a wound). A throw is simulated once when it starts
+// and 1 or 2 gold stars; two faces are blank). A throw is simulated once when it starts
 // (gravity, bounces on the felt, the board's edge and the table rim, dice knocking into each other, sliding and
 // tipping flat), recorded at 120 Hz and played back. The rules engine already chose the faces: a constant body-frame
 // turn between two flat orientations (a symmetry of the cube, so the motion looks the same) makes each die finish on
@@ -36,26 +36,13 @@ function drawStar(c: CanvasRenderingContext2D, x: number, y: number, r: number):
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
   c.closePath(); c.fill(); c.stroke();
 }
-/** Three curved claw rakes, top-right to bottom-left: a dark edge under a bright red stroke. */
-function drawClaw(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  c.save(); c.translate(x, y); c.lineCap = 'round';
-  for (const [w, col] of [[r * 0.42, '#4a0406'], [r * 0.26, '#e02424']] as const) {
-    c.lineWidth = w; c.strokeStyle = col;
-    for (let i = -1; i <= 1; i++) {
-      const o = i * r * 0.55;
-      c.beginPath(); c.moveTo(r * 0.75 + o, -r * 0.95); c.quadraticCurveTo(o * 0.5 + r * 0.15, -r * 0.15, -r * 0.75 + o, r * 0.95); c.stroke();
-    }
-  }
-  c.restore();
-}
-
 function drawFace(c: CanvasRenderingContext2D, f: DieFace): void {
   const gr = c.createRadialGradient(64, 64, 10, 64, 64, 90); gr.addColorStop(0, '#f4e8cc'); gr.addColorStop(1, '#cdb890');
   c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
   c.strokeStyle = 'rgba(80,50,20,0.55)'; c.lineWidth = 5; c.strokeRect(6, 6, 116, 116);
+  if (!f.stars) return; // a blank face: nothing to anyone
   drawFigure(c, f, 9, 9, 110);
-  if (f.hit) drawStar(c, 103, 26, 17);
-  if (f.wound) drawClaw(c, 25, 27, 15);
+  for (let i = 0; i < f.stars; i++) drawStar(c, 103, 26 + i * 34, 16);
 }
 export function faceTexture(f: DieFace): THREE.CanvasTexture { return canvasTex(128, 128, (c) => drawFace(c, f)); }
 /** All six faces in one 3×2 atlas so a die is one draw call (was six); 256 px a face so it stays crisp zoomed in. */

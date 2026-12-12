@@ -1,7 +1,7 @@
 // Wander Lands shared items (every campaign). Campaign-only items live in each campaign file and are appended.
 // Conventions: starting gear is cost 0 and tagged 'starter' (the engine keeps 'starter' items out of the shop deck);
 // shop items cost 2–12 glimmer. Weapons: `sigils` grant fight rerolls, `ranged` hits adjacent tiles, `bonusZones`
-// count on every die. Apparel: `armor` cancels wounds per fight, `ward` cancels wildmagic. Familiars: `helps` gives a
+// count on every die. Apparel: `armor` blocks stars against you per fight, `ward` cancels wildmagic. Familiars: `helps` gives a
 // reroll in tests using those sigils. Potions: `use` effects, then discarded. Trinkets: mostly `ward`, some are keys
 // that encounter options ask for (req.item): 'skeleton-key', 'dowsing-rod', 'saltglass-charm'.
 import type { ItemDef } from '../core/types';

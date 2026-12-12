@@ -432,10 +432,11 @@ const HOWTO: [string, string[]][] = [
   ]],
   ['Rune dice', [
     'Throwing: the dice wait on the table in front of you. Press and hold on them to pick them up, move the mouse to shake them, then let go to throw (flick to throw harder). Space or the Throw button does it for you; turn off "Throw dice by hand" in Settings to have them roll on their own.',
-    'You roll 3 dice. Every face shows a little figure with the body parts it strikes painted blue; some faces also carry a gold star or a red claw slash.',
-    'Skill test: count the stars against the difficulty.',
-    'Fight: each enemy shows which body parts you can hit (point at it on the board). A die counts as a hit only if a part it strikes is one the enemy can take. You need as many hits as the enemy’s level (+1 if armored). Some weapons make every die strike an extra part.',
-    'Sigils you hold give rerolls: click dice to choose them (they glow), then press and hold on one to pick the chosen dice up, shake and throw them again. Claw slashes in a fight wound you.',
+    'You roll 3 dice. Each die has 2 blank sides, 3 sides with one gold star and 1 side with two stars; a starred side shows a little figure with the body parts it strikes painted in.',
+    'Skill test: count the stars against the stars needed.',
+    'Fight: each enemy shows which body parts you can hit (point at it on the board). A die deals its stars to the enemy if a part it strikes is one the enemy can take (two matching parts still deal its stars once). You need as many stars as the enemy’s level (+1 if armored); its HP bar shows over it while you fight. Some weapons make every die strike an extra part.',
+    'Every star you roll also hurts you: each one deals the enemy’s level in damage, and each point of armor blocks one star. Blanks do nothing to anyone. So aim for just enough stars to win. An enemy that survives is back to full HP next fight.',
+    'Sigils you hold give rerolls: click dice on the table to choose them (they glow), then press and hold on one to pick the chosen dice up, shake and throw them again. Press Accept and the blows play out on the board.',
   ]],
   ['Health and Wildmagic', [
     'Damage and Wildmagic fill the same bar. When it is full you collapse: you lose your pack, heal, and wake at the start tile.',
