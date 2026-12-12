@@ -8,7 +8,7 @@ vi.mock('../src/data/index', () => ({
 }));
 
 import {
-  apply, availableActions, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves, movePerAction, blockedHere,
+  apply, availableActions, rerollsLeft, botAction, enemyLevel, enemyTarget, explorable, fightable, influence, isDefeated, isEnemySpot, isSpace, legalMoves, movePerAction, blockedHere,
   newGame, registerContent, runEffects, spaceGraph, teamInfluence, goalFor,
 } from '../src/core/engine';
 import { migrate, SAVE_VERSION } from '../src/core/save';
@@ -480,6 +480,30 @@ describe('encounters', () => {
     g = ok(g, 1, { a: 'acceptRoll' });
     expect(g.pending).toMatchObject({ kind: 'result', text: 'You learn.' });
     expect(g.players[1]!.xp).toBe(1);
+  });
+
+  it('camping makes you Well Rested: one extra reroll after the roll\'s own, then spent', () => {
+    let g = start(2);
+    expect(g.players[0]!.rested).toBe(false);
+    g = ok(g, 0, { a: 'camp' });
+    expect(g.players[0]!.rested).toBe(true);
+    g = start(2);
+    g.turn = 1;
+    g.players[1]!.rested = true;
+    g.players[1]!.hex = iconSpace('grove', 'wild');
+    g.players[1]!.equipped.familiar = 'toad';
+    g.decks.wild = ['w1'];
+    g = ok(g, 1, { a: 'encounter', deck: 'wild' });
+    g = ok(g, 1, { a: 'choose', option: 0 });
+    expect(roll(g).rerolls).toBe(2);
+    expect(rerollsLeft(g)).toBe(3);
+    g = ok(g, 1, { a: 'reroll', dice: [0] });
+    g = ok(g, 1, { a: 'reroll', dice: [0] });
+    expect(g.players[1]!.rested).toBe(true); // the roll's own rerolls go first
+    g = ok(g, 1, { a: 'reroll', dice: [0] });
+    expect(g.players[1]!.rested).toBe(false);
+    expect(rerollsLeft(g)).toBe(0);
+    expect(err(g, 1, { a: 'reroll', dice: [0] })).toMatch(/No rerolls/);
   });
 
   it('a failed test applies the fail effects', () => {
@@ -1152,6 +1176,15 @@ describe('enemy attacks are fights', () => {
     for (let i = 0; i < 6 && g.pending.kind !== 'none'; i++) g = ok(g, 0, botAction(g, 0));
     expect(g.pending.kind).toBe('none');
     expect(g.turn).toBe(0);
+  });
+
+  it('a version 4 save has nobody Well Rested', () => {
+    const old = JSON.parse(JSON.stringify(start(2)));
+    old.version = 4;
+    for (const p of old.players) delete p.rested;
+    const back = migrate(JSON.stringify(old))!;
+    expect(back.version).toBe(SAVE_VERSION);
+    expect(back.players.every((p) => p.rested === false)).toBe(true);
   });
 
   it('a version 2 save gains an empty attack queue', () => {

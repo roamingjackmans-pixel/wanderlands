@@ -427,7 +427,7 @@ const HOWTO: [string, string[]][] = [
     'Visit the market: on a shop space, browse the shop (this uses your encounter for the turn).',
     'Quest: on a tile a quest asks for, open its next chapter.',
     'Fight: an enemy on your space, or one on a touching space if your weapon is ranged.',
-    'Camp: heal 3. After camping you can give items and glimmer to wanderers on your tile.',
+    'Camp: heal 3 and become Well Rested: one extra reroll on any later roll, spent when used (camp again to get it back). After camping you can give items and glimmer to wanderers on your tile.',
     'Free, any time on your turn: drink a potion, equip an item, use a perk, reveal a faction agenda, end your turn.',
   ]],
   ['Rune dice', [

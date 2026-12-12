@@ -89,3 +89,7 @@
   with rings spreading every 0.8 s for 2.4 s (one still ring with reduced motion), a soft chime, and a "Name pings
   Tile, space N" toast for the others. At most 2 pings a second; pings ride the presence channel like emotes and never
   touch the game state. A double click (or Z) zooms to 0.68 instead of 0.85.
+- **D25 Well Rested** (owner's request, 2026-12-12): camping heals 3 and makes you Well Rested (`PlayerState.rested`,
+  SAVE_VERSION 5). It is one extra reroll on any roll, used only after that roll's own rerolls run out, then spent;
+  camping again restores it, never more than one. Shown as a blue badge by your traits and in the reroll button
+  ("2 left, 1 from Well Rested"). Bots use it like any reroll.

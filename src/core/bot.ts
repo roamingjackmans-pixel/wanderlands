@@ -1,7 +1,7 @@
 // A greedy bot (simulations, tests, empty chairs). Deterministic: no randomness of its own.
 // It always returns an action; when nothing sensible is legal it ends the turn, so games never stall.
 import type { Action, Effect, EncounterOption, FactionSide, GameState, Hex, Pending, PlayerState, Pos } from './types';
-import { availableActions, buyPrice, choosableOptions, enemyLevel, getContent, iconHere, rollScore, spaceFeature, spaceGraph } from './engine';
+import { availableActions, buyPrice, choosableOptions, enemyLevel, getContent, iconHere, rerollsLeft, rollScore, spaceFeature, spaceGraph } from './engine';
 import { agendaPoints } from './score';
 import { distance, key, same } from './hex';
 import { iconAt, posKey, samePos, spaceCount } from './spaces';
@@ -112,7 +112,7 @@ export function botAction(g: GameState, seat: number): Action {
       }
       case 'roll': {
         const r = pend as Extract<Pending, { kind: 'roll' }>;
-        if (r.rerolls > 0) {
+        if (rerollsLeft(g) > 0) {
           const score = rollScore(g, r);
           const each = r.dice.map((f, i) => ({ i, dealt: rollScore(g, { ...r, dice: [f] }), stars: B.DIE_FACES[f]!.stars }));
           if (score < r.need) {

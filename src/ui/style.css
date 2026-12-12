@@ -494,3 +494,6 @@ button.tag { cursor: pointer; min-height: 30px; }
 .face-frame { position: relative; width: 320px; max-width: 80vw; aspect-ratio: 4 / 3; margin: 8px auto; overflow: hidden; border-radius: 10px; background: #000; }
 .face-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .face-ring { position: absolute; left: 50%; top: 46%; width: 52%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px dashed rgba(255, 220, 150, 0.85); border-radius: 50%; pointer-events: none; }
+
+/* Well Rested: a calm blue badge beside your traits */
+.traits .tag.rested { background: rgba(70, 130, 190, .28); border-color: rgba(120, 180, 240, .6); color: #d8ecff; }

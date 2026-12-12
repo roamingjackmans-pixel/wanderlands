@@ -334,6 +334,8 @@ export interface PlayerState {
   questsDone: number;
   bot: boolean; // only used by the simulator
   defeats: number;
+  /** Well Rested (from camping): one extra reroll on any roll, spent when used; camping again restores it. */
+  rested: boolean;
 }
 
 /** What the table is waiting on. Only the `player` named may answer (any seat for 'none'). */

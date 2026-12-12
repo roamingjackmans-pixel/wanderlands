@@ -4,7 +4,7 @@
 import type { Action, AvatarLook, Emote, GameEvent, GameMode, GameState, Hex, Pos } from './core/types';
 import { samePos } from './core/spaces';
 import { botAction } from './core/bot';
-import { buyPrice, sellPrice, moveCost, movementBudget, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rollScore, teamInfluence } from './core/engine';
+import { buyPrice, sellPrice, moveCost, movementBudget, apply, availableActions, enemyLevel, explorable, goalFor, influence, legalMoves, newGame, rerollsLeft, rollScore, teamInfluence } from './core/engine';
 import { migrate } from './core/save';
 import { DIE_FACES, INVENTORY, MOVE_SPACES, XP_PER_LEVEL } from './data/balance';
 import { CAMPAIGNS, WANDERERS, contentFor, type Content } from './data';
@@ -887,7 +887,7 @@ export class App {
     await flush();
     const p = g.pending;
     if (p.kind === 'roll') {
-      const key = `${p.player}:${p.dice.join()}:${p.rerolls}`;
+      const key = `${p.player}:${p.dice.join()}:${p.rerolls}:${g.players[p.player]?.rested ? 1 : 0}`;
       if (!sawDice && key !== this.lastRollKey) await timeout(this.table.rollDice(p.dice, p.player), 6000);
       this.lastRollKey = key;
     }
@@ -929,7 +929,7 @@ export class App {
       if (ready) this.table.setHighlights(legalMoves(g, me), explorable(g, me));
       else this.table.setHighlights([], []);
       this.table.setDragEnabled(ready);
-      this.table.setDiceSelectable(p.kind === 'roll' && p.player === me && p.rerolls > 0);
+      this.table.setDiceSelectable(p.kind === 'roll' && p.player === me && rerollsLeft(g) > 0);
     } catch (e) {
       console.warn(e);
     }
@@ -1177,7 +1177,7 @@ export class App {
   private toggleDie(i: number): void {
     const g = this.shown;
     const p = g?.pending;
-    if (!p || p.kind !== 'roll' || p.player !== this.mySeat || p.rerolls <= 0 || i < 0 || i >= p.dice.length) return;
+    if (!g || !p || p.kind !== 'roll' || p.player !== this.mySeat || rerollsLeft(g) <= 0 || i < 0 || i >= p.dice.length) return;
     if (this.selected.has(i)) this.selected.delete(i);
     else this.selected.add(i);
     opt(this.table, 'setDiceSelected', [...this.selected]);

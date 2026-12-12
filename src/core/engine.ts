@@ -135,6 +135,13 @@ function ev(g: GameState, e: GameEvent): void {
 }
 const pname = (g: GameState, seat: number): string => g.players[seat]?.name ?? `Seat ${seat + 1}`;
 
+/** Rerolls the roll waiting now still has: its own, plus one if the roller is Well Rested. */
+export function rerollsLeft(g: GameState): number {
+  const pend = g.pending;
+  if (pend.kind !== 'roll') return 0;
+  return pend.rerolls + (g.players[pend.player]?.rested ? 1 : 0);
+}
+
 export function isDefeated(p: PlayerState): boolean {
   return p.damage + p.wild >= p.maxHp;
 }
@@ -313,6 +320,7 @@ export function newGame(opts: SetupOptions): GameState {
       questsDone: 0,
       bot: !!o.bot,
       defeats: 0,
+      rested: false,
     };
     if (w) {
       // take the starting sigil out of the bag
@@ -1352,11 +1360,13 @@ function step(g: GameState, seat: number, act: Action): string | null {
       }
       case 'roll': {
         if (act.a === 'reroll') {
-          if (pend.rerolls <= 0) return 'No rerolls left.';
+          if (pend.rerolls <= 0 && !p.rested) return 'No rerolls left.';
           const idx = [...new Set(act.dice)].filter((i) => i >= 0 && i < pend.dice.length);
           if (!idx.length) return 'Pick dice to reroll.';
           for (const i of idx) pend.dice[i] = rollDie(g);
-          pend.rerolls--;
+          // the roll's own rerolls go first; Well Rested is the last one, and is spent
+          if (pend.rerolls > 0) pend.rerolls--;
+          else { p.rested = false; log(g, seat, `${p.name} is Well Rested: one more throw (now spent).`); }
           ev(g, { e: 'dice', seat, dice: [...pend.dice], rerolled: idx });
           return null;
         }
@@ -1571,7 +1581,8 @@ function step(g: GameState, seat: number, act: Action): string | null {
       g.actionsLeft--;
       g.campsThisTurn++;
       heal(g, p, B.CAMP_HEAL);
-      log(g, seat, `${p.name} makes camp.`);
+      log(g, seat, p.rested ? `${p.name} makes camp.` : `${p.name} makes camp and is Well Rested (one free reroll on a later roll).`);
+      p.rested = true;
       return null;
     }
   }

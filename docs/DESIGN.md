@@ -58,7 +58,7 @@ movement left) run out the turn passes by itself.
 - **Quest**: anywhere on a tile whose tag matches the current step of an open quest; opens that quest's library card.
 - **Fight**: any enemy on your space (a dormant one wakes up), or an awake enemy on a touching space if your weapon is
   ranged.
-- **Camp**: no awake hostile enemy on your space. Heals 3. At most twice a turn. After camping, you can trade items and
+- **Camp**: no unallied enemy on your space. Heals 3 and makes you **Well Rested**: one extra reroll on any later roll (used after the roll's own rerolls), spent when used; camping again restores it (it never stacks). At most twice a turn. After camping, you can trade items and
   glimmer with wanderers on the same tile this turn.
 - **Free** (no action needed): drink a potion, equip an item from your pack, use a perk, reveal a faction agenda, end
   your turn early.

@@ -163,6 +163,9 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     const opt = c.encounters[p.card]?.options[p.option];
     if (opt?.test) title = `Test: ${opt.test.sigils.map(sigilName).join(' or ')}`;
   }
+  const rested = !!g.players[p.player]?.rested;
+  const left = p.rerolls + (rested ? 1 : 0); // Well Rested adds one, spent after the roll's own
+  const leftText = `${left} left${rested ? ', 1 from Well Rested' : ''}`;
   const cnt = countRoll(p.dice, x.faces, p.purpose, weak, bonus);
   if (x.score !== null) cnt.got = x.score;
   const chips = p.dice.map((f, i) => {
@@ -173,7 +176,7 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     const pips = h('span', { class: `die-stars n${v.stars}`, 'aria-hidden': 'true' }, v.stars ? '★'.repeat(v.stars) : '·');
     return h('button', {
       type: 'button', class: `die ${fight ? 'fight' : 'test'} ${v.good ? 'good' : ''} ${fight && v.stars && !v.good ? 'hurts' : ''} ${x.selected.has(i) ? 'sel' : ''}`,
-      disabled: !mine || p.rerolls <= 0, 'aria-pressed': String(x.selected.has(i)), 'aria-label': `Die ${i + 1}: ${v.label}`, title: v.label,
+      disabled: !mine || left <= 0, 'aria-pressed': String(x.selected.has(i)), 'aria-label': `Die ${i + 1}: ${v.label}`, title: v.label,
       onclick: () => x.toggleDie(i),
     },
       fight ? bodyFigure(v.parts, { size: 44 }) : null,
@@ -189,9 +192,9 @@ function rollPanel(x: OverlayCtx, p: RollPending, mine: boolean, waiting: HTMLEl
     !fight ? h('p', { class: 'small muted test-note' }, 'Each star is a success.') : null,
     !fight ? h('div', { class: 'dice-chips' }, ...chips) : null,
     mine ? h('div', { class: 'row roll-buttons' },
-      btn(x.throwDice ? `Throw chosen again (${p.rerolls} left)` : `Reroll selected (${p.rerolls} left)`, () => (x.throwDice ? x.throwDice() : x.act({ a: 'reroll', dice: [...x.selected] })), { disabled: p.rerolls <= 0 || x.selected.size === 0 }),
+      btn(x.throwDice ? `Throw chosen again (${leftText})` : `Reroll selected (${leftText})`, () => (x.throwDice ? x.throwDice() : x.act({ a: 'reroll', dice: [...x.selected] })), { disabled: left <= 0 || x.selected.size === 0 }),
       btn('Accept', () => x.act({ a: 'acceptRoll' }), { cls: 'primary' })) : waiting,
-    mine && p.rerolls > 0 ? h('p', { class: 'small muted roll-help' }, x.throwDice
+    mine && left > 0 ? h('p', { class: 'small muted roll-help' }, x.throwDice
       ? `Click dice on the table${fight ? '' : ' or here'} to choose them, then press and hold on a chosen die to pick them up, shake, and let go to throw (or press Space).`
       : fight ? 'Click dice on the table to pick them for a reroll.' : 'Click dice on the table or here to pick them for a reroll.') : null));
 }

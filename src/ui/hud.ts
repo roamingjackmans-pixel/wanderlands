@@ -131,7 +131,8 @@ export function renderHud(x: HudCtx): HTMLElement {
     healthBar(me),
     h('div', { class: 'xp', title: `XP ${me.xp} of ${x.xpNeed} to the next sigil` }, h('span', { class: 'small' }, 'XP'), ...pips.map((on) => h('i', { class: on ? 'on' : '' }))),
     h('div', { class: 'sigils' }, ...SIGILS.map((s) => withDetail(h('span', { class: `sigil ${me.sigils.includes(s) ? 'held' : ''}`, style: `--c:${SIGIL_COLORS[s]}`, tabindex: 0, 'aria-label': `${sigilName(s)}${me.sigils.includes(s) ? '' : ' (not held)'}` }, s), () => sigilDetail(s, me.sigils.includes(s))))),
-    me.traits.length || me.perks.length ? h('div', { class: 'traits small' },
+    me.traits.length || me.perks.length || me.rested ? h('div', { class: 'traits small' },
+      me.rested ? h('span', { class: 'tag rested', title: 'Well Rested (from camping): one extra reroll on your next roll that needs it. Spent when used; camp again to get it back.' }, 'Well Rested') : null,
       ...me.traits.map((t) => h('span', { class: 'tag', title: [c.traits[t]?.text, traitRuleText(c.traits[t]?.rule, c)].filter(Boolean).join('\n') }, c.traits[t]?.name ?? t)),
       ...me.perks.map((pk) => {
         const def = c.perks[pk];
@@ -284,7 +285,7 @@ export function renderHud(x: HudCtx): HTMLElement {
         return btn(`Fight ${def?.name ?? 'enemy'}${e ? ` (level ${x.enemyLevel(e.kind)})` : ''}`, () => x.act({ a: 'fight', enemy: uid }), { disabled: out, cls: 'danger' });
       }),
       a.shop ? btn('Visit the market', () => x.act({ a: 'shop' }), { disabled: out, title: 'Browse the shop on this space (uses your encounter for the turn)' }) : null,
-      a.camp ? btn('Camp', () => x.act({ a: 'camp' }), { disabled: out, title: 'Rest: recover health and trade with wanderers here' }) : null,
+      a.camp ? btn('Camp', () => x.act({ a: 'camp' }), { disabled: out, title: 'Rest: recover 3 health, become Well Rested (one extra reroll on a later roll), and trade with wanderers here' }) : null,
       x.trade ? btn('Trade', () => x.setTrade(!x.trade!.open), { cls: x.trade.open ? 'on' : '', title: 'Give items or glimmer to a wanderer on your tile (free while camping)' }) : null,
       btn('End turn', () => x.act({ a: 'endTurn' }), { cls: out ? 'primary' : '' }),
       a.blocked ? h('span', { class: 'hint small blocked-note' }, 'An enemy shares your space: no camp, market, encounters or quests until you fight it or move away.') : null,

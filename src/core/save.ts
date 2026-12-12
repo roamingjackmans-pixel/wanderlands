@@ -6,7 +6,7 @@ import type { GameState } from './types';
  * 1: wanderers and enemies stood on a tile (Hex). 2: they stand on a space of a tile (Pos: hex + space index).
  * 3: enemy attacks are fights, queued in `pendingAttacks`.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isArr = Array.isArray;
@@ -39,6 +39,11 @@ export function migrate(raw: unknown): GameState | null {
       s.turnStride = 0;
       s.version = 4;
     }
+    if (s.version === 4) {
+      // v4 → v5: camping makes you Well Rested (one free reroll); nobody in an old save is rested yet
+      if (isArr(s.players)) for (const p of s.players) if (isObj(p)) p.rested = false;
+      s.version = 5;
+    }
     if (typeof s.campaign !== 'string') return null;
     if (!isArr(s.players) || s.players.length < 1 || s.players.length > 4) return null;
     if (!isArr(s.tiles) || !isArr(s.enemies)) return null;
@@ -54,6 +59,7 @@ export function migrate(raw: unknown): GameState | null {
       p.kills ??= 0;
       p.questsDone ??= 0;
       p.defeats ??= 0;
+      if (typeof p.rested !== 'boolean') p.rested = false;
       p.bot ??= false;
       p.revealed ??= null;
     }
