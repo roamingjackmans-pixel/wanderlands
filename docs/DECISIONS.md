@@ -142,3 +142,6 @@
   prompt (SAVE_VERSION 9) with 3 perks: that sigil's own still in the deck first, then the next in the deck. The two
   you leave go to the bottom. With one perk left you just learn it, with none you get glimmer. Perks from story
   results are still random.
+- **D37 Voice: the lower user id always calls** (2026-12-24): two players turning voice on within 4 seconds could each
+  wait for the other's call and never connect (a join sent while the other's mic was still opening is lost). Now one
+  side of each pair always makes the call, with no timing rule (`tests/voice.test.ts`).

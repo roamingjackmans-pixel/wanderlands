@@ -4,8 +4,9 @@
 // watchSignals, the relay's targeted `rtc:signal`).
 //
 // How a call comes together (Roleplay20's rules, with the room standing in for its server's call list):
-// - Joining sends {join} to everyone at the table; everyone already in the call answers {here}; the newcomer then
-//   calls each of them (the newcomer is always the one who makes the offer, so two people never call each other).
+// - Joining sends {join} to everyone at the table. In each pair the lower user id always makes the call: on a {join}
+//   it calls at once, the higher id answers {here} and is called. So two people never call each other, and never both
+//   wait, however close together they join (a {join} sent while the other's mic was still opening is simply lost).
 // - Each join is a fresh session id; an offer from a new session replaces that person's old connection (they reloaded
 //   or rejoined), and stale signals from an old session are dropped.
 // - A connection that fails is restarted by the side that called (ICE restart).
@@ -28,7 +29,6 @@ const MIC_OPTS: MediaTrackConstraints = { echoCancellation: true, noiseSuppressi
 const STUN: RTCIceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const VOL_KEY = 'wl.voiceVolumes';
 const METER_MS = 160;
-const JOIN_RACE_MS = 4000;
 
 export interface VoiceOptions { iceServers?: RTCIceServer[] }
 
@@ -75,7 +75,6 @@ export class Voice {
   private unwatch: (() => void)[] = [];
   private switching: Promise<void> = Promise.resolve();
   private wasConnected = true;
-  private joinedAt = 0;
 
   constructor(room: Room, opts: VoiceOptions = {}) {
     this.room = room;
@@ -121,7 +120,6 @@ export class Voice {
     for (const uid of [...this.peers.keys()]) this.closePeer(uid);
     this.sid = Math.random().toString(36).slice(2, 10);
     this.joined = true;
-    this.joinedAt = Date.now();
     this.applyMic();
     this.startMeters();
     for (const m of this.room.members()) if (m.userId !== this.room.myId && m.connected) this.room.sendSignal(m.seat, { k: 'join', sid: this.sid });
@@ -271,20 +269,26 @@ export class Voice {
     return p;
   }
 
+  /** Call someone in the call, unless we already are calling this session of theirs. */
+  private call(uid: string, sid: string): void {
+    if (this.peers.get(uid)?.sid !== sid) this.makePeer(uid, true, sid);
+  }
+
   private async handle(seat: number, data: Sig): Promise<void> {
     if (!this.joined || !data || typeof data !== 'object') return;
     const from = this.uidOf(seat);
     if (!from || from === this.room.myId) return;
     if ('k' in data) {
       if (data.k === 'join') {
-        // someone (re)joined: drop any old connection with them and say we're here; they will call us.
-        // Both joined at the same moment: only one side may call, so the lower id stays quiet and waits for their 'here'.
-        if (Date.now() - this.joinedAt < JOIN_RACE_MS && this.room.myId < from) return;
-        this.closePeer(from);
-        this.signal(seat, { k: 'here', sid: this.sid });
+        // someone (re)joined: the lower id calls them (once per session), the higher drops any old connection and says
+        // it is here, to be called
+        if (this.room.myId < from) this.call(from, data.sid);
+        else {
+          this.closePeer(from);
+          this.signal(seat, { k: 'here', sid: this.sid });
+        }
       } else if (data.k === 'here') {
-        const p = this.peers.get(from);
-        if (!p || p.sid !== data.sid) this.makePeer(from, true, data.sid); // the newcomer calls everyone already here
+        this.call(from, data.sid);
       } else if (data.k === 'bye') {
         const p = this.peers.get(from);
         if (p && (!p.sid || p.sid === data.sid)) this.closePeer(from);
