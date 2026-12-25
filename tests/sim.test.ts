@@ -196,6 +196,8 @@ function randomAction(E: Engine, g: GameState, seat: number, rnd: () => number):
     }
     case 'levelUp':
       return { a: 'pickSigil', sigil: pick(pend.choices) };
+    case 'perkPick':
+      return { a: 'pickPerk', perk: pick(pend.choices) };
     case 'discard':
       return { a: 'discard', id: pick(pend.what === 'item' ? p.inventory : p.agendas) };
     default:
@@ -352,7 +354,7 @@ describe.skipIf(!engine || !data)('engine robustness on real campaigns', () => {
       { a: 'give', to: 9, item: 'x' }, { a: 'move', to: null }, { a: 'move' }, { a: 'explore', hex: { q: 'a' } },
       { a: 'reroll', dice: 3 }, { a: 'choose', option: -1 }, { a: 'nonsense' }, null, {}, { a: 'buy', item: 'x' },
       { a: 'fight', enemy: 999 }, { a: 'quest', questId: 'nope' }, { a: 'encounter', deck: 'library' },
-      { a: 'equip', item: 'nope' }, { a: 'usePerk', perk: 'x' }, { a: 'pickSigil', sigil: 'Z' },
+      { a: 'equip', item: 'nope' }, { a: 'usePerk', perk: 'x' }, { a: 'pickSigil', sigil: 'Z' }, { a: 'pickPerk', perk: 'x' },
     ];
     const before = JSON.stringify(g);
     for (const act of bad) {

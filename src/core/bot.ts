@@ -148,6 +148,9 @@ export function botAction(g: GameState, seat: number): Action {
         return { a: 'drawAgenda' };
       case 'levelUp':
         return { a: 'pickSigil', sigil: pend.choices.find((s) => !p.sigils.includes(s)) ?? pend.choices[0]! };
+      case 'perkPick':
+        // the first one is of the sigil it chose; a lasting perk beats a one-off
+        return { a: 'pickPerk', perk: pend.choices.find((id) => !Array.isArray(c.perks[id]?.effect)) ?? pend.choices[0]! };
       case 'discard': {
         if (pend.what === 'item') {
           const worst = [...p.inventory].sort((a, b) => (c.items[a]?.cost ?? 0) - (c.items[b]?.cost ?? 0))[0]!;

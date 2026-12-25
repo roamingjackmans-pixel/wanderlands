@@ -5,7 +5,7 @@
 import type { AgendaDef, EnemyAbility, EnemyDef, ItemDef, PerkDef, Sigil, Terrain, TileDef, TraitRule, WandererDef } from '../core/types';
 import type { SpaceFeature } from '../core/spaces';
 import { hitsToKill } from '../core/dice';
-import { ARMORED_EXTRA, DICE, DIE_FACES, ENCOUNTER_LEVELS, SLOW_GROUND_COST, STARTER_SELL, SWIFT_STEPS, levelBump, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
+import { ARMORED_EXTRA, DICE, DIE_FACES, ENCOUNTER_LEVELS, PERK_CHOICES, SLOW_GROUND_COST, STARTER_SELL, SWIFT_STEPS, levelBump, WILD_ENEMY_HIT, WILD_GROUND, X_BASE, X_MAX, X_STEP } from '../data/balance';
 import { bodyFigure, partsOf, partsText } from './body';
 import type { Content } from '../data';
 import { h, hex } from './dom';
@@ -58,7 +58,7 @@ export function sigilDetail(s: Sigil, held?: boolean): HTMLElement {
       h('li', null, `Skill tests that roll ${sigilName(s)}: 1 reroll if you hold it.`),
       h('li', null, `Weapons marked ${sigilName(s)}: 1 reroll in every fight if you hold it.`),
       h('li', null, `Some story choices can only be picked by someone holding ${sigilName(s)}.`),
-      h('li', null, 'Gain sigils by levelling up. Draw one you already hold and you get a perk instead.')));
+      h('li', null, 'Gain sigils by levelling up. Pick one you already hold and you choose a perk instead.')));
 }
 
 /** What a perk does, in plain words. */
@@ -181,7 +181,7 @@ export function wandererDetail(w: WandererDef, c: Content): HTMLElement {
         h('li', null, `Every skill test that rolls ${sigilName(w.sigil)} gives you 1 reroll.`),
         h('li', null, `Weapons marked ${sigilName(w.sigil)} give you 1 reroll in every fight.`),
         h('li', null, `In ${c.campaign.title}: ${plural(uses.tests, 'story test')} roll ${sigilName(w.sigil)}${uses.needs ? `, and ${plural(uses.needs, 'choice')} need it to be picked at all` : ''}.`),
-        h('li', null, `Level up and draw ${sigilName(w.sigil)} again and you get a perk instead${perks.length ? `: ${perks.map((p) => p.name).join(' or ')}` : ''}.`))),
+        h('li', null, `Level up and draw ${sigilName(w.sigil)} again and you choose one of ${PERK_CHOICES} perks instead${perks.length ? `, such as ${perks.map((p) => p.name).join(' or ')}` : ''}.`))),
     h('section', null,
       h('h4', null, `Trait: ${trait?.name ?? w.trait}`),
       trait ? h('p', { class: 'small flavor' }, trait.text) : null,
@@ -199,7 +199,7 @@ export const ABILITY_TEXT: Record<EnemyAbility, { name: string; text: string }> 
   blitz: { name: 'Blitz', text: 'fights you the moment it moves onto your space, or you step onto its space.' },
   ranged: { name: 'Ranged', text: 'attacks you from a touching space, not just its own.' },
   armored: { name: 'Armored', text: `needs ${plural(ARMORED_EXTRA, 'more star')} to defeat.` },
-  wild: { name: 'Wild', text: 'the stars that hurt you give Wildmagic instead of damage.' },
+  wild: { name: 'Wild', text: `a blow that hurts you also gives ${WILD_ENEMY_HIT} Wildmagic (ward cancels it).` },
   loot: { name: 'Loot', text: 'drops an item when you defeat it.' },
   flee: { name: 'Flee', text: 'if it survives your fight, it goes dormant again.' },
   swift: { name: 'Swift', text: `moves ${SWIFT_STEPS} spaces when an omen wakes it (other enemies move 1).` },

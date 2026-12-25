@@ -440,10 +440,11 @@ const HOWTO: [string, string[]][] = [
   ]],
   ['Health and Wildmagic', [
     'Damage and Wildmagic fill the same bar. When it is full you collapse: you lose your unequipped items, all damage heals, and you wake at the start tile. The blow that dropped you adds no Wildmagic.',
+    'Wild enemies deal their normal damage, and each attack that hurts you also gives 1 Wildmagic.',
     'Ward on apparel and trinkets cancels some Wildmagic.',
   ]],
   ['Growing stronger', [
-    'Experience fills the pips under your health. When they fill, choose a new sigil (or a perk if you already hold it).',
+    'Experience fills the pips under your health. When they fill, choose a new sigil (or pick one you already hold to choose one of three perks).',
     'In the market you can buy or sell as many items as its level (1 near the start, up to 4 on the border), equipped gear included; starting gear sells for 2. Your pack holds 3 items.',
     'Encounters have a level from 1 (by the start) to 4 (the far border): out there glimmer rewards are multiplied by the level, and from level 3 tests need one more star and wounds and XP are 1 bigger. Point at a tile to see its level.',
     'XP: you need one XP per sigil you hold, plus one, to gain the next sigil (one sigil: 2 XP; four: 5).',

@@ -135,3 +135,10 @@
 - **D34 Level numbers on the board** (owner's request, 2026-12-12): every town and market badge painted on a tile
   carries a small numbered pip with its encounter level (green 1 … red 4), from the same formula the rules use
   (`levelOn`, shared by `encounterLevel` and the table, which paints tiles before the rules' content is loaded).
+- **D35 Wild enemies hit like the rest, plus 1 Wildmagic** (owner's request, 2026-12-24): their stars deal normal damage
+  (stars × level), and each attack that gets any through also gives `WILD_ENEMY_HIT` = 1 Wildmagic. Armor that stops
+  every star stops both; ward cancels the Wildmagic; a blow whose damage drops you adds none.
+- **D36 A repeat sigil offers three perks** (owner's request, 2026-12-24): picking a sigil you hold opens a `perkPick`
+  prompt (SAVE_VERSION 9) with 3 perks: that sigil's own still in the deck first, then the next in the deck. The two
+  you leave go to the bottom. With one perk left you just learn it, with none you get glimmer. Perks from story
+  results are still random.

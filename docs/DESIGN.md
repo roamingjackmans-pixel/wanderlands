@@ -95,8 +95,8 @@ three dice (12.5% before rerolls).
 - **Fight**: a die hits if any part it strikes (plus your weapon's bonus parts: "every die also strikes the body") is one
   the enemy can take. Hits needed = enemy level, +1 if armored, never more than 3. Rerolls: one per weapon sigil you
   hold, plus matching reroll perks. When you accept the roll:
-  - you take (wound faces − armor − ignore-wound perks) × enemy level damage (Wildmagic instead if the enemy is
-    `wild`);
+  - you take (wound faces − armor − ignore-wound perks) × enemy level damage; if any gets through and the
+    enemy is `wild`, you also take **1 Wildmagic** for that attack (ward cancels it; none if the damage dropped you);
   - if you scored enough hits the enemy dies, and you gain XP equal to its level and +1 kill. `loot` enemies drop an
     item.
   - a survivor with `flee` goes dormant.
@@ -152,7 +152,8 @@ Ward (on apparel and trinkets) cancels that much of each Wildmagic gain.
 
 ## Experience, sigils, perks
 - XP needed for the next level = sigils held + 1 (one sigil: 2; four: 5). On reaching it, XP resets and you choose between **2 random sigils**
-  from the bag. Picking one you already hold gives a perk of that sigil instead. At most 7 sigils.
+  from the bag. Picking one you already hold lets you **choose one of 3 perks** instead: that
+  sigil's perks still in the deck first, then others; the two you leave go to the bottom of the deck. At most 7 sigils.
 - If the perk deck is empty, you gain **2 glimmer** instead of a perk.
 - Perks:
   - **reroll** perks (passive): +1 reroll when their sigil is used.

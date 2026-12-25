@@ -6,7 +6,7 @@ import type { GameState } from './types';
  * 1: wanderers and enemies stood on a tile (Hex). 2: they stand on a space of a tile (Pos: hex + space index).
  * 3: enemy attacks are fights, queued in `pendingAttacks`.
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isArr = Array.isArray;
@@ -59,6 +59,10 @@ export function migrate(raw: unknown): GameState | null {
       // v7 → v8: wanderers on one space can trade items; nothing is under way in an old save
       s.trade = null;
       s.version = 8;
+    }
+    if (s.version === 8) {
+      // v8 → v9: a sigil you already hold lets you choose a perk (a new 'perkPick' prompt); nothing to change
+      s.version = 9;
     }
     if (typeof s.campaign !== 'string') return null;
     if (!isArr(s.players) || s.players.length < 1 || s.players.length > 4) return null;

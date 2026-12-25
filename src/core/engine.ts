@@ -707,6 +707,17 @@ function gainItem(g: GameState, p: PlayerState, id: string, announce = true): vo
   }
 }
 
+/** The perks offered for a sigil you already hold: that sigil's own first, then others from the top of the deck. */
+function perkChoices(g: GameState, sigil: Sigil): string[] {
+  const own = g.decks.perks.filter((id) => C(g).perks[id]?.sigil === sigil);
+  return [...own, ...g.decks.perks.filter((id) => !own.includes(id))].slice(0, B.PERK_CHOICES);
+}
+
+function learnPerk(g: GameState, p: PlayerState, perk: string): void {
+  p.perks.push(perk);
+  log(g, p.seat, `${p.name} learns the perk ${C(g).perks[perk]?.name ?? perk}.`);
+}
+
 function gainSigilOrPerk(g: GameState, p: PlayerState, sigil: Sigil | null): void {
   if (sigil && !p.sigils.includes(sigil) && p.sigils.length < B.MAX_SIGILS) {
     p.sigils.push(sigil);
@@ -714,10 +725,8 @@ function gainSigilOrPerk(g: GameState, p: PlayerState, sigil: Sigil | null): voi
     return;
   }
   const perk = drawPerk(g, sigil ?? undefined);
-  if (perk) {
-    p.perks.push(perk);
-    log(g, p.seat, `${p.name} learns the perk ${C(g).perks[perk]?.name ?? perk}.`);
-  } else noPerkLeft(g, p);
+  if (perk) learnPerk(g, p, perk);
+  else noPerkLeft(g, p);
 }
 
 /** The perk deck is empty: glimmer instead, so growth is never wasted. */
@@ -1095,7 +1104,11 @@ function finishFight(g: GameState, seat: number, pend: Extract<Pending, { kind: 
     g.enemies = g.enemies.filter((e) => e.uid !== enemy.uid);
     log(g, seat, `${p.name} defeats ${def?.name ?? enemy.kind}.`);
   } else log(g, seat, `${p.name} deals ${hits} of ${pend.need} to ${def?.name ?? enemy.kind}.`);
-  hurt(g, p, taken * level * B.WOUND_DAMAGE_PER_LEVEL, !!def?.abilities.includes('wild'));
+  // a wild enemy hurts as much as any other, and a blow that gets through leaves a little Wildmagic too (not if it
+  // dropped you: falling adds none)
+  const falls = p.defeats;
+  hurt(g, p, taken * level * B.WOUND_DAMAGE_PER_LEVEL, false);
+  if (taken > 0 && p.defeats === falls && def?.abilities.includes('wild')) hurt(g, p, B.WILD_ENEMY_HIT, true);
   if (killed) ev(g, { e: 'enemyDie', uid: enemy.uid });
   if (keepActions !== null && (g.pending as Pending).kind !== 'gameOver') g.actionsLeft = keepActions;
   if (killed) {
@@ -1546,9 +1559,21 @@ function step(g: GameState, seat: number, act: Action): string | null {
         const rest = [...pend.choices];
         rest.splice(rest.indexOf(act.sigil), 1);
         g.decks.sigils.push(...rest);
-        if (p.sigils.includes(act.sigil) || p.sigils.length >= B.MAX_SIGILS) g.decks.sigils.push(act.sigil);
-        gainSigilOrPerk(g, p, act.sigil);
+        const held = p.sigils.includes(act.sigil) || p.sigils.length >= B.MAX_SIGILS;
+        if (held) g.decks.sigils.push(act.sigil);
+        const perks = held ? perkChoices(g, act.sigil) : [];
+        if (perks.length > 1) g.pending = { kind: 'perkPick', player: seat, choices: perks };
+        else gainSigilOrPerk(g, p, act.sigil);
         drawAgendasTo(g, p, B.LEVEL_UP_AGENDA_DRAW);
+        return null;
+      }
+      case 'perkPick': {
+        if (act.a !== 'pickPerk') return 'Pick a perk.';
+        if (!pend.choices.includes(act.perk)) return 'Not one of the choices.';
+        g.pending = { kind: 'none' };
+        // the others go to the bottom of the deck, so the next choice brings fresh ones
+        g.decks.perks = [...g.decks.perks.filter((id) => !pend.choices.includes(id)), ...pend.choices.filter((id) => id !== act.perk)];
+        learnPerk(g, p, act.perk);
         return null;
       }
       case 'discard': {

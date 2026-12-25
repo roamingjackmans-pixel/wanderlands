@@ -609,6 +609,24 @@ describe('fights', () => {
     expect(g.players[0]!.damage).toBe(3); // (2 - 1 armor) * level 3
   });
 
+  it('a wild enemy deals normal damage plus 1 Wildmagic an attack; armor and ward cut them; falling adds none', () => {
+    const fight = (tweak?: (g: GameState) => void, dice = [2, 2, 2]): GameState['players'][number] => {
+      let g = start(1, 'solo');
+      g.enemies.push({ uid: 4, kind: 'ghost', hex: P('start', 0), active: true });
+      tweak?.(g);
+      g = ok(g, 0, { a: 'fight', enemy: 4 });
+      roll(g).dice = dice;
+      return ok(g, 0, { a: 'acceptRoll' }).players[0]!;
+    };
+    expect(fight()).toMatchObject({ damage: 3, wild: 1 }); // three stars, one attack: still 1 Wildmagic
+    expect(fight(undefined, [0, 0, 0])).toMatchObject({ damage: 0, wild: 0 }); // it never touched you
+    expect(fight((g) => { g.players[0]!.perks = ['p-g']; })).toMatchObject({ damage: 2, wild: 1 });
+    expect(fight((g) => { g.players[0]!.perks = ['p-g']; }, [2, 0, 0])).toMatchObject({ damage: 0, wild: 0 });
+    expect(fight((g) => { g.players[0]!.damage = 14; })).toMatchObject({ damage: 0, wild: 0, defeats: 1 });
+    // one point short of falling: the Wildmagic tips you over, and adds nothing itself
+    expect(fight((g) => { g.players[0]!.damage = 12; })).toMatchObject({ damage: 0, wild: 0, defeats: 1 });
+  });
+
   it('wild enemies give wildmagic; fleeing survivors go dormant', () => {
     let g = start(1, 'solo');
     g.enemies.push({ uid: 4, kind: 'ghost', hex: P('start', 0), active: true });
@@ -616,7 +634,7 @@ describe('fights', () => {
     roll(g).dice = [2, 0, 0]; // one star on head and arms: misses its body, but the star still hurts
     g = ok(g, 0, { a: 'acceptRoll' });
     expect(g.players[0]!.wild).toBe(1);
-    expect(g.players[0]!.damage).toBe(0);
+    expect(g.players[0]!.damage).toBe(1);
     expect(g.enemies[0]!.active).toBe(false);
   });
 
@@ -689,9 +707,22 @@ describe('health and growth', () => {
     g = ok(g, 0, { a: 'pickSigil', sigil: 'A' });
     expect(g.players[0]!.sigils).toEqual(['M', 'A']);
     g.pending = { kind: 'levelUp', player: 0, choices: ['M', 'M'] };
+    g.decks.perks = ['p-c', 'p-g', 'p-m', 'p-i'];
     g = ok(g, 0, { a: 'pickSigil', sigil: 'M' });
+    // three perks to choose from, the sigil's own first
+    expect(g.pending).toEqual({ kind: 'perkPick', player: 0, choices: ['p-m', 'p-c', 'p-g'] });
+    expect(g.players[0]!.perks).toEqual([]);
+    expect(err(g, 0, { a: 'pickPerk', perk: 'p-i' })).toMatch(/choices/);
+    expect(err(g, 0, { a: 'endTurn' })).toMatch(/perk/);
+    g = ok(g, 0, { a: 'pickPerk', perk: 'p-c' });
     expect(g.players[0]!.sigils).toEqual(['M', 'A']);
-    expect(g.players[0]!.perks).toEqual(['p-m']);
+    expect(g.players[0]!.perks).toEqual(['p-c']);
+    expect(g.decks.perks).toEqual(['p-i', 'p-m', 'p-g']);
+    // one perk left: nothing to choose, you just learn it
+    g.pending = { kind: 'levelUp', player: 0, choices: ['M', 'M'] };
+    g.decks.perks = ['p-m'];
+    g = ok(g, 0, { a: 'pickSigil', sigil: 'M' });
+    expect(g.players[0]!.perks).toEqual(['p-c', 'p-m']);
   });
 
   it('effect perks are spent; reroll perks add rerolls', () => {

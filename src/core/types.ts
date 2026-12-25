@@ -376,6 +376,7 @@ export type Pending =
     }
   | { kind: 'shop'; player: number; interactions: number }
   | { kind: 'levelUp'; player: number; choices: Sigil[] }
+  | { kind: 'perkPick'; player: number; choices: string[] } // a sigil you already hold: pick one of these perks (still in the deck)
   | { kind: 'discard'; player: number; what: 'agenda' | 'item' }
   | { kind: 'gameOver'; winners: number[]; reason: string };
 
@@ -480,6 +481,7 @@ export type Action =
   | { a: 'usePotion'; item: string }
   | { a: 'usePerk'; perk: string }
   | { a: 'pickSigil'; sigil: Sigil }
+  | { a: 'pickPerk'; perk: string }
   | { a: 'discard'; id: string }
   | { a: 'revealAgenda'; id: string }
   | { a: 'give'; to: number; item?: string; glimmer?: number } // give to a wanderer on the same tile (while camping)

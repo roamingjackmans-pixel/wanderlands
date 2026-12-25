@@ -1,8 +1,8 @@
 // Cards over the table for whatever the game is waiting on: encounters, dice rolls, results, the shop, level ups,
 // discards. Built from GameState.pending; only the named player gets live buttons, everyone else sees it read-only.
-import { ABILITY_TEXT, agendaDetail, enemyDetail, enemyFigure, itemDetail, itemLines, needText, withDetail } from './details';
+import { ABILITY_TEXT, agendaDetail, enemyDetail, enemyFigure, itemDetail, itemLines, needText, perkRuleText, withDetail } from './details';
 import type { Action, DieFace, Effect, GameState, Sigil, Zone } from '../core/types';
-import { levelBump, starsForTest } from '../data/balance';
+import { levelBump, PERK_CHOICES, starsForTest } from '../data/balance';
 import { bodyFigure, fightDieView, partsOf, partsText, type DieView } from './body';
 import type { Content } from '../data';
 import { btn, h } from './dom';
@@ -50,7 +50,7 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
   if (p.player !== mySeat && p.kind !== 'roll' && p.kind !== 'encounter' && p.kind !== 'result') {
     const what = p.kind === 'shop' ? 'browsing the market'
       : p.kind === 'drawAgenda' ? 'drawing an agenda card'
-      : p.kind === 'levelUp' ? 'growing stronger'
+      : p.kind === 'levelUp' || p.kind === 'perkPick' ? 'growing stronger'
       : 'sorting their pack';
     return h('div', { class: 'overlay peek' }, h('div', { class: 'peek-panel', role: 'status' },
       h('div', { class: 'peek-who' }, h('b', null, who(g, p.player)), ` · ${what}`)));
@@ -122,6 +122,19 @@ export function renderPending(x: OverlayCtx): HTMLElement | null {
         h('h2', { class: 'display' }, 'You grow stronger'),
         h('p', null, 'Choose a new sigil.'),
         h('div', { class: 'row' }, ...p.choices.map((s: Sigil) => btn(h('span', null, sigilBadge(s), ` ${sigilName(s)}`), () => x.act({ a: 'pickSigil', sigil: s }), { disabled: !mine, cls: 'big' }))),
+        p.choices.some((s) => me?.sigils.includes(s)) ? h('p', { class: 'small muted' }, `Pick a sigil you already hold (${[...new Set(p.choices.filter((s) => me?.sigils.includes(s)))].map(sigilName).join(', ')}) to choose one of ${PERK_CHOICES} perks instead.`) : null,
+        waiting);
+    case 'perkPick':
+      return card('level',
+        h('h2', { class: 'display' }, 'Choose a perk'),
+        h('div', { class: 'perk-picks' }, ...p.choices.map((id) => {
+          const d = c.perks[id];
+          if (!d) return null;
+          return h('button', { type: 'button', class: 'perk-pick', disabled: !mine, onclick: () => x.act({ a: 'pickPerk', perk: id }) },
+            h('span', { class: 'perk-name' }, sigilBadge(d.sigil), h('b', null, d.name)),
+            h('span', { class: 'small flavor' }, d.text.split(/(?<=[.!?])\s+/).slice(0, 1).join(' ')),
+            h('span', { class: 'small rule' }, perkRuleText(d)));
+        })),
         waiting);
     case 'discard': {
       const pl = g.players[p.player];

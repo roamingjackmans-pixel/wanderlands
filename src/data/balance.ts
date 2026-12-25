@@ -73,6 +73,8 @@ export const ENEMY_MAX_LEVEL = 3;
 export const ARMORED_EXTRA = 1;
 /** Fight: each star showing (less armor) deals this × enemy level damage to you. Enemy attacks are fights too. */
 export const WOUND_DAMAGE_PER_LEVEL = 1;
+/** A 'wild' enemy's hit that hurts you also gives this much Wildmagic, once per attack (ward reduces it). */
+export const WILD_ENEMY_HIT = 1;
 /**
  * Spaces an activated enemy moves toward its target (it stops on reaching a wanderer; blitz enemies attack then).
  * A whole facedown tile counts as one space. Swift enemies move SWIFT_STEPS instead.
@@ -105,6 +107,8 @@ export function goalForMode(mode: GameMode, players: number): number {
 /** Default faction track length if a campaign leaves it unset. */
 export const TRACK = 12;
 export const LOG_KEEP = 200;
+/** Picking a sigil you already hold: choose one of this many perks. */
+export const PERK_CHOICES = 3;
 /** Glimmer gained instead of a perk when the perk deck is empty. */
 export const NO_PERK_GLIMMER = 2;
 
