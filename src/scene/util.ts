@@ -4,6 +4,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Hex, Pos, TileDef } from '../core/types';
 import { localSpaces, regionAt, spaceWorld } from '../core/spaces';
 
+// three's bump code divides by a surface's slope across the screen. Some graphics report a slope of exactly zero on big
+// triangles; the broken numbers then spread through the picture the room is reflected from and turn everything black.
+THREE.ShaderChunk.bumpmap_pars_fragment = THREE.ShaderChunk.bumpmap_pars_fragment
+  .replace('normalize( dFdx( surf_pos.xyz ) )', 'normalize( dFdx( surf_pos.xyz ) + vec3( 0.0, 0.0, 1e-12 ) )')
+  .replace('normalize( dFdy( surf_pos.xyz ) )', 'normalize( dFdy( surf_pos.xyz ) + vec3( 0.0, 0.0, 1e-12 ) )')
+  .replace('normalize( abs( fDet ) * surf_norm - vGrad )', 'normalize( ( abs( fDet ) + 1e-6 ) * surf_norm - vGrad )');
+
 /** Table felt surface height (world y). */
 export const TABLE_Y = 0.8;
 /** Hex circumradius in world units (pointy-top). A radius-3 board spans ~1.45 m. */
@@ -177,6 +184,7 @@ export function disposeMerged(root: THREE.Object3D): void {
 }
 
 export function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = 1): THREE.CanvasTexture {
+  if (typeof document === 'undefined') return new THREE.Texture() as THREE.CanvasTexture; // in a worker: only the shapes matter there
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const c = cv.getContext('2d')!;
   draw(c);

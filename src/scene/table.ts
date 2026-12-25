@@ -4,11 +4,14 @@ import * as THREE from 'three';
 import type { AvatarLook, Emote, GameEvent, GameState, Hex, Pos } from '../core/types';
 import { posKey } from '../core/spaces';
 import type { Content } from '../data';
-import { Avatar, HEAD_Y, disposeAvatarShared, reach } from './avatar';
+import { Avatar, HEAD_Y, disposeAvatarShared, presculpt, reach } from './avatar';
+import { clayMat, plainClay, replay } from './figure';
+import { buildChairMesh, disposeFurniture, flameMat } from './furniture';
 import { Board, SPOT_R, TILE_TOP } from './board';
 import { DIE, Dice, type DiceHit } from './dice';
 import { OmenPile, omenView, type OmenView } from './omenPile';
 import { buildRoom, candleCluster, mug, type Room } from './room';
+import { sculpt } from './studio';
 import {
   HEX, SEAT_R, TABLE_Y, clamp, hexToWorld, damp, disposeCaches, disposeMerged, lerp, mergeStatic, reducedMotion, seatAngle, seatToWorld, setViewSeat, smooth, worldToHex,
 } from './util';
@@ -27,7 +30,7 @@ const BOARD_LIMIT = 0.85; // zoom target stays over the board / track
 const MUG = { x: 0.46, z: 0.5 };
 const HEAD_IDLE = 2.5; // seconds without setHead before a seat looks around by itself
 
-interface Seat { group: THREE.Group; chair: THREE.Group; avatar: Avatar | null; look: AvatarLook | null; mug: THREE.Group | null }
+interface Seat { group: THREE.Group; chair: THREE.Group; avatar: Avatar | null; look: AvatarLook | null; mug: THREE.Group | null; /** the tankard ordered for this seat */ pour: object | null }
 interface Jumper { o: THREE.Object3D; y0: number; t: number; amp: number }
 /** Dice in a hand: yours (held with the mouse, or shaken for you by Space / the Throw button) or another seat's. */
 interface Hand {
@@ -161,7 +164,7 @@ export class Table {
       const group = new THREE.Group();
       const chair = this.buildChair(); group.add(chair);
       this.scene.add(group);
-      this.seats.push({ group, chair, avatar: null, look: null, mug: null });
+      this.seats.push({ group, chair, avatar: null, look: null, mug: null, pour: null });
     }
     this.placeSeats();
     this.placeCandles();
@@ -182,6 +185,7 @@ export class Table {
 
     this.setQuality('high');
     this.resize();
+    this.bakeLight();
     if (typeof ResizeObserver !== 'undefined') { this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(canvas); }
     window.addEventListener('resize', this.onResize);
     canvas.addEventListener('pointerdown', this.onDown);
@@ -211,18 +215,13 @@ export class Table {
       const useLook = s === mySeat && this.mode === 'mirror' && this.myLook ? this.myLook : look;
       if (useLook) {
         if (!st.avatar) {
-          st.avatar = new Avatar(useLook, s);
+          st.avatar = new Avatar(useLook, s, s === mySeat && this.mode !== 'mirror');
           st.avatar.onSmack = () => this.smackImpact(s);
           st.group.add(st.avatar.root);
-        } else if (JSON.stringify(st.avatar.look) !== JSON.stringify(useLook)) st.avatar.setLook(useLook);
+        } else if (JSON.stringify(st.avatar.wants) !== JSON.stringify(useLook)) st.avatar.setLook(useLook);
         st.avatar.setFirstPerson(s === mySeat && this.mode !== 'mirror');
         st.avatar.amp = this.reduced ? 0.6 : 1;
-        if (!st.mug) {
-          st.mug = mug([0x6a4a2a, 0x8a8070, 0x5a3a2a, 0x4a5a6a][s]!);
-          mergeStatic(st.mug);
-          st.mug.position.set(MUG.x, TABLE_Y, MUG.z); st.group.add(st.mug);
-          this.jumpers.push({ o: st.mug, y0: TABLE_Y, t: 1, amp: 0 });
-        }
+        if (!st.pour) this.pour(st, [0x6a4a2a, 0x8a8070, 0x5a3a2a, 0x4a5a6a][s]!);
       } else this.clearSeat(st);
       st.look = look;
     }
@@ -232,7 +231,20 @@ export class Table {
     if (this.board.game) this.board.sync(this.board.game, this.board.content);
   }
 
+  /** Set a tankard down for whoever sits here (turned in a worker, like the people). */
+  private pour(st: Seat, color: number): void {
+    const order = (st.pour = {});
+    void sculpt('mug', { color }, () => st.pour === order && !this.disposed).then((baked) => {
+      if (!baked || st.pour !== order || this.disposed) return;
+      const m = (st.mug = replay(baked, () => mug(color)));
+      mergeStatic(m);
+      m.position.set(MUG.x, TABLE_Y, MUG.z); st.group.add(m);
+      this.jumpers.push({ o: m, y0: TABLE_Y, t: 1, amp: 0 });
+    });
+  }
+
   private clearSeat(st: Seat): void {
+    st.pour = null;
     if (st.avatar) { st.group.remove(st.avatar.root); st.avatar.dispose(); st.avatar = null; }
     if (st.mug) { const m = st.mug; st.group.remove(m); disposeMerged(m); this.jumpers = this.jumpers.filter((j) => j.o !== m); st.mug = null; }
   }
@@ -461,11 +473,11 @@ export class Table {
     const a = av?.arms.find((r) => r.s === HAND_S);
     if (!av || !a) { if (out) seatToWorld(seat, x, y, z, out); return; }
     const px = a.pivot.position.x, py = a.pivot.position.y + av.root.position.y, pz = a.pivot.position.z;
-    const r = reach(y - py, z - pz);
+    const k = a.pivot.scale.y, r = reach((y - py) / k, (z - pz) / k); // as long as their owner's arms
     const sz = Math.atan2((x - px) * a.s, Math.max(0.12, Math.hypot(y - py, z - pz)));
     a.pivot.rotation.x = lerp(a.pivot.rotation.x, r.sx, w);
     a.pivot.rotation.z = lerp(a.pivot.rotation.z, a.s * sz, w);
-    a.elbow.rotation.x = lerp(a.elbow.rotation.x, r.ex, w);
+    a.elbow.rotation.set(lerp(a.elbow.rotation.x, r.ex, w), lerp(a.elbow.rotation.y, 0, w), lerp(a.elbow.rotation.z, 0, w)); a.index.rotation.x = lerp(a.index.rotation.x, 0, w);
     a.pivot.updateMatrixWorld(true);
     if (cup * w > 0.001) {
       // cupped: palm (hand-local -z) up, fingers (-y) forward and a little down, curled up round the dice
@@ -592,13 +604,17 @@ export class Table {
     st.avatar?.setFirstPerson(m === 'table');
   }
 
-  previewLook(look: AvatarLook): void {
+  /** Get someone's shapes ready before they are needed: your own arms (`own`) or the whole seated person. */
+  warm(look: AvatarLook, own: boolean): void { presculpt(look, own); }
+  /** Resolves once the mirror shows this look: a new shape takes a second or two to sculpt, a new colour a moment. */
+  async previewLook(look: AvatarLook): Promise<void> {
     this.myLook = look;
     const st = this.seats[this.mySeat]!;
     if (this.mode !== 'mirror') return;
     if (!st.avatar) this.setSeats(this.seats.map((s) => s.look), this.mySeat);
     else st.avatar.setLook(look);
     st.avatar?.setFirstPerson(false);
+    await st.avatar?.fitted();
   }
 
   /** Extra: 0 = seated view, 1 = closest view over the board. */
@@ -616,7 +632,7 @@ export class Table {
   private qualitySet = false;
   private shadowsOn: boolean | null = null;
   private candlesOn = true;
-  /** Pixel ratio capped at 1.5 (1 on low); auto levels: 1 → ratio 1, 2 → no shadows, 3 → ratio 0.75. */
+  /** Pixel ratio capped at 1.5 (1 on low); auto levels: 1 → ratio 1, 2 → no shadows, reflections or fabric grain, 3 → ratio 0.75. */
   private applyQuality(): void {
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
     let pr = this.quality === 'low' ? 1 : Math.min(dpr, 1.5);
@@ -630,6 +646,7 @@ export class Table {
     const candles = this.quality === 'high' && this.autoLevel < 2;
     for (const f of this.room.flickers) if (f.light.parent && f.light.parent !== this.room.group) f.light.visible = candles;
     this.candlesOn = candles;
+    plainClay(!candles); this.reflect(candles);
     if (shadows !== this.shadowsOn) {
       this.shadowsOn = shadows;
       this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
@@ -663,27 +680,32 @@ export class Table {
     });
     this.board.dispose();
     this.omens.dispose();
-    disposeAvatarShared();
+    disposeAvatarShared(); disposeFurniture(); this.env?.dispose();
     disposeCaches();
     this.renderer.dispose();
   }
 
   // ===================================================================================================== building
-  private buildChair(): THREE.Group {
-    const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c16, roughness: 0.7 });
-    const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number) => { const m = new THREE.Mesh(geo, wood); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    add(new THREE.CylinderGeometry(0.25, 0.24, 0.05, 20), 0, 0.46, 0);
-    const leg = new THREE.CylinderGeometry(0.022, 0.018, 0.46, 6);
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; add(leg, Math.cos(a) * 0.17, 0.23, Math.sin(a) * 0.17); }
-    // back with two posts and a curved rail
-    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6), s * 0.17, 0.76, -0.2);
-    const rail = add(new THREE.TorusGeometry(0.19, 0.025, 6, 16, Math.PI * 0.75), 0, 1.02, -0.07);
-    rail.rotation.set(Math.PI / 2, 0, Math.PI + Math.PI * 0.125);
-    const rail2 = add(new THREE.TorusGeometry(0.19, 0.02, 6, 16, Math.PI * 0.75), 0, 0.8, -0.07);
-    rail2.rotation.copy(rail.rotation);
-    mergeStatic(g);
-    return g;
+  private buildChair(): THREE.Group { const g = new THREE.Group(); g.add(buildChairMesh()); return g; }
+
+  /** Let every surface reflect the room it is in: one small picture of the tavern, taken from the table. */
+  private env: THREE.WebGLRenderTarget | null = null;
+  bakeLight(): void {
+    const hide = [...this.seats.map((x) => x.group), this.board.group, this.dice.group, this.omens.group, this.omens.card], was = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; });
+    const pm = new THREE.PMREMGenerator(this.renderer); this.env?.dispose(); this.scene.environment = null;
+    this.env = pm.fromScene(this.scene, 0.03, 0.05, 20, { position: new THREE.Vector3(0, 1.25, 0) }); pm.dispose();
+    hide.forEach((o, i) => { o.visible = was[i]!; });
+    this.reflect(this.candlesOn);
+  }
+  /** Reflections and carved relief, on or off. People, table and props only: the board keeps its own look, and the far walls would pay for nothing. */
+  private reflect(on: boolean): void {
+    const tex = on && this.env ? this.env.texture : null;
+    const put = (m: THREE.MeshStandardMaterial): void => {
+      const relief = (m.userData.relief ??= [m.bumpMap, m.normalMap]) as (THREE.Texture | null)[], bump = on ? relief[0]! : null, normal = on ? relief[1]! : null;
+      if (m.envMap === tex && m.bumpMap === bump && m.normalMap === normal) return;
+      m.envMap = tex; m.envMapIntensity = 2.6; m.bumpMap = bump; m.normalMap = normal; m.needsUpdate = true;
+    };
+    put(clayMat()); this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && m.userData.shine) put(m as THREE.MeshStandardMaterial); });
   }
 
   private candleGroups: THREE.Group[] = [];
@@ -751,11 +773,11 @@ export class Table {
     const dt = Math.min(0.05, raw / 1000);
     this.tick(dt);
     this.renderer.render(this.scene, this.camera);
-    if (this.autoQuality && raw < 250) {
-      this.ftSum += raw; this.ftN++;
-      if (this.ftSum > 3000) { // judge every ~3 s
+    if (this.autoQuality && raw < 500) { // longer gaps are a window kept in the background or a hitch, not a slow picture
+      this.ftSum += Math.min(raw, 250); this.ftN++; // one long hitch must not count as a slow machine
+      if (this.ftSum > 3000 || (this.ftN >= 10 && this.ftSum > this.ftN * 150)) { // judge every ~3 s, sooner when it crawls
         const avg = this.ftSum / this.ftN; this.ftSum = this.ftN = 0;
-        if (avg > 36 && this.autoLevel < 3) { this.autoLevel++; this.applyQuality(); }
+        if (avg > 36 && this.autoLevel < 3) { this.autoLevel = Math.min(3, this.autoLevel + (avg > 80 ? 2 : 1)); this.applyQuality(); } // far too slow: skip a step
       }
     }
   }
@@ -763,6 +785,7 @@ export class Table {
   private tick(dt: number): void {
     this.time += dt;
     const t = this.time;
+    flameMat().uniforms.uT!.value = this.reduced ? t * 0.25 : t;
     // flicker: slow (< 1 Hz components), subtle
     for (const f of this.room.flickers) {
       const k = 1 + (this.reduced ? 0.03 : 0.08) * (Math.sin(t * f.f1 + f.p) * 0.6 + Math.sin(t * f.f2 + f.p * 2.3) * 0.4);
@@ -812,18 +835,18 @@ export class Table {
         else if (piece) v.copy(piece.position);
         else v.set(0, TABLE_Y, 0);
       } else if (z.kind === 0) v.set(0, TABLE_Y, 0);
-      else seatToWorld(z.other, 0, 1.25, 0.02, v);
+      else seatToWorld(z.other, 0, z.other === this.mySeat ? EYE.y : this.seats[z.other]?.avatar?.eyeY ?? 1.35, 0.06, v);
       // world → that seat's local frame, relative to its head
       const ang = seatAngle(s), phi = ang + Math.PI, c = Math.cos(phi), sn = Math.sin(phi);
       const dx = v.x - Math.sin(ang) * SEAT_R, dz = v.z - Math.cos(ang) * SEAT_R;
-      const lx = dx * c - dz * sn, lz = dx * sn + dz * c - 0.02, ly = v.y - HEAD_Y;
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c - 0.02, ly = v.y - a.eyeY;
       a.tYaw = clamp(Math.atan2(lx, lz), -YAW_MAX, YAW_MAX);
       a.tPitch = clamp(Math.atan2(ly, Math.hypot(lx, lz)), PITCH_MIN, PITCH_MAX);
     }
   }
 
   // ===================================================================================================== camera
-  private seatEye(out: THREE.Vector3): THREE.Vector3 { return seatToWorld(this.mySeat, EYE.x, EYE.y, EYE.z, out); }
+  private seatEye(out: THREE.Vector3): THREE.Vector3 { return seatToWorld(this.mySeat, EYE.x, EYE.y + (this.seats[this.mySeat]?.avatar?.eyeShift ?? 0), EYE.z, out); }
 
   /** Direction from seat-local yaw/pitch → world. */
   private lookDir(yaw: number, pitch: number, out: THREE.Vector3): THREE.Vector3 {
@@ -853,8 +876,10 @@ export class Table {
       return;
     }
     if (this.mode === 'mirror') {
-      seatToWorld(this.mySeat, 0.0, 1.32, 0.95, this.v1);
-      seatToWorld(this.mySeat, 0, 1.08, 0, this.v2);
+      // framed on whoever sits there: tall ones from a little further off, so hats and horns stay in view
+      const y = this.seats[this.mySeat]!.avatar?.sits ?? HEAD_Y;
+      seatToWorld(this.mySeat, 0, y + 0.02, 1.1 + (y - HEAD_Y) * 0.8, this.v1);
+      seatToWorld(this.mySeat, 0, y - 0.19, 0, this.v2);
       this.blendTo(this.v1, this.v2, dt, snap);
       return;
     }

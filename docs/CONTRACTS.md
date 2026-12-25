@@ -70,7 +70,8 @@ class Table {
   myHead(): { yaw: number; pitch: number }
   setSpeaking(seat: number, level: number): void                    // 0..1 mouth/voice glow
   setMode(m: 'menu' | 'table' | 'mirror'): void   // menu: slow orbit backdrop; mirror: look at your own avatar to dress it
-  previewLook(look: AvatarLook): void             // the avatar shown in mirror mode
+  previewLook(look: AvatarLook): Promise<void>    // the avatar shown in mirror mode; resolves once it is sculpted and on
+  warm(look: AvatarLook, own: boolean): void      // sculpt someone ahead of time (own: just your arms)
   setQuality(q: 'low' | 'high'): void; dispose(): void
 }
 ```
@@ -90,6 +91,31 @@ noise-deformed parts, vertex-painted, merged), built once per kind and detail le
 simple ones (≤ ~1.2k) from the seat. Each enemy base has a faction / gold (boss) / dark red rim and a small bronze plate
 on its front: a body silhouette with its weak zones lit. Enemies stand upright while active and lie on their side
 (dimmer) while dormant. Gallery: `scene-demo.html?lineup=verdant|alembic|hollow|wanderers` (`&far`, `&from=4&n=4`).
+People and furniture (`src/scene/`): shapes are signed-distance sculpts (`sculpt.ts`: shapes, blends, sweeps, the
+mesher). A `Figure` (`figure.ts`) meshes its parts, thins them (meshoptimizer; every triangle is kept where WebAssembly
+is blocked), bakes shading and worn edges into the vertices and says which bones move each part. Everything sculpted
+shares one material, `clayMat()`. `bodies.ts`, `heads.ts`, `hats.ts`, `pets.ts` and `furniture.ts` hold the shapes;
+`SIZE` in `bodies.ts` holds each species' build and `DETAIL` in `people.ts` how fine people are.
+- `new Avatar(look, seed, firstPerson)` (`avatar.ts`) poses and animates. A look is *ordered*: body, head, own arms and
+  pet are sculpted by up to 3 workers (`studio.ts` → `sculptor.ts` → `people.ts`) and worn together once all are here.
+  `wants` is the look asked for, `look` the one on; `fitting` / `fitted()` tell them apart. In first person only the
+  arms and pet are made. Without workers the pieces are made on the page, one per task.
+- `people.ts` and what it imports run in a worker: no DOM there. Pets and tankards build whole groups, so the worker
+  records their meshes and the page replays them (`record` / `replay` in `figure.ts`): both must make the same figures
+  in the same order.
+- Clothes hang and swing: `f.hang(Loose)` adds a loose part (cloak side, sleeve mouth, scarf end, hat tip, ponytail) as
+  one more skin bone, `hung(baseSkin, [bone, weight], …)` shares cloth with it, and `Sway` (`loose.ts`) moves them after
+  the skeleton is posed. Nothing is allocated per frame; reduced motion lets them hang without swinging.
+- Sewing rules. Hems, seams and straps are laid on the cloth (`strap`, `ribbon`, `edgeLines`), not cut into it. Hollow
+  cloth passes its thickness as `shell`, or thin places tear at seat detail. Noise that runs round a body uses `around`,
+  or it leaves a seam at the back. A part's box must hold all of it: what sticks out is sliced off flat.
+  `tests/sculpt.test.ts` fails if any part of an outfit has a hole.
+- The room is baked once into a small reflection map (`table.bakeLight()`) for `clayMat()` and materials with
+  `userData.shine`. The board, cards, dice and minis keep their own look.
+- Slow machines and low quality: from auto level 2 on, `plainClay(true)` drops the fabric grain and `reflect(false)` takes
+  the reflections, bump and normal maps off (with the shadows and candle lights). Broken numbers (NaN) in the baked room
+  turn everything that reflects it black, so never divide by a screen-space slope in a shader without a guard;
+  `util.ts` guards three's bumps.
 Helpers in `src/scene/util.ts`: `spaceToWorld(pos, tileDef, out)`, `spaceUnder(x, z, defOf)`, `nearestSpace(x, z, defOf, ok?)`.
 
 ## Menus and HUD: `src/ui/*` + `src/app.ts` + `src/main.ts`

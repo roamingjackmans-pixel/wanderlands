@@ -145,3 +145,19 @@
 - **D37 Voice: the lower user id always calls** (2026-12-24): two players turning voice on within 4 seconds could each
   wait for the other's call and never connect (a join sent while the other's mic was still opening is lost). Now one
   side of each pair always makes the call, with no timing rule (`tests/voice.test.ts`).
+- **D38 Sculpted people and table** (owner's request, 2026-12-25; models approved on a viewer page first): people, pets,
+  chairs, tabletop, candles, tankards and the lamp were basic shapes stuck together; they are now carved from smoothly
+  blended shapes, each person one skinned mesh. Species differ in height and build, photos wrap the whole face, faces
+  blink, talk and react, and reactions last 1.4 to 2.8 s. Faces are lit from candle height and surfaces reflect the
+  room. Board, cards, dice, minis and rules are unchanged. Sculpting a person takes 1 to 3 s, so workers do it and the
+  old look stays on meanwhile; people join the table as they are ready. No model files: everything is still code.
+- **D39 Clothes that fall and move** (owner's request, 2026-12-25): every outfit, hat and pet was gone through on every
+  species. Collars, hems, straps and masks follow the body they lie on; the cloak drapes over the arms and round the
+  chair; rags are torn cloth with a real hem. Cloak sides, sleeves, sash and scarf ends, pouches, shoulder plates, hat
+  tips and brims, hoods, earrings and long hair are weights on springs: they lag, swing and settle within about half a
+  second. Springs rather than a cloth simulation: cheap, steady at any frame rate, and never tangled.
+- **D40 The new look steps down on slow machines** (2026-12-25): on a computer without a graphics chip the sculpted table
+  took over twice as long to draw as the old one, and dice took too long to settle. The automatic steps now also drop
+  reflections, carved relief and fabric grain, skip a step when frames take over 80 ms, act sooner when they crawl, and
+  count frames of up to half a second (those over a quarter used to be ignored, so the slowest machines never
+  got help).

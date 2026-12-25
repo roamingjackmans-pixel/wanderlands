@@ -12,13 +12,20 @@ const LABELS: Record<string, string> = {
 };
 const label = (s: string): string => LABELS[s] ?? titleCase(s);
 
-export function avatarScreen(start: AvatarLook, preview: (l: AvatarLook) => void, onDone: (l: AvatarLook) => void, onCancel: (() => void) | null): HTMLElement {
+export function avatarScreen(start: AvatarLook, preview: (l: AvatarLook) => Promise<void> | void, onDone: (l: AvatarLook) => void, onCancel: (() => void) | null): HTMLElement {
   let look: AvatarLook = { ...start };
   const body = h('div', { class: 'form avatar-form' });
+  // a new shape is sculpted in the background; say so if it takes more than a blink
+  const status = h('span', { class: 'muted small avatar-status', role: 'status' });
+  let shown = 0;
+  const show = (): void => {
+    const n = ++shown, t = setTimeout(() => { if (n === shown) status.textContent = 'Sculpting your new look…'; }, 250);
+    void Promise.resolve(preview(look)).then(() => { clearTimeout(t); if (n === shown) status.textContent = ''; });
+  };
   const root = h('div', { class: 'screen avatar-screen' }, h('div', { class: 'panel wood avatar-panel' },
     h('h1', { class: 'display' }, 'Look in the mirror'),
     h('p', { class: 'muted small' }, 'This is you at the table, in every game. Hold the right mouse button to look around.'),
-    body,
+    body, status,
     h('div', { class: 'row' },
       btn('Randomise', () => set(randomLook(Math.random, look.name))),
       onCancel ? btn('Cancel', onCancel) : null,
@@ -26,7 +33,7 @@ export function avatarScreen(start: AvatarLook, preview: (l: AvatarLook) => void
 
   const set = (l: AvatarLook): void => {
     look = l;
-    preview(look);
+    show();
     draw();
   };
   const patch = (p: Partial<AvatarLook>): void => set({ ...look, ...p });
@@ -54,7 +61,7 @@ export function avatarScreen(start: AvatarLook, preview: (l: AvatarLook) => void
 
   const draw = (): void => {
     const name = h('input', { type: 'text', value: look.name, maxlength: 24, 'aria-label': 'Name' });
-    name.addEventListener('input', () => { look = { ...look, name: name.value }; preview(look); });
+    name.addEventListener('input', () => { look = { ...look, name: name.value }; show(); });
     body.replaceChildren(
       h('label', { class: 'field' }, h('span', null, 'Name'), name),
       chips('Species', 'species', SPECIES),
@@ -91,6 +98,6 @@ export function avatarScreen(start: AvatarLook, preview: (l: AvatarLook) => void
       faceNote);
   };
   draw();
-  preview(look);
+  show();
   return root;
 }

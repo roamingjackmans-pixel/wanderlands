@@ -193,6 +193,8 @@ export class App {
     this.migrateOldSave();
     this.startFriends();
     this.showTitle();
+    // sculpt you while you read the menu: your arms for the table, or all of you for the mirror you see first
+    setTimeout(() => this.table.warm(this.profile.look, this.profile.created), 400);
     const small = innerWidth < 900;
     const touchOnly = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
     if (small || touchOnly) {
